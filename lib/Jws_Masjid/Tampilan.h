@@ -1,0 +1,30 @@
+#pragma once
+//#include "Arduino.h"
+ // sholatN 9 x 8 
+   const char static sholatN_E[] PROGMEM = {"IMSAK\0\0\0"
+                                            "SHUBUH\0\0" 
+                                            "TERBIT\0\0"  
+                                            "DHUHA\0\0\0"   
+                                            "DZUHUR\0\0"    
+                                            "ASHAR\0\0\0"   
+                                            "MAGRIB\0\0"    
+                                            "ISYA'\0\0\0"
+                                            "JUM'AT\0\0"
+                                            };
+char* sholatN(int number); // get sholat name from EEPROM
+boolean dwDo(int DrawAdd);
+void dwDone(int DrawAdd);
+void dwCtr(int x, int y, const char*Msg);
+void jadwalSholat();
+void drawText(uint16_t x, uint16_t y,const char *msg);
+void informasi(int address,int speed,void menu(), int DrawAdd);
+void blinkBlock(int DrawAdd);
+void drawAzzan(int DrawAdd);
+void drawIqomah1(int DrawAdd); // Countdown Iqomah (9 menit)
+void JamBesar();
+void Animasi_tanggal();
+void check_azzan();
+void drawQori(int DrawAdd);
+void drawTarkhim(int DrawAdd);
+
+ 

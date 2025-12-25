@@ -1,0 +1,35 @@
+RGB64x32MatrixPanel_I2S_DMA	KEYWORD1
+MatrixPanel_I2S_DMA	KEYWORD1
+Layer KEYWORD1
+fillScreen	KEYWORD2
+clearScreen	KEYWORD2
+fillScreenRGB888	KEYWORD2
+drawPixelRGB565	KEYWORD2
+drawPixelRGB888	KEYWORD2
+drawPixelRGB24	KEYWORD2
+drawIcon	KEYWORD2
+color444	KEYWORD2
+color565	KEYWORD2
+color333	KEYWORD2
+flipDMABuffer	KEYWORD2
+showDMABuffer	KEYWORD2
+setPanelBrightness	KEYWORD2
+setMinRefreshRate	KEYWORD2
+RGB24	KEYWORD1
+
+ #define R1_PIN_DEFAULT  19
+    #define G1_PIN_DEFAULT  18
+    #define B1_PIN_DEFAULT  5
+    #define R2_PIN_DEFAULT  17
+    #define G2_PIN_DEFAULT  16
+    #define B2_PIN_DEFAULT  4
+
+    #define A_PIN_DEFAULT   25
+    #define B_PIN_DEFAULT   26
+    #define C_PIN_DEFAULT   27
+    #define D_PIN_DEFAULT  14
+    #define E_PIN_DEFAULT  -1 // IMPORTANT: Change to a valid pin if using a 64x64pxpanel.
+
+    #define LAT_PIN_DEFAULT 12
+    #define OE_PIN_DEFAULT  15
+    #define CLK_PIN_DEFAULT 23
