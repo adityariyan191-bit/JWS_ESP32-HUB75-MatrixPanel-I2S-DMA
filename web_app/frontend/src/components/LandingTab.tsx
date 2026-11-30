@@ -11,7 +11,7 @@ import {
   Smartphone,
   Volume2,
 } from 'lucide-react';
-import { formatIdr, type PublicManifest } from '../api';
+import { formatBytes, formatIdr, type PublicManifest } from '../api';
 
 interface Props {
   manifest: PublicManifest;
@@ -68,9 +68,19 @@ export function LandingTab({ manifest, onNavigate }: Props) {
           </p>
 
           <div className="row" style={{ marginTop: 18 }}>
+            {manifest.latestApp && (
+              <a
+                className="btn btn-primary"
+                href={`/api/public/download/app/${manifest.latestApp.id}`}
+                download={manifest.latestApp.fileName}
+              >
+                <Download size={18} /> Unduh APK v{manifest.latestApp.versionName} (
+                {formatBytes(manifest.latestApp.sizeBytes)})
+              </a>
+            )}
             <button
               type="button"
-              className="btn btn-primary"
+              className={`btn ${manifest.latestApp ? '' : 'btn-primary'}`}
               onClick={() => onNavigate('pricing')}
             >
               <ShoppingBag size={18} /> Hitung Harga &amp; Pesan
@@ -356,9 +366,24 @@ export function LandingTab({ manifest, onNavigate }: Props) {
             </div>
           </div>
         </div>
-        <button type="button" className="btn btn-primary" onClick={() => onNavigate('downloads')}>
-          <Download size={16} /> Ke Halaman Download &amp; OTA
-        </button>
+        <div className="row">
+          {manifest.latestApp && (
+            <a
+              className="btn btn-primary"
+              href={`/api/public/download/app/${manifest.latestApp.id}`}
+              download={manifest.latestApp.fileName}
+            >
+              <Download size={16} /> Unduh APK v{manifest.latestApp.versionName}
+            </a>
+          )}
+          <button
+            type="button"
+            className={`btn ${manifest.latestApp ? '' : 'btn-primary'}`}
+            onClick={() => onNavigate('downloads')}
+          >
+            <Download size={16} /> Ke Halaman Download &amp; OTA
+          </button>
+        </div>
       </section>
     </div>
   );

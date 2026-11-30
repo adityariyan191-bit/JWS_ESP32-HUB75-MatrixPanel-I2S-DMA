@@ -15,6 +15,7 @@
     "dev:frontend": "npm run dev --workspace=frontend",
     "test": "npm test --workspace=shared && npm test --workspace=backend",
     "bundle": "node scripts/build-deploy-bundle.mjs",
-    "check:sync": "node scripts/check-sync.mjs"
+    "check:sync": "node scripts/check-sync.mjs",
+    "release": "node scripts/terbitkan-rilis.mjs"
   }
 }

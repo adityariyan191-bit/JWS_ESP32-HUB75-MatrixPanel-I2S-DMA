@@ -200,35 +200,95 @@ export function PortalWorkspaceTab({
           </form>
         </div>
 
-        <div className="card stack">
-          <h3 style={{ margin: 0 }}>Alur Aktivasi &amp; Sinkronisasi JWS Al-JANNAH</h3>
-          <div className="stat-chip">
-            <strong>1. Customer (Pembeli / Takmir Masjid)</strong>
-            <span>
-              Daftarkan <code className="mono">Device_ID</code> yang tampil di panel LED, dapatkan{' '}
-              <code className="mono">Activation_Code</code> HMAC-SHA256, atur jadwal &amp; running
-              text dari web, serta unduh firmware resmi <code className="mono">PUBLISHED</code>.
-            </span>
+        <div className="stack">
+          {/* Kartu Unduhan Publik Aplikasi Android Tanpa Wajib Masuk */}
+          <div className="card stack">
+            <div className="row between">
+              <div className="row">
+                <Smartphone size={20} color="var(--primary)" />
+                <h3 style={{ margin: 0 }}>Unduh Aplikasi Android (.apk)</h3>
+              </div>
+              <span className="pill pill-success">
+                {manifest.latestApp ? `v${manifest.latestApp.versionName}` : 'Belum rilis'}
+              </span>
+            </div>
+
+            {manifest.latestApp ? (
+              <>
+                <p style={{ margin: 0 }}>{manifest.latestApp.changelog}</p>
+                <div className="muted mono" style={{ fontSize: '0.82rem' }}>
+                  Berkas: {manifest.latestApp.fileName} •{' '}
+                  {formatBytes(manifest.latestApp.sizeBytes)} • Min FW{' '}
+                  {manifest.latestApp.minFirmwareVersion}
+                </div>
+                <div className="muted mono" style={{ fontSize: '0.75rem' }}>
+                  SHA256: {manifest.latestApp.sha256}
+                </div>
+                <div className="row">
+                  <a
+                    className="btn btn-primary"
+                    href={`/api/public/download/app/${manifest.latestApp.id}`}
+                    download={manifest.latestApp.fileName}
+                  >
+                    <Download size={16} /> Unduh APK v{manifest.latestApp.versionName}
+                  </a>
+                  <a
+                    className="btn"
+                    href="/api/public/download/app/latest.apk"
+                    download={manifest.latestApp.fileName}
+                  >
+                    Tautan Langsung Terbaru
+                  </a>
+                </div>
+                {manifest.apps.length > 1 && (
+                  <div className="stack" style={{ gap: 6, marginTop: 4 }}>
+                    <span className="muted" style={{ fontSize: '0.82rem', fontWeight: 600 }}>
+                      Riwayat Rilis APK Lainnya:
+                    </span>
+                    {manifest.apps.slice(1, 4).map((app) => (
+                      <div key={app.id} className="stat-chip row between">
+                        <span className="mono" style={{ fontSize: '0.8rem' }}>
+                          v{app.versionName} ({formatBytes(app.sizeBytes)})
+                        </span>
+                        <a
+                          className="btn"
+                          href={`/api/public/download/app/${app.id}`}
+                          download={app.fileName}
+                        >
+                          <Download size={14} /> Unduh
+                        </a>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
+            ) : (
+              <p className="muted" style={{ margin: 0 }}>
+                Belum ada berkas APK yang diterbitkan. Unggah dari Admin Studio atau jalankan skrip
+                rilis.
+              </p>
+            )}
           </div>
-          <div className="stat-chip">
-            <strong>2. Programmer (Tim Firmware)</strong>
-            <span>
-              Unggah binary <code className="mono">.bin</code> dengan metadata versi &amp; target PCB.
-              Rilis baru otomatis berstatus <code className="mono">DRAFT</code> sampai disetujui Super Admin.
-            </span>
-          </div>
-          <div className="stat-chip">
-            <strong>3. Aplikasi Android (APK)</strong>
-            <span>
-              {manifest.latestApp ? (
-                <>
-                  Rilis APK terbaru <strong>v{manifest.latestApp.versionName}</strong> (
-                  {formatBytes(manifest.latestApp.sizeBytes)}) tersedia setelah masuk.
-                </>
-              ) : (
-                'APK Android terbaru tersedia di dalam portal terautentikasi.'
-              )}
-            </span>
+
+          <div className="card stack">
+            <h3 style={{ margin: 0 }}>Alur Aktivasi &amp; Sinkronisasi JWS Al-JANNAH</h3>
+            <div className="stat-chip">
+              <strong>1. Customer (Pembeli / Takmir Masjid)</strong>
+              <span>
+                Daftarkan <code className="mono">Device_ID</code> yang tampil di panel LED, dapatkan{' '}
+                <code className="mono">Activation_Code</code> HMAC-SHA256, atur jadwal &amp;
+                running text dari web, serta unduh firmware resmi{' '}
+                <code className="mono">PUBLISHED</code>.
+              </span>
+            </div>
+            <div className="stat-chip">
+              <strong>2. Programmer (Tim Firmware)</strong>
+              <span>
+                Unggah biner <code className="mono">.bin</code> dengan metadata versi &amp; target
+                PCB. Rilis baru otomatis berstatus <code className="mono">DRAFT</code> sampai
+                disetujui Super Admin.
+              </span>
+            </div>
           </div>
         </div>
       </div>
@@ -692,8 +752,12 @@ export function PortalWorkspaceTab({
                 {manifest.latestApp.minFirmwareVersion}
               </div>
               <div className="muted mono">SHA256: {manifest.latestApp.sha256}</div>
-              <a className="btn btn-primary" href={manifest.latestApp.downloadUrl} download>
-                <Download size={16} /> Download Aplikasi (.apk)
+              <a
+                className="btn btn-primary"
+                href={`/api/public/download/app/${manifest.latestApp.id}`}
+                download={manifest.latestApp.fileName}
+              >
+                <Download size={16} /> Unduh Aplikasi (.apk)
               </a>
             </>
           ) : (

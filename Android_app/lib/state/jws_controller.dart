@@ -658,7 +658,7 @@ class JwsController extends ChangeNotifier {
               ? _settings.messages['n_masjid']
               : 'JWS Al-JANNAH',
           'firmwareVersion': _deviceInfo.version,
-          'appVersion': '1.0.0+1',
+          'appVersion': '1.1.0+2',
           'pcbType': _settings.pcbConfig,
           'ipAddress': _ipAddress,
           'updatedBy': 'android',

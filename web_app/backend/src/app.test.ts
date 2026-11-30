@@ -204,17 +204,30 @@ test('API backend mendukung RBAC 3 peran, lisensi HMAC, alur DRAFT->PUBLISHED, d
     const syncBody2 = (await espSync2.json()) as { pendingConfig: unknown };
     assert.equal(syncBody2.pendingConfig, null);
 
-    // 6. Uji unggah APK + Harga + Domain
+    // 6. Uji unggah APK + unduhan publik APK + Harga + Domain
     const apkForm = new FormData();
-    apkForm.append('versionName', '1.0.0');
-    apkForm.append('versionCode', '1');
-    apkForm.append('file', new Blob([Buffer.from('FAKE-APK-ZIP')]), 'jws_v1.0.0.apk');
+    apkForm.append('versionName', '1.1.0');
+    apkForm.append('versionCode', '2');
+    apkForm.append('file', new Blob([Buffer.from('FAKE-APK-ZIP')]), 'JWS_Al-JANNAH_v1.1.0.apk');
     const apkUpload = await fetch(`${baseUrl}/api/admin/app`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${adminToken}` },
       body: apkUploadHeaders(apkForm),
     });
     assert.equal(apkUpload.status, 201);
+
+    // Unduhan APK publik via manifes & tautan latest.apk wajib terbuka tanpa login
+    const manifestRes = await fetch(`${baseUrl}/api/public/manifest`);
+    assert.equal(manifestRes.status, 200);
+    const manifestJson = (await manifestRes.json()) as {
+      latestApp: { versionName: string; downloadUrl: string } | null;
+    };
+    assert.equal(manifestJson.latestApp?.versionName, '1.1.0');
+
+    const latestApkRes = await fetch(`${baseUrl}/api/public/download/app/latest.apk`);
+    assert.equal(latestApkRes.status, 200);
+    assert.ok(latestApkRes.headers.get('x-checksum-sha256'));
+    assert.equal(Buffer.from(await latestApkRes.arrayBuffer()).toString(), 'FAKE-APK-ZIP');
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await fsp.rm(tmpDir, { recursive: true, force: true });
