@@ -4,6 +4,6 @@
 #include <ArduinoJson.h>
 #include <WebServer.h>
 
-
 void setupWebServer();
 void handleWebServer();
+void handleCloudTasks();

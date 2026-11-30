@@ -17,13 +17,11 @@ extern RtcDS3231<TwoWire> Rtc;
 #include "SholahTimeCalulation.h"
 extern SholahTimeCalulation sholat;
 #include <WiFi.h>
-#include "Fonts/BigNumber.h"
 #include "Fonts/Font5x7.h"
 #include "Fonts/Angka_6x15.h"
 #include "Fonts/Tahoma8.h"
 #include "Fonts/Tahoma5.h"
 #include <Fonts/Digital4x7B.h>
-#include <Fonts/DSEG7_8x16.h>
 #include <DFRobotDFPlayerMini.h>
 
 

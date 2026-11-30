@@ -21,7 +21,6 @@ RtcDS3231<TwoWire> Rtc(Wire);
 #include "Fonts/Tahoma8.h"
 #include <EEPROM.h>
 #include <Fonts/Angka_6x15.h>
-#include <Fonts/BigNumber.h> //ok
 #include <Fonts/Digital4x7B.h>
 #include <Fonts/Font5x7.h> //ok
 
@@ -256,7 +255,7 @@ void update_All_data() {
 }
 
 void loadSystemConfig() {
-  EEPROM.begin(1024);
+  EEPROM.begin(2048);
 
   // Load SSID
   String s = bacaEEPROMString(800, 31);
@@ -345,7 +344,7 @@ unsigned long startTime = 0;
 
 void setup() {
   startTime = millis();
-  EEPROM.begin(1024);
+  EEPROM.begin(2048);
   Serial.begin(115200);
 
   // Load system config from EEPROM (Network and PCB)
@@ -564,6 +563,7 @@ void check_audio_timers() {
 void loop() {
   SerialWifi();
   handleWebServer();
+  handleCloudTasks();
   updateTime();
   Timer_Minute(1);
 

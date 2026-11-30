@@ -12,9 +12,11 @@ void beep(int ms = 100) {
 }
 
 #include <ESPmDNS.h>
+#include <HTTPClient.h>
 #include <WiFi.h>
+#include <WiFiClientSecure.h>
 
-#define FIRMWARE_VERSION "v1.3.0"
+#define FIRMWARE_VERSION "v1.4.0"
 
 class WebServer; 
 extern WebServer serverHTTP;
@@ -83,7 +85,190 @@ void handlePostWifiConfig() {
 }
 
 #undef FIRMWARE_VERSION
-#define FIRMWARE_VERSION "v1.3.0"
+#define FIRMWARE_VERSION "v1.4.0"
+
+// EEPROM Cloud Sync & OTA addresses (inside 2048-byte allocation)
+static const int EE_CLOUD_URL = 1350;  // 128 bytes
+static const int EE_DEVICE_ID = 1480;  // 32 bytes
+static const int EE_AUTO_OTA = 1512;   // 1 byte
+
+static String getDeviceId() {
+  String id = bacaEEPROMString(EE_DEVICE_ID, 31);
+  if (id.length() == 0) {
+    uint64_t mac = ESP.getEfuseMac();
+    char buf[16];
+    snprintf(buf, sizeof(buf), "JWS-%06llX", (unsigned long long)(mac & 0xFFFFFFULL));
+    id = String(buf);
+    for (int i = 0; i < 31; i++) {
+      EEPROM.write(EE_DEVICE_ID + i, (i < (int)id.length()) ? id[i] : '\0');
+    }
+    EEPROM.commit();
+  }
+  return id;
+}
+
+static String getCloudUrl() {
+  String u = bacaEEPROMString(EE_CLOUD_URL, 127);
+  u.trim();
+  while (u.endsWith("/")) u.remove(u.length() - 1);
+  return u;
+}
+
+static bool beginHttpWithUrl(HTTPClient &http, WiFiClient &plain, WiFiClientSecure &tls, const String &url) {
+  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+  http.setTimeout(15000);
+  if (url.startsWith("https://")) {
+    tls.setInsecure();
+    return http.begin(tls, url);
+  }
+  return http.begin(plain, url);
+}
+
+static bool performCloudOta(String &statusOut) {
+  if (WiFi.status() != WL_CONNECTED) {
+    statusOut = "WiFi STA belum terhubung ke router internet";
+    return false;
+  }
+  String cloudUrl = getCloudUrl();
+  if (cloudUrl.length() == 0) {
+    statusOut = "URL Portal Web belum diatur";
+    return false;
+  }
+
+  uint8_t pcb = EEPROMReadint(950);
+  if (pcb < 1 || pcb > 4) pcb = 1;
+  String checkUrl = cloudUrl + "/api/public/firmware/latest?pcb=" + String(pcb);
+
+  WiFiClient plain;
+  WiFiClientSecure tls;
+  HTTPClient http;
+  if (!beginHttpWithUrl(http, plain, tls, checkUrl)) {
+    statusOut = "Gagal koneksi ke URL portal";
+    return false;
+  }
+
+  int code = http.GET();
+  if (code != 200) {
+    statusOut = "Gagal cek versi (HTTP " + String(code) + ")";
+    http.end();
+    return false;
+  }
+
+  StaticJsonDocument<512> doc;
+  DeserializationError err = deserializeJson(doc, http.getString());
+  http.end();
+  if (err) {
+    statusOut = "Respons manifest tidak valid";
+    return false;
+  }
+
+  String remoteVer = doc["version"].as<String>();
+  String binUrl = doc["url"].as<String>();
+  int expectedSize = doc["size"] | 0;
+  if (remoteVer == FIRMWARE_VERSION || binUrl.length() == 0) {
+    statusOut = "Firmware sudah versi terbaru (" + String(FIRMWARE_VERSION) + ")";
+    return false;
+  }
+
+  WiFiClient dlPlain;
+  WiFiClientSecure dlTls;
+  HTTPClient dlHttp;
+  if (!beginHttpWithUrl(dlHttp, dlPlain, dlTls, binUrl)) {
+    statusOut = "Gagal membuka URL download .bin";
+    return false;
+  }
+
+  int dlCode = dlHttp.GET();
+  if (dlCode != 200) {
+    statusOut = "Download gagal (HTTP " + String(dlCode) + ")";
+    dlHttp.end();
+    return false;
+  }
+
+  int contentLen = dlHttp.getSize();
+  if (contentLen <= 0) contentLen = expectedSize;
+  if (!Update.begin(contentLen > 0 ? (size_t)contentLen : UPDATE_SIZE_UNKNOWN)) {
+    statusOut = "Memori OTA tidak cukup";
+    dlHttp.end();
+    return false;
+  }
+
+  WiFiClient *stream = dlHttp.getStreamPtr();
+  size_t written = Update.writeStream(*stream);
+  bool ok = (contentLen <= 0 || written == (size_t)contentLen) && Update.end(true);
+  dlHttp.end();
+
+  if (!ok) {
+    statusOut = "Penulisan flash gagal: " + String(Update.getError());
+    return false;
+  }
+
+  beep(250);
+  statusOut = "Update ke " + remoteVer + " berhasil, restart...";
+  return true;
+}
+
+static bool syncWithCloudPortal(String &statusOut) {
+  if (WiFi.status() != WL_CONNECTED) {
+    statusOut = "STA offline";
+    return false;
+  }
+  String cloudUrl = getCloudUrl();
+  if (cloudUrl.length() == 0) {
+    statusOut = "Cloud URL kosong";
+    return false;
+  }
+
+  WiFiClient plain;
+  WiFiClientSecure tls;
+  HTTPClient http;
+  if (!beginHttpWithUrl(http, plain, tls, cloudUrl + "/api/public/device/sync")) {
+    statusOut = "Gagal koneksi sync";
+    return false;
+  }
+  http.addHeader("Content-Type", "application/json");
+
+  StaticJsonDocument<512> payload;
+  payload["deviceId"] = getDeviceId();
+  String masjid = bacaEEPROMString(550, 69);
+  payload["name"] = masjid.length() > 0 ? masjid : "JWS Al-Barokah";
+  payload["firmwareVersion"] = FIRMWARE_VERSION;
+  uint8_t pcb = EEPROMReadint(950);
+  payload["pcbType"] = (pcb >= 1 && pcb <= 4) ? pcb : 1;
+  payload["ipAddress"] = WiFi.localIP().toString();
+  payload["updatedBy"] = "esp32";
+  JsonObject snap = payload.createNestedObject("settingsSnapshot");
+  snap["kecerahan"] = Prm.kecerahan;
+  snap["iqom1"] = Iqomah[1];
+  snap["iqom4"] = Iqomah[4];
+  snap["iqom5"] = Iqomah[5];
+  snap["iqom6"] = Iqomah[6];
+  snap["iqom7"] = Iqomah[7];
+
+  String body;
+  serializeJson(payload, body);
+  int code = http.POST(body);
+  if (code != 200) {
+    statusOut = "Sync HTTP " + String(code);
+    http.end();
+    return false;
+  }
+
+  StaticJsonDocument<512> resp;
+  deserializeJson(resp, http.getString());
+  http.end();
+  bool shouldUpdate = resp["shouldUpdateFirmware"] | false;
+  statusOut = "Tersinkron ke cloud";
+
+  if (shouldUpdate && EEPROMReadint(EE_AUTO_OTA) == 1) {
+    String otaMsg;
+    if (performCloudOta(otaMsg)) {
+      delay(400);
+      ESP.restart();
+    }
+  }
+  return true;
+}
 
 WebServer serverHTTP(80);
 
@@ -438,6 +623,10 @@ void handleGetInfo() {
   
   String ssid = bacaEEPROMString(800, 31);
   doc["ssid"] = (ssid == "") ? "AL_BAROKAH_JWS" : ssid;
+  doc["device_id"] = getDeviceId();
+  doc["cloud_url"] = getCloudUrl();
+  doc["auto_ota"] = EEPROMReadint(EE_AUTO_OTA) == 1 ? 1 : 0;
+  doc["sta_connected"] = (WiFi.status() == WL_CONNECTED);
 
   // Added for Dashboard
   doc["h_str"] = HIJRIAH_STR;
@@ -592,6 +781,100 @@ void handleSetVolume() {
   }
 }
 
+void handleGetCloudConfig() {
+  StaticJsonDocument<384> doc;
+  doc["cloud_url"] = getCloudUrl();
+  doc["device_id"] = getDeviceId();
+  doc["auto_ota"] = EEPROMReadint(EE_AUTO_OTA) == 1 ? 1 : 0;
+  doc["sta_connected"] = (WiFi.status() == WL_CONNECTED);
+  doc["version"] = FIRMWARE_VERSION;
+  String out;
+  serializeJson(doc, out);
+  serverHTTP.send(200, "application/json", out);
+}
+
+void handlePostCloudConfig() {
+  if (!serverHTTP.hasArg("plain")) {
+    serverHTTP.send(400, "text/plain", "Body not received");
+    return;
+  }
+  StaticJsonDocument<384> doc;
+  if (deserializeJson(doc, serverHTTP.arg("plain"))) {
+    serverHTTP.send(400, "text/plain", "Invalid JSON");
+    return;
+  }
+  if (doc.containsKey("cloud_url")) {
+    String url = doc["cloud_url"].as<String>();
+    url.trim();
+    for (int i = 0; i < 127; i++) {
+      EEPROM.write(EE_CLOUD_URL + i, (i < (int)url.length()) ? url[i] : '\0');
+    }
+  }
+  if (doc.containsKey("device_id")) {
+    String id = doc["device_id"].as<String>();
+    id.trim();
+    if (id.length() > 0) {
+      for (int i = 0; i < 31; i++) {
+        EEPROM.write(EE_DEVICE_ID + i, (i < (int)id.length()) ? id[i] : '\0');
+      }
+    }
+  }
+  if (doc.containsKey("auto_ota")) {
+    EEPROM.write(EE_AUTO_OTA, doc["auto_ota"].as<uint8_t>() == 1 ? 1 : 0);
+  }
+  EEPROM.commit();
+  beep();
+  serverHTTP.send(200, "application/json", "{\"status\":\"ok\"}");
+}
+
+void handleCloudOtaTrigger() {
+  String msg;
+  bool ok = performCloudOta(msg);
+  StaticJsonDocument<256> doc;
+  doc["ok"] = ok;
+  doc["message"] = msg;
+  String out;
+  serializeJson(doc, out);
+  serverHTTP.send(ok ? 200 : 400, "application/json", out);
+  if (ok) {
+    delay(500);
+    ESP.restart();
+  }
+}
+
+void handleCloudSyncTrigger() {
+  String msg;
+  bool ok = syncWithCloudPortal(msg);
+  StaticJsonDocument<256> doc;
+  doc["ok"] = ok;
+  doc["message"] = msg;
+  String out;
+  serializeJson(doc, out);
+  serverHTTP.send(ok ? 200 : 400, "application/json", out);
+}
+
+void handleCloudTasks() {
+  static uint32_t lastRun = 0;
+  static bool initialDone = false;
+  uint32_t nowMs = millis();
+  if (!initialDone && nowMs > 30000) {
+    initialDone = true;
+    lastRun = nowMs;
+    if (WiFi.status() == WL_CONNECTED && getCloudUrl().length() > 0) {
+      String msg;
+      syncWithCloudPortal(msg);
+    }
+    return;
+  }
+  if (initialDone && (nowMs - lastRun) >= 21600000UL) {
+    lastRun = nowMs;
+    if (WiFi.status() == WL_CONNECTED && getCloudUrl().length() > 0) {
+      String msg;
+      syncWithCloudPortal(msg);
+    }
+  }
+}
+
 void setupWebServer() {
   serverHTTP.on("/", HTTP_GET, handleRoot);
   serverHTTP.on("/api/settings", HTTP_GET, handleGetSettings);
@@ -601,6 +884,10 @@ void setupWebServer() {
   serverHTTP.on("/api/ota", HTTP_POST, handleOTADone, handleOTAUpdate);
   serverHTTP.on("/api/wifi/scan", HTTP_GET, handleScanWifi);
   serverHTTP.on("/api/wifi/config", HTTP_POST, handlePostWifiConfig);
+  serverHTTP.on("/api/cloud", HTTP_GET, handleGetCloudConfig);
+  serverHTTP.on("/api/cloud", HTTP_POST, handlePostCloudConfig);
+  serverHTTP.on("/api/cloud/ota", HTTP_POST, handleCloudOtaTrigger);
+  serverHTTP.on("/api/cloud/sync", HTTP_POST, handleCloudSyncTrigger);
 
   
   serverHTTP.onNotFound([]() {
