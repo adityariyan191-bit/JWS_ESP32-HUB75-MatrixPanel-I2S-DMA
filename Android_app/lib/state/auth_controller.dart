@@ -1,0 +1,273 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../models/jws_models.dart';
+
+class AuthController extends ChangeNotifier {
+  static const String _usersKey = 'users_list_v2';
+  static const String _sessionKey = 'logged_in_user_id';
+  static const String _themeKey = 'app_theme_mode';
+  static const String superAdminEmail = 'Super@admin';
+
+  final SharedPreferences _prefs;
+  List<UserAccount> _users = [];
+  UserAccount? _currentUser;
+  ThemeMode _themeMode = ThemeMode.system;
+
+  AuthController(this._prefs);
+
+  List<UserAccount> get users => List.unmodifiable(_users);
+  UserAccount? get currentUser => _currentUser;
+  bool get isLoggedIn => _currentUser != null;
+  bool get isAdmin => _currentUser?.role.isAdmin ?? false;
+  bool get canManageSystem => _currentUser?.role.canManageSystem ?? false;
+  bool get canManageAccounts => _currentUser?.role.canManageAccounts ?? false;
+  bool get canUploadFirmware => _currentUser?.role.canUploadFirmware ?? false;
+  ThemeMode get themeMode => _themeMode;
+
+  Future<void> init() async {
+    _loadTheme();
+    _loadUsers();
+    await _seedSuperAdmin();
+    _restoreSession();
+    notifyListeners();
+  }
+
+  void _loadTheme() {
+    final saved = _prefs.getString(_themeKey);
+    _themeMode = switch (saved) {
+      'light' => ThemeMode.light,
+      'dark' => ThemeMode.dark,
+      _ => ThemeMode.system,
+    };
+  }
+
+  Future<void> setThemeMode(ThemeMode mode) async {
+    _themeMode = mode;
+    await _prefs.setString(_themeKey, switch (mode) {
+      ThemeMode.light => 'light',
+      ThemeMode.dark => 'dark',
+      ThemeMode.system => 'system',
+    });
+    notifyListeners();
+  }
+
+  Future<void> toggleLightDark(Brightness currentBrightness) async {
+    final next = currentBrightness == Brightness.dark
+        ? ThemeMode.light
+        : ThemeMode.dark;
+    await setThemeMode(next);
+  }
+
+  void _loadUsers() {
+    final raw = _prefs.getString(_usersKey);
+    if (raw == null || raw.isEmpty) {
+      _users = [];
+      return;
+    }
+    try {
+      final list = jsonDecode(raw) as List<dynamic>;
+      _users = list
+          .whereType<Map<String, dynamic>>()
+          .map(UserAccount.fromJson)
+          .toList();
+    } catch (_) {
+      _users = [];
+    }
+  }
+
+  Future<void> _saveUsers() async {
+    await _prefs.setString(
+      _usersKey,
+      jsonEncode(_users.map((u) => u.toJson()).toList()),
+    );
+  }
+
+  Future<void> _seedSuperAdmin() async {
+    final exists = _users.any(
+      (u) => u.email.toLowerCase() == superAdminEmail.toLowerCase(),
+    );
+    if (!exists) {
+      final salt = _generateSalt();
+      _users.insert(
+        0,
+        UserAccount(
+          id: 'super-admin-001',
+          username: 'Super Admin',
+          email: superAdminEmail,
+          passwordHash: hashPassword('admin1234', salt),
+          salt: salt,
+          role: UserRole.admin,
+        ),
+      );
+      await _saveUsers();
+    }
+  }
+
+  void _restoreSession() {
+    final uid = _prefs.getString(_sessionKey);
+    if (uid == null || uid.isEmpty) {
+      _currentUser = null;
+      return;
+    }
+    _currentUser = _users.cast<UserAccount?>().firstWhere(
+          (u) => u?.id == uid,
+          orElse: () => null,
+        );
+  }
+
+  static String _generateSalt() {
+    final rng = Random.secure();
+    final bytes = List<int>.generate(16, (_) => rng.nextInt(256));
+    return base64UrlEncode(bytes);
+  }
+
+  static String hashPassword(String password, String salt) {
+    final bytes = utf8.encode('$salt:$password');
+    return sha256.convert(bytes).toString();
+  }
+
+  Future<String?> login(String email, String password) async {
+    final cleanEmail = email.trim();
+    if (cleanEmail.isEmpty || password.isEmpty) {
+      return 'Email/username dan password wajib diisi';
+    }
+    final user = _users.cast<UserAccount?>().firstWhere(
+          (u) => u?.email.toLowerCase() == cleanEmail.toLowerCase(),
+          orElse: () => null,
+        );
+    if (user == null) {
+      return 'Akun tidak ditemukan';
+    }
+    if (hashPassword(password, user.salt) != user.passwordHash) {
+      return 'Password salah';
+    }
+    _currentUser = user;
+    await _prefs.setString(_sessionKey, user.id);
+    notifyListeners();
+    return null;
+  }
+
+  Future<String?> register({
+    required String username,
+    required String email,
+    required String password,
+    required UserRole role,
+  }) async {
+    final cleanName = username.trim();
+    final cleanEmail = email.trim();
+    if (cleanName.isEmpty || cleanEmail.isEmpty || password.isEmpty) {
+      return 'Semua field wajib diisi';
+    }
+    if (password.length < 6) {
+      return 'Password minimal 6 karakter';
+    }
+    if (role == UserRole.admin) {
+      return 'Registrasi publik hanya untuk Manager atau Operator';
+    }
+    final duplicate = _users.any(
+      (u) => u.email.toLowerCase() == cleanEmail.toLowerCase(),
+    );
+    if (duplicate) {
+      return 'Email sudah terdaftar';
+    }
+
+    final salt = _generateSalt();
+    final account = UserAccount(
+      id: 'usr-${DateTime.now().microsecondsSinceEpoch}',
+      username: cleanName,
+      email: cleanEmail,
+      passwordHash: hashPassword(password, salt),
+      salt: salt,
+      role: role,
+    );
+    _users.add(account);
+    await _saveUsers();
+    notifyListeners();
+    return null;
+  }
+
+  Future<String?> updateUser({
+    required String id,
+    required String username,
+    required String email,
+    required UserRole role,
+    String? newPassword,
+  }) async {
+    if (!canManageAccounts) return 'Akses ditolak: hanya Admin';
+    final idx = _users.indexWhere((u) => u.id == id);
+    if (idx < 0) return 'Akun tidak ditemukan';
+
+    final existing = _users[idx];
+    final cleanName = username.trim();
+    final cleanEmail = email.trim();
+    if (cleanName.isEmpty || cleanEmail.isEmpty) {
+      return 'Nama dan email wajib diisi';
+    }
+    if (existing.email.toLowerCase() == superAdminEmail.toLowerCase() &&
+        role != UserRole.admin) {
+      return 'Role Super@admin tidak dapat diturunkan';
+    }
+    if (newPassword != null && newPassword.isNotEmpty && newPassword.length < 6) {
+      return 'Password baru minimal 6 karakter';
+    }
+
+    final duplicate = _users.any(
+      (u) => u.id != id && u.email.toLowerCase() == cleanEmail.toLowerCase(),
+    );
+    if (duplicate) return 'Email sudah digunakan akun lain';
+
+    var updated = existing.copyWith(
+      username: cleanName,
+      email: existing.email.toLowerCase() == superAdminEmail.toLowerCase()
+          ? superAdminEmail
+          : cleanEmail,
+      role: role,
+    );
+    if (newPassword != null && newPassword.isNotEmpty) {
+      final salt = _generateSalt();
+      updated = updated.copyWith(
+        salt: salt,
+        passwordHash: hashPassword(newPassword, salt),
+      );
+    }
+
+    _users[idx] = updated;
+    if (_currentUser?.id == id) {
+      _currentUser = updated;
+    }
+    await _saveUsers();
+    notifyListeners();
+    return null;
+  }
+
+  Future<String?> deleteUser(String id) async {
+    if (!canManageAccounts) return 'Akses ditolak: hanya Admin';
+    final target = _users.cast<UserAccount?>().firstWhere(
+          (u) => u?.id == id,
+          orElse: () => null,
+        );
+    if (target == null) return 'Akun tidak ditemukan';
+    if (target.email.toLowerCase() == superAdminEmail.toLowerCase()) {
+      return 'Akun Super@admin tidak dapat dihapus';
+    }
+    if (target.id == _currentUser?.id) {
+      return 'Akun yang sedang aktif digunakan tidak dapat dihapus';
+    }
+
+    _users.removeWhere((u) => u.id == id);
+    await _saveUsers();
+    notifyListeners();
+    return null;
+  }
+
+  Future<void> logout() async {
+    _currentUser = null;
+    await _prefs.remove(_sessionKey);
+    notifyListeners();
+  }
+}

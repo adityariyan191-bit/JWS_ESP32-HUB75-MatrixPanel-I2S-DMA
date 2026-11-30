@@ -1,0 +1,197 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:jws_al_barokah/main.dart';
+import 'package:jws_al_barokah/models/jws_models.dart';
+import 'package:jws_al_barokah/services/jws_protocol.dart';
+import 'package:jws_al_barokah/state/auth_controller.dart';
+import 'package:jws_al_barokah/state/jws_controller.dart';
+import 'package:jws_al_barokah/utils/prayer_calculator.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  group('PrayerCalculator', () {
+    test('calculates ordered daily prayer times for Jakarta', () {
+      final list = PrayerCalculator.calculate(
+        date: DateTime(2026, 7, 15),
+        latitude: -6.1751,
+        longitude: 106.8272,
+        timezone: 7.0,
+        nowOverride: DateTime(2026, 7, 15, 10, 0),
+      );
+
+      expect(list.length, 7);
+      expect(list.map((e) => e.name).toList(), [
+        'Imsak',
+        'Subuh',
+        'Terbit',
+        'Dzuhur',
+        'Ashar',
+        'Maghrib',
+        'Isya',
+      ]);
+      for (var i = 1; i < list.length; i++) {
+        expect(list[i].hourDecimal, greaterThan(list[i - 1].hourDecimal));
+      }
+      expect(list[0].status, PrayerStatus.sudahLewat);
+      expect(list[3].status, PrayerStatus.belumTiba);
+    });
+
+    test('computes Hijri date and Qibla bearing for Jakarta', () {
+      final hijri = PrayerCalculator.gregorianToHijri(DateTime(2026, 11, 30));
+      expect(hijri.year, greaterThanOrEqualTo(1447));
+      expect(hijri.month, inInclusiveRange(1, 12));
+
+      final qibla = PrayerCalculator.calculateQiblaBearing(-6.1751, 106.8272);
+      expect(qibla, inInclusiveRange(290.0, 297.0));
+    });
+  });
+
+  group('JwsProtocol & Models', () {
+    test('formats ZDT command matching firmware substring layout', () {
+      final cmd = JwsProtocol.setDateTime(DateTime(2026, 7, 5, 8, 9, 4));
+      expect(cmd, 'ZDT050726080904');
+      expect(cmd.length, 15);
+    });
+
+    test('converts RGB888 to RGB565 and back without channel swap', () {
+      const red = Color(0xFFFF0000);
+      final c565 = MessageStyle.colorToRgb565(red);
+      expect(c565, 0xF800);
+      final back = MessageStyle.rgb565ToColor(c565);
+      expect((back.r * 255).round(), greaterThanOrEqualTo(248));
+      expect((back.g * 255).round(), 0);
+      expect((back.b * 255).round(), 0);
+    });
+
+    test('serializes JwsAudioSettings to and from /api/audio JSON', () {
+      final initial = JwsAudioSettings.defaults().copyWith(
+        alEn: true,
+        alH: 4,
+        alM: 30,
+        alTrk: 5,
+        volume: 25,
+      );
+      final parsed = JwsAudioSettings.fromJson(initial.toJson());
+      expect(parsed.alEn, true);
+      expect(parsed.alH, 4);
+      expect(parsed.alM, 30);
+      expect(parsed.alTrk, 5);
+      expect(parsed.volume, 25);
+      expect(parsed.prayers.length, 5);
+    });
+  });
+
+  group('AuthController RBAC', () {
+    setUp(() {
+      SharedPreferences.setMockInitialValues({});
+    });
+
+    test('seeds Super@admin, enforces registration rules and delete guards', () async {
+      final prefs = await SharedPreferences.getInstance();
+      final auth = AuthController(prefs);
+      await auth.init();
+
+      expect(auth.isLoggedIn, false);
+      expect(await auth.login('Super@admin', 'wrong'), isNotNull);
+      expect(await auth.login('Super@admin', 'admin1234'), isNull);
+      expect(auth.isAdmin, true);
+
+      // Rejects public admin registration and short password
+      expect(
+        await auth.register(
+          username: 'Rogue',
+          email: 'rogue@mail.com',
+          password: 'password123',
+          role: UserRole.admin,
+        ),
+        isNotNull,
+      );
+      expect(
+        await auth.register(
+          username: 'Takmir',
+          email: 'takmir@masjid.id',
+          password: '123',
+          role: UserRole.manager,
+        ),
+        isNotNull,
+      );
+      expect(
+        await auth.register(
+          username: 'Takmir',
+          email: 'takmir@masjid.id',
+          password: 'password123',
+          role: UserRole.manager,
+        ),
+        isNull,
+      );
+
+      // Cannot delete Super@admin or self
+      final superId = auth.users.first.id;
+      expect(await auth.deleteUser(superId), isNotNull);
+
+      final takmirId = auth.users.firstWhere((u) => u.email == 'takmir@masjid.id').id;
+      expect(await auth.deleteUser(takmirId), isNull);
+    });
+  });
+
+  testWidgets('renders LoginPage, signs in as Admin, and enforces RBAC menus', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    late AuthController auth;
+    late JwsController jws;
+    await tester.runAsync(() async {
+      final prefs = await SharedPreferences.getInstance();
+      auth = AuthController(prefs);
+      jws = JwsController(prefs);
+      await auth.init();
+      await jws.init();
+    });
+
+    await tester.pumpWidget(JwsAlBarokahApp(auth: auth, jws: jws));
+    expect(find.text('JWS Al-Barokah'), findsOneWidget);
+    expect(find.text('Masuk'), findsOneWidget);
+
+    await tester.runAsync(() => auth.login('Super@admin', 'admin1234'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.text('Dashboard'), findsOneWidget);
+    expect(find.text('Kontrol Cepat Panel'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.menu));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    final drawerScrollable = find.descendant(
+      of: find.byType(Drawer),
+      matching: find.byType(Scrollable),
+    );
+    await tester.scrollUntilVisible(find.text('Kelola Akun'), 150, scrollable: drawerScrollable);
+    expect(find.text('Firmware & OTA'), findsOneWidget);
+    expect(find.text('Kelola Akun'), findsOneWidget);
+    expect(find.text('Pengaturan Sistem'), findsOneWidget);
+
+    // Close drawer via Keluar menu item
+    await tester.scrollUntilVisible(find.text('Keluar'), 150, scrollable: drawerScrollable);
+    await tester.runAsync(() => auth.logout());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    await tester.runAsync(() async {
+      await auth.register(
+        username: 'Petugas',
+        email: 'ops@masjid.id',
+        password: 'password123',
+        role: UserRole.operator,
+      );
+      await auth.login('ops@masjid.id', 'password123');
+    });
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    await tester.tap(find.byIcon(Icons.menu));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Firmware & OTA'), findsNothing);
+    expect(find.text('Kelola Akun'), findsNothing);
+    expect(find.text('Pengaturan Sistem'), findsNothing);
+  }, timeout: const Timeout(Duration(seconds: 15)));
+}

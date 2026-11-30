@@ -1,0 +1,360 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../state/jws_controller.dart';
+import '../theme/app_theme.dart';
+import '../utils/prayer_calculator.dart';
+import '../widgets/common_widgets.dart';
+
+class DashboardPage extends StatefulWidget {
+  final JwsController jws;
+  final void Function(int tabIndex) onNavigate;
+
+  const DashboardPage({
+    super.key,
+    required this.jws,
+    required this.onNavigate,
+  });
+
+  @override
+  State<DashboardPage> createState() => _DashboardPageState();
+}
+
+class _DashboardPageState extends State<DashboardPage> {
+  late Timer _clockTimer;
+  DateTime _now = DateTime.now();
+  double? _pendingBrightness;
+
+  @override
+  void initState() {
+    super.initState();
+    _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() => _now = DateTime.now());
+    });
+  }
+
+  @override
+  void dispose() {
+    _clockTimer.cancel();
+    super.dispose();
+  }
+
+  Future<void> _quickSync() async {
+    try {
+      await widget.jws.quickSync(includeGps: true);
+      if (mounted) {
+        showAppSnackBar(context, 'Lokasi, RTC, dan pengaturan tersinkron', isSuccess: true);
+      }
+    } catch (e) {
+      if (mounted) {
+        showAppSnackBar(context, 'Sinkronisasi gagal: $e', isError: true);
+      }
+    }
+  }
+
+  Future<void> _togglePower() async {
+    try {
+      await widget.jws.togglePower();
+      if (mounted) {
+        showAppSnackBar(context, 'Perintah daya panel dikirim (ZPO)', isSuccess: true);
+      }
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, 'Gagal: $e', isError: true);
+    }
+  }
+
+  Future<void> _reboot() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Reboot Controller?'),
+        content: const Text('Perangkat ESP32 akan restart selama beberapa detik.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Reboot')),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+    try {
+      await widget.jws.rebootDevice();
+      if (mounted) showAppSnackBar(context, 'Perintah reboot dikirim', isSuccess: true);
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, 'Gagal reboot: $e', isError: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: widget.jws,
+      builder: (context, _) {
+        final s = widget.jws.settings;
+        final nextPrayer = PrayerCalculator.getNextPrayer(
+          now: _now,
+          latitude: s.latitude,
+          longitude: s.longitude,
+          altitude: s.altitude,
+          timezone: s.timezone,
+          ihyati: s.ihyati,
+          kSubuh: s.kSubuh,
+          kDzuhur: s.kDzuhur,
+          kAshar: s.kAshar,
+          kMaghrib: s.kMaghrib,
+          kIsya: s.kIsya,
+        );
+        final hijri = PrayerCalculator.gregorianToHijri(_now, koreksi: s.koreksiHijriah);
+        final brightnessVal = _pendingBrightness ?? (s.brightness / 255.0 * 100.0);
+        final clockStr =
+            '${_now.hour.toString().padLeft(2, '0')}:'
+            '${_now.minute.toString().padLeft(2, '0')}:'
+            '${_now.second.toString().padLeft(2, '0')}';
+
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            ConnectionStatusBanner(
+              jws: widget.jws,
+              onOpenWifi: () => widget.onNavigate(1),
+              onSync: _quickSync,
+            ),
+            const SizedBox(height: 14),
+            Card(
+              child: Container(
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  gradient: LinearGradient(
+                    colors: [
+                      AppTheme.primaryAmber.withValues(alpha: 0.2),
+                      AppTheme.primaryAmber.withValues(alpha: 0.04),
+                    ],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          clockStr,
+                          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                fontFeatures: const [FontFeature.tabularFigures()],
+                              ),
+                        ),
+                        StatusPill(
+                          label: 'UTC+${s.timezone.toStringAsFixed(s.timezone % 1 == 0 ? 0 : 1)}',
+                          color: AppTheme.primaryAmberDark,
+                          icon: Icons.public_rounded,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      PrayerCalculator.formatIndonesianDate(_now),
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                    ),
+                    Text(
+                      widget.jws.deviceInfo.hijriStr.isNotEmpty
+                          ? '${widget.jws.deviceInfo.hijriStr} • ${widget.jws.deviceInfo.jawaStr}'
+                          : '${hijri.formatted} • ${hijri.pasaran}',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: context.statusColors.textMuted,
+                          ),
+                    ),
+                    const Divider(height: 22),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'SHOLAT BERIKUTNYA',
+                                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                      letterSpacing: 0.8,
+                                      color: context.statusColors.textMuted,
+                                    ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${nextPrayer.name} • ${nextPrayer.formattedTime}',
+                                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Text(
+                          nextPrayer.formattedCountdown,
+                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                color: AppTheme.primaryAmberDark,
+                                fontFeatures: const [FontFeature.tabularFigures()],
+                              ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            SectionCard(
+              title: 'Kontrol Cepat Panel',
+              subtitle: 'Kontrol langsung daya, kecerahan, dan perangkat ESP32',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('Kecerahan LED'),
+                      Text(
+                        '${brightnessVal.round()}% (${(brightnessVal * 2.55).round()})',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ],
+                  ),
+                  Slider(
+                    value: brightnessVal.clamp(0, 100),
+                    min: 0,
+                    max: 100,
+                    divisions: 100,
+                    onChanged: (v) => setState(() => _pendingBrightness = v),
+                    onChangeEnd: (v) async {
+                      final raw255 = (v / 100.0 * 255.0).round().clamp(0, 255);
+                      setState(() => _pendingBrightness = null);
+                      try {
+                        await widget.jws.setBrightness(raw255);
+                        if (context.mounted) {
+                          showAppSnackBar(context, 'Kecerahan diatur ke ${v.round()}%', isSuccess: true);
+                        }
+                      } catch (e) {
+                        if (context.mounted) {
+                          showAppSnackBar(context, 'Gagal atur kecerahan: $e', isError: true);
+                        }
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: [
+                      FilledButton.tonalIcon(
+                        onPressed: widget.jws.canSync ? _togglePower : null,
+                        icon: const Icon(Icons.power_settings_new_rounded),
+                        label: const Text('Daya Panel'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: widget.jws.canSync
+                            ? () async {
+                                try {
+                                  await widget.jws.beepTest(2);
+                                } catch (e) {
+                                  if (context.mounted) showAppSnackBar(context, 'Gagal: $e', isError: true);
+                                }
+                              }
+                            : null,
+                        icon: const Icon(Icons.notifications_active_outlined),
+                        label: const Text('Tes Beep'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: widget.jws.canSync ? _reboot : null,
+                        icon: Icon(Icons.restart_alt_rounded, color: context.statusColors.danger),
+                        label: Text('Reboot', style: TextStyle(color: context.statusColors.danger)),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            SectionCard(
+              title: 'Pintasan Modul',
+              child: GridView.count(
+                crossAxisCount: 2,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                mainAxisSpacing: 10,
+                crossAxisSpacing: 10,
+                childAspectRatio: 2.3,
+                children: [
+                  _ShortcutTile(
+                    icon: Icons.schedule_rounded,
+                    label: 'Jadwal Shalat',
+                    onTap: () => widget.onNavigate(2),
+                  ),
+                  _ShortcutTile(
+                    icon: Icons.campaign_rounded,
+                    label: 'Pesan Berjalan',
+                    onTap: () => widget.onNavigate(4),
+                  ),
+                  _ShortcutTile(
+                    icon: Icons.music_note_rounded,
+                    label: 'Audio & MP3',
+                    onTap: () => widget.onNavigate(5),
+                  ),
+                  _ShortcutTile(
+                    icon: Icons.wifi_rounded,
+                    label: 'Koneksi WiFi',
+                    onTap: () => widget.onNavigate(1),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _ShortcutTile extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  const _ShortcutTile({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: context.statusColors.border),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, color: AppTheme.primaryAmberDark),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                label,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
