@@ -109,17 +109,21 @@ class _IqomahPageState extends State<IqomahPage> {
                           ),
                         ),
                         IconButton.outlined(
+                          style: IconButton.styleFrom(
+                            minimumSize: const Size(36, 36),
+                            padding: EdgeInsets.zero,
+                          ),
                           onPressed: (_enabled[i] && _minutes[i] > 1)
                               ? () => setState(() => _minutes[i]--)
                               : null,
-                          icon: const Icon(Icons.remove_rounded),
+                          icon: const Icon(Icons.remove_rounded, size: 18),
                         ),
                         Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
                           child: Text(
                             '${_minutes[i]}m',
                             style: TextStyle(
-                              fontSize: 16,
+                              fontSize: 15,
                               fontWeight: FontWeight.w800,
                               color: _enabled[i]
                                   ? AppTheme.primaryAmberDark
@@ -128,12 +132,16 @@ class _IqomahPageState extends State<IqomahPage> {
                           ),
                         ),
                         IconButton.outlined(
+                          style: IconButton.styleFrom(
+                            minimumSize: const Size(36, 36),
+                            padding: EdgeInsets.zero,
+                          ),
                           onPressed: (_enabled[i] && _minutes[i] < 30)
                               ? () => setState(() => _minutes[i]++)
                               : null,
-                          icon: const Icon(Icons.add_rounded),
+                          icon: const Icon(Icons.add_rounded, size: 18),
                         ),
-                        const SizedBox(width: 6),
+                        const SizedBox(width: 4),
                         Switch(
                           value: _enabled[i],
                           onChanged: (v) => setState(() => _enabled[i] = v),

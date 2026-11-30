@@ -197,7 +197,7 @@ class _ScheduleCard extends StatelessWidget {
                   onTap: onPickTime,
                   borderRadius: BorderRadius.circular(12),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(color: context.statusColors.border),
@@ -205,10 +205,16 @@ class _ScheduleCard extends StatelessWidget {
                     child: Row(
                       children: [
                         const Icon(Icons.access_time_rounded, color: AppTheme.primaryAmberDark),
-                        const SizedBox(width: 10),
-                        Text(
-                          timeStr,
-                          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              timeStr,
+                              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                            ),
+                          ),
                         ),
                       ],
                     ),
@@ -219,10 +225,14 @@ class _ScheduleCard extends StatelessWidget {
               Expanded(
                 child: DropdownButtonFormField<int>(
                   initialValue: track.clamp(1, 20),
+                  isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Track'),
                   items: List.generate(
                     20,
-                    (i) => DropdownMenuItem(value: i + 1, child: Text('Track ${i + 1}')),
+                    (i) => DropdownMenuItem(
+                      value: i + 1,
+                      child: Text('Track ${i + 1}', overflow: TextOverflow.ellipsis),
+                    ),
                   ),
                   onChanged: (v) {
                     if (v != null) onTrackChanged(v);

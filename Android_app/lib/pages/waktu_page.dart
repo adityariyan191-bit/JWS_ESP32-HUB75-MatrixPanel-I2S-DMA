@@ -291,19 +291,25 @@ class _WaktuPageState extends State<WaktuPage> {
                   ),
                   if (_dayOffset == 0) ...[
                     const Divider(height: 22),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text('Menuju ${nextPrayer.name} (${nextPrayer.formattedTime})'),
-                        Text(
-                          nextPrayer.formattedCountdown,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w800,
-                            color: AppTheme.primaryAmberDark,
-                            fontFeatures: [FontFeature.tabularFigures()],
+                    SizedBox(
+                      width: double.infinity,
+                      child: Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: [
+                          Text('Menuju ${nextPrayer.name} (${nextPrayer.formattedTime})'),
+                          Text(
+                            nextPrayer.formattedCountdown,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: AppTheme.primaryAmberDark,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ],
                 ],
@@ -412,6 +418,7 @@ class _WaktuPageState extends State<WaktuPage> {
                 children: [
                   DropdownButtonFormField<double>(
                     initialValue: [7.0, 8.0, 9.0].contains(_timezone) ? _timezone : 7.0,
+                    isExpanded: true,
                     decoration: const InputDecoration(labelText: 'Zona Waktu'),
                     items: const [
                       DropdownMenuItem(value: 7.0, child: Text('WIB (UTC+7)')),
@@ -479,22 +486,39 @@ class _WaktuPageState extends State<WaktuPage> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      for (var i = 0; i < 5; i++) ...[
-                        if (i > 0) const SizedBox(width: 6),
-                        Expanded(
-                          child: TextField(
-                            controller: _kCtrls[i],
-                            keyboardType: TextInputType.number,
-                            decoration: InputDecoration(
-                              labelText: const ['Subuh', 'Dzuhur', 'Ashar', 'Maghrib', 'Isya'][i],
-                              contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final cols = constraints.maxWidth < 460 ? 3 : 5;
+                      const gap = 8.0;
+                      final itemWidth = (constraints.maxWidth - gap * (cols - 1)) / cols;
+                      return Wrap(
+                        spacing: gap,
+                        runSpacing: 10,
+                        children: [
+                          for (var i = 0; i < 5; i++)
+                            SizedBox(
+                              width: itemWidth,
+                              child: TextField(
+                                controller: _kCtrls[i],
+                                keyboardType: TextInputType.number,
+                                decoration: InputDecoration(
+                                  labelText: const [
+                                    'Subuh',
+                                    'Dzuhur',
+                                    'Ashar',
+                                    'Maghrib',
+                                    'Isya',
+                                  ][i],
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 10,
+                                  ),
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
-                      ],
-                    ],
+                        ],
+                      );
+                    },
                   ),
                   const SizedBox(height: 14),
                   SizedBox(

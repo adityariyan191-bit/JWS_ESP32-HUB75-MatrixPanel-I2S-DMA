@@ -137,22 +137,28 @@ class _DashboardPageState extends State<DashboardPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          clockStr,
-                          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                                fontWeight: FontWeight.w800,
-                                fontFeatures: const [FontFeature.tabularFigures()],
-                              ),
-                        ),
-                        StatusPill(
-                          label: 'UTC+${s.timezone.toStringAsFixed(s.timezone % 1 == 0 ? 0 : 1)}',
-                          color: AppTheme.primaryAmberDark,
-                          icon: Icons.public_rounded,
-                        ),
-                      ],
+                    SizedBox(
+                      width: double.infinity,
+                      child: Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          Text(
+                            clockStr,
+                            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  fontFeatures: const [FontFeature.tabularFigures()],
+                                ),
+                          ),
+                          StatusPill(
+                            label: 'UTC+${s.timezone.toStringAsFixed(s.timezone % 1 == 0 ? 0 : 1)}',
+                            color: AppTheme.primaryAmberDark,
+                            icon: Icons.public_rounded,
+                          ),
+                        ],
+                      ),
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -214,15 +220,21 @@ class _DashboardPageState extends State<DashboardPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text('Kecerahan LED'),
-                      Text(
-                        '${brightnessVal.round()}% (${(brightnessVal * 2.55).round()})',
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                    ],
+                  SizedBox(
+                    width: double.infinity,
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        const Text('Kecerahan LED'),
+                        Text(
+                          '${brightnessVal.round()}% (${(brightnessVal * 2.55).round()})',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ],
+                    ),
                   ),
                   Slider(
                     value: brightnessVal.clamp(0, 100),
@@ -281,35 +293,43 @@ class _DashboardPageState extends State<DashboardPage> {
             const SizedBox(height: 14),
             SectionCard(
               title: 'Pintasan Modul',
-              child: GridView.count(
-                crossAxisCount: 2,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                mainAxisSpacing: 10,
-                crossAxisSpacing: 10,
-                childAspectRatio: 2.3,
-                children: [
-                  _ShortcutTile(
-                    icon: Icons.schedule_rounded,
-                    label: 'Jadwal Shalat',
-                    onTap: () => widget.onNavigate(2),
-                  ),
-                  _ShortcutTile(
-                    icon: Icons.campaign_rounded,
-                    label: 'Pesan Berjalan',
-                    onTap: () => widget.onNavigate(4),
-                  ),
-                  _ShortcutTile(
-                    icon: Icons.music_note_rounded,
-                    label: 'Audio & MP3',
-                    onTap: () => widget.onNavigate(5),
-                  ),
-                  _ShortcutTile(
-                    icon: Icons.wifi_rounded,
-                    label: 'Koneksi WiFi',
-                    onTap: () => widget.onNavigate(1),
-                  ),
-                ],
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final cols = constraints.maxWidth >= 600 ? 4 : 2;
+                  final ratio = constraints.maxWidth >= 600
+                      ? 2.4
+                      : (constraints.maxWidth < 340 ? 1.85 : 2.15);
+                  return GridView.count(
+                    crossAxisCount: cols,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    mainAxisSpacing: 10,
+                    crossAxisSpacing: 10,
+                    childAspectRatio: ratio,
+                    children: [
+                      _ShortcutTile(
+                        icon: Icons.schedule_rounded,
+                        label: 'Jadwal Shalat',
+                        onTap: () => widget.onNavigate(2),
+                      ),
+                      _ShortcutTile(
+                        icon: Icons.campaign_rounded,
+                        label: 'Pesan Berjalan',
+                        onTap: () => widget.onNavigate(4),
+                      ),
+                      _ShortcutTile(
+                        icon: Icons.music_note_rounded,
+                        label: 'Audio & MP3',
+                        onTap: () => widget.onNavigate(5),
+                      ),
+                      _ShortcutTile(
+                        icon: Icons.wifi_rounded,
+                        label: 'Koneksi WiFi',
+                        onTap: () => widget.onNavigate(1),
+                      ),
+                    ],
+                  );
+                },
               ),
             ),
           ],

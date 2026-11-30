@@ -360,11 +360,6 @@ export function LandingTab({ manifest, onNavigate }: Props) {
           <Download size={16} /> Ke Halaman Download &amp; OTA
         </button>
       </section>
-
-      <footer className="footer row between">
-        <span>© {new Date().getFullYear()} JWS Al-JANNAH • Digital Mosque Display &amp; OTA Hub</span>
-        <span>Domain aktif: {manifest.domain.domain}</span>
-      </footer>
     </div>
   );
 }

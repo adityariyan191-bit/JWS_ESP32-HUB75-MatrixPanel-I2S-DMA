@@ -275,11 +275,15 @@ class _SistemPageState extends State<SistemPage> {
                   if (_espNetworks.isNotEmpty) ...[
                     DropdownButtonFormField<String>(
                       initialValue: _selectedStaSsid,
+                      isExpanded: true,
                       decoration: const InputDecoration(labelText: 'Pilih SSID Router'),
                       items: _espNetworks
                           .map((n) => DropdownMenuItem(
                                 value: n.ssid,
-                                child: Text('${n.ssid} (${n.rssi} dBm)'),
+                                child: Text(
+                                  '${n.ssid} (${n.rssi} dBm)',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ))
                           .toList(),
                       onChanged: (v) => setState(() => _selectedStaSsid = v),
@@ -317,6 +321,7 @@ class _SistemPageState extends State<SistemPage> {
                   ),
                   DropdownButtonFormField<int>(
                     initialValue: _pcbType,
+                    isExpanded: true,
                     decoration: const InputDecoration(labelText: 'Tipe PCB'),
                     items: const [
                       DropdownMenuItem(value: 1, child: Text('PCB Tipe A (Default)')),
@@ -336,6 +341,7 @@ class _SistemPageState extends State<SistemPage> {
                   ),
                   DropdownButtonFormField<String>(
                     initialValue: _preset,
+                    isExpanded: true,
                     decoration: const InputDecoration(labelText: 'Preset Panel LED'),
                     items: const [
                       DropdownMenuItem(value: 'custom', child: Text('Custom (Manual)')),
@@ -381,12 +387,25 @@ class _SistemPageState extends State<SistemPage> {
                       Expanded(
                         child: DropdownButtonFormField<int>(
                           initialValue: _panelScan,
+                          isExpanded: true,
                           decoration: const InputDecoration(labelText: 'Scan Mode'),
                           items: const [
-                            DropdownMenuItem(value: 0, child: Text('1/16 Scan')),
-                            DropdownMenuItem(value: 1, child: Text('1/8 Scan')),
-                            DropdownMenuItem(value: 2, child: Text('1/4 Scan')),
-                            DropdownMenuItem(value: 3, child: Text('1/32 Scan')),
+                            DropdownMenuItem(
+                              value: 0,
+                              child: Text('1/16 Scan', overflow: TextOverflow.ellipsis),
+                            ),
+                            DropdownMenuItem(
+                              value: 1,
+                              child: Text('1/8 Scan', overflow: TextOverflow.ellipsis),
+                            ),
+                            DropdownMenuItem(
+                              value: 2,
+                              child: Text('1/4 Scan', overflow: TextOverflow.ellipsis),
+                            ),
+                            DropdownMenuItem(
+                              value: 3,
+                              child: Text('1/32 Scan', overflow: TextOverflow.ellipsis),
+                            ),
                           ],
                           onChanged: (v) {
                             if (v != null) setState(() => _panelScan = v);
@@ -397,12 +416,25 @@ class _SistemPageState extends State<SistemPage> {
                       Expanded(
                         child: DropdownButtonFormField<int>(
                           initialValue: _panelDriver,
+                          isExpanded: true,
                           decoration: const InputDecoration(labelText: 'Driver IC'),
                           items: const [
-                            DropdownMenuItem(value: 0, child: Text('SHIFTREG')),
-                            DropdownMenuItem(value: 1, child: Text('FM6126A')),
-                            DropdownMenuItem(value: 2, child: Text('ICN2038S')),
-                            DropdownMenuItem(value: 3, child: Text('MBI5124')),
+                            DropdownMenuItem(
+                              value: 0,
+                              child: Text('SHIFTREG', overflow: TextOverflow.ellipsis),
+                            ),
+                            DropdownMenuItem(
+                              value: 1,
+                              child: Text('FM6126A', overflow: TextOverflow.ellipsis),
+                            ),
+                            DropdownMenuItem(
+                              value: 2,
+                              child: Text('ICN2038S', overflow: TextOverflow.ellipsis),
+                            ),
+                            DropdownMenuItem(
+                              value: 3,
+                              child: Text('MBI5124', overflow: TextOverflow.ellipsis),
+                            ),
                           ],
                           onChanged: (v) {
                             if (v != null) setState(() => _panelDriver = v);

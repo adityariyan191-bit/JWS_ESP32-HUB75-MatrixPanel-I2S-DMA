@@ -74,8 +74,11 @@ class _AudioPageState extends State<AudioPage> {
               subtitle: trackLabel(_selectedTrack),
               child: Column(
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 8,
                     children: [
                       IconButton.outlined(
                         onPressed: widget.jws.canSync
@@ -87,7 +90,6 @@ class _AudioPageState extends State<AudioPage> {
                             : null,
                         icon: const Icon(Icons.skip_previous_rounded),
                       ),
-                      const SizedBox(width: 12),
                       FilledButton.icon(
                         onPressed: widget.jws.canSync
                             ? () async {
@@ -107,7 +109,6 @@ class _AudioPageState extends State<AudioPage> {
                         icon: Icon(_isPlaying ? Icons.stop_rounded : Icons.play_arrow_rounded),
                         label: Text(_isPlaying ? 'Stop' : 'Putar'),
                       ),
-                      const SizedBox(width: 8),
                       OutlinedButton.icon(
                         onPressed: widget.jws.canSync
                             ? () async {
@@ -118,7 +119,6 @@ class _AudioPageState extends State<AudioPage> {
                         icon: const Icon(Icons.stop_circle_outlined),
                         label: const Text('Stop'),
                       ),
-                      const SizedBox(width: 12),
                       IconButton.outlined(
                         onPressed: widget.jws.canSync
                             ? () {
@@ -160,10 +160,14 @@ class _AudioPageState extends State<AudioPage> {
                   const SizedBox(height: 8),
                   DropdownButtonFormField<int>(
                     initialValue: _selectedTrack,
+                    isExpanded: true,
                     decoration: const InputDecoration(labelText: 'Pilih Track SD Card (1-20)'),
                     items: List.generate(
                       20,
-                      (i) => DropdownMenuItem(value: i + 1, child: Text(trackLabel(i + 1))),
+                      (i) => DropdownMenuItem(
+                        value: i + 1,
+                        child: Text(trackLabel(i + 1), overflow: TextOverflow.ellipsis),
+                      ),
                     ),
                     onChanged: (v) {
                       if (v != null) setState(() => _selectedTrack = v);

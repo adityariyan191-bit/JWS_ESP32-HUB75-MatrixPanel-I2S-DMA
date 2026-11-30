@@ -3,12 +3,14 @@ import {
   Cpu,
   Download,
   Home,
+  Menu,
   Moon,
   RefreshCw,
   Settings,
   ShoppingBag,
   Smartphone,
   Sun,
+  X,
 } from 'lucide-react';
 import { formatBytes, portalApi, type PublicManifest } from './api';
 import { AdminTab } from './components/AdminTab';
@@ -21,9 +23,15 @@ type Tab = 'landing' | 'downloads' | 'pricing' | 'sync' | 'admin';
 export function App() {
   const [dark, setDark] = useState<boolean>(() => localStorage.getItem('jws_theme') === 'dark');
   const [tab, setTab] = useState<Tab>('landing');
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [manifest, setManifest] = useState<PublicManifest | null>(null);
   const [error, setError] = useState('');
   const [token, setToken] = useState<string | null>(() => localStorage.getItem('jws_admin_token'));
+
+  const selectTab = (next: Tab) => {
+    setTab(next);
+    setMobileNavOpen(false);
+  };
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark);
@@ -55,70 +63,88 @@ export function App() {
   };
 
   return (
-    <div>
+    <div className="app-shell">
       <header className="topbar">
-        <div className="topbar-inner">
-          <div className="brand" onClick={() => setTab('landing')}>
+        <div className="container topbar-inner">
+          <div
+            className="brand"
+            style={{ cursor: 'pointer' }}
+            onClick={() => selectTab('landing')}
+          >
             <div className="brand-badge">
               <Cpu size={20} />
             </div>
             <div>
-              <div>JWS Al-JANNAH</div>
+              <div style={{ fontWeight: 800 }}>JWS Al-JANNAH</div>
               <div className="muted" style={{ fontSize: '0.75rem', fontWeight: 500 }}>
                 {manifest?.domain.domain || 'OTA, APK & Pricing Hub'}
               </div>
             </div>
           </div>
 
-          <nav className="nav-tabs">
+          <nav className={`nav-tabs ${mobileNavOpen ? 'open' : ''}`} aria-label="Navigasi Utama">
             <button
               type="button"
               className={`tab-btn ${tab === 'landing' ? 'active' : ''}`}
-              onClick={() => setTab('landing')}
+              onClick={() => selectTab('landing')}
             >
               <Home size={16} /> Beranda
             </button>
             <button
               type="button"
               className={`tab-btn ${tab === 'downloads' ? 'active' : ''}`}
-              onClick={() => setTab('downloads')}
+              onClick={() => selectTab('downloads')}
             >
               <Download size={16} /> Update &amp; OTA
             </button>
             <button
               type="button"
               className={`tab-btn ${tab === 'pricing' ? 'active' : ''}`}
-              onClick={() => setTab('pricing')}
+              onClick={() => selectTab('pricing')}
             >
               <ShoppingBag size={16} /> Pricing JWS
             </button>
             <button
               type="button"
               className={`tab-btn ${tab === 'sync' ? 'active' : ''}`}
-              onClick={() => setTab('sync')}
+              onClick={() => selectTab('sync')}
             >
               <RefreshCw size={16} /> Sinkronisasi
             </button>
             <button
               type="button"
               className={`tab-btn ${tab === 'admin' ? 'active' : ''}`}
-              onClick={() => setTab('admin')}
+              onClick={() => selectTab('admin')}
             >
               <Settings size={16} /> Admin Studio
             </button>
+          </nav>
+
+          <div className="topbar-actions">
             <button
               type="button"
               className="tab-btn"
               title="Ganti Tema Terang/Gelap"
+              aria-label="Ganti Tema Terang/Gelap"
               onClick={() => setDark((d) => !d)}
             >
               {dark ? <Sun size={16} /> : <Moon size={16} />}
             </button>
-          </nav>
+            <button
+              type="button"
+              className="tab-btn menu-toggle"
+              aria-label={mobileNavOpen ? 'Tutup menu navigasi' : 'Buka menu navigasi'}
+              aria-expanded={mobileNavOpen}
+              onClick={() => setMobileNavOpen((open) => !open)}
+            >
+              {mobileNavOpen ? <X size={18} /> : <Menu size={18} />}
+            </button>
+          </div>
         </div>
       </header>
 
-      <main className="container">
+      <main className="main-content">
+        <div className="container">
         {error && (
           <div className="alert" style={{ color: 'var(--danger)', marginBottom: 16 }}>
             {error}
@@ -241,7 +267,18 @@ export function App() {
             )}
           </>
         )}
+        </div>
       </main>
+
+      <footer className="footer-bar">
+        <div className="container footer row between">
+          <span>
+            &copy; {new Date().getFullYear()} JWS Al-JANNAH &bull; Digital Mosque Display &amp; OTA
+            Hub
+          </span>
+          <span>Domain aktif: {manifest?.domain.domain || 'jws.aljannah.id'}</span>
+        </div>
+      </footer>
     </div>
   );
 }

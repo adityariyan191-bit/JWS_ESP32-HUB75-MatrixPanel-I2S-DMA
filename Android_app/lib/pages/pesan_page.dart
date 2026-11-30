@@ -151,7 +151,9 @@ class _PesanPageState extends State<PesanPage> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  Row(
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
                     children: [
                       OutlinedButton.icon(
                         onPressed: () {
@@ -166,7 +168,6 @@ class _PesanPageState extends State<PesanPage> {
                         icon: const Icon(Icons.refresh_rounded, size: 18),
                         label: const Text('Muat Ulang'),
                       ),
-                      const SizedBox(width: 8),
                       OutlinedButton.icon(
                         onPressed: () => setState(() => ctrl.clear()),
                         icon: const Icon(Icons.clear_rounded, size: 18),
@@ -237,12 +238,25 @@ class _PesanPageState extends State<PesanPage> {
                       Expanded(
                         child: DropdownButtonFormField<int>(
                           initialValue: style.font,
+                          isExpanded: true,
                           decoration: const InputDecoration(labelText: 'Font Panel'),
                           items: const [
-                            DropdownMenuItem(value: 1, child: Text('Tahoma 8')),
-                            DropdownMenuItem(value: 0, child: Text('Tahoma 5')),
-                            DropdownMenuItem(value: 2, child: Text('Digital')),
-                            DropdownMenuItem(value: 3, child: Text('Font 5x7')),
+                            DropdownMenuItem(
+                              value: 1,
+                              child: Text('Tahoma 8', overflow: TextOverflow.ellipsis),
+                            ),
+                            DropdownMenuItem(
+                              value: 0,
+                              child: Text('Tahoma 5', overflow: TextOverflow.ellipsis),
+                            ),
+                            DropdownMenuItem(
+                              value: 2,
+                              child: Text('Digital', overflow: TextOverflow.ellipsis),
+                            ),
+                            DropdownMenuItem(
+                              value: 3,
+                              child: Text('Font 5x7', overflow: TextOverflow.ellipsis),
+                            ),
                           ],
                           onChanged: (v) {
                             if (v != null) {
@@ -255,11 +269,21 @@ class _PesanPageState extends State<PesanPage> {
                       Expanded(
                         child: DropdownButtonFormField<int>(
                           initialValue: style.effect,
+                          isExpanded: true,
                           decoration: const InputDecoration(labelText: 'Efek'),
                           items: const [
-                            DropdownMenuItem(value: 0, child: Text('Geser Kiri')),
-                            DropdownMenuItem(value: 1, child: Text('Diam / Statis')),
-                            DropdownMenuItem(value: 2, child: Text('Berkedip')),
+                            DropdownMenuItem(
+                              value: 0,
+                              child: Text('Geser Kiri', overflow: TextOverflow.ellipsis),
+                            ),
+                            DropdownMenuItem(
+                              value: 1,
+                              child: Text('Diam / Statis', overflow: TextOverflow.ellipsis),
+                            ),
+                            DropdownMenuItem(
+                              value: 2,
+                              child: Text('Berkedip', overflow: TextOverflow.ellipsis),
+                            ),
                           ],
                           onChanged: (v) {
                             if (v != null) {

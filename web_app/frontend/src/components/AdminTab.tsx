@@ -336,36 +336,45 @@ export function AdminTab({ manifest, token, onLogin, onLogout, onRefresh }: Prop
           </div>
           <h4>Paket Utama</h4>
           {packages.map((pkg, idx) => (
-            <div key={pkg.id} className="grid-3" style={{ borderBottom: '1px solid var(--border)', paddingBottom: 10 }}>
-              <input
-                className="input"
-                value={pkg.name}
-                onChange={(e) => {
-                  const next = [...packages];
-                  next[idx] = { ...pkg, name: e.target.value };
-                  setPackages(next);
-                }}
-              />
-              <input
-                className="input"
-                type="number"
-                value={pkg.basePriceIdr}
-                onChange={(e) => {
-                  const next = [...packages];
-                  next[idx] = { ...pkg, basePriceIdr: Number(e.target.value) || 0 };
-                  setPackages(next);
-                }}
-              />
-              <input
-                className="input"
-                type="number"
-                value={pkg.pricePerExtraPanelIdr}
-                onChange={(e) => {
-                  const next = [...packages];
-                  next[idx] = { ...pkg, pricePerExtraPanelIdr: Number(e.target.value) || 0 };
-                  setPackages(next);
-                }}
-              />
+            <div key={pkg.id} className="admin-price-row">
+              <div className="field">
+                <label>Nama Paket ({pkg.id})</label>
+                <input
+                  className="input"
+                  value={pkg.name}
+                  onChange={(e) => {
+                    const next = [...packages];
+                    next[idx] = { ...pkg, name: e.target.value };
+                    setPackages(next);
+                  }}
+                />
+              </div>
+              <div className="field">
+                <label>Harga Dasar (Rp)</label>
+                <input
+                  className="input"
+                  type="number"
+                  value={pkg.basePriceIdr}
+                  onChange={(e) => {
+                    const next = [...packages];
+                    next[idx] = { ...pkg, basePriceIdr: Number(e.target.value) || 0 };
+                    setPackages(next);
+                  }}
+                />
+              </div>
+              <div className="field">
+                <label>Extra Panel / Unit (Rp)</label>
+                <input
+                  className="input"
+                  type="number"
+                  value={pkg.pricePerExtraPanelIdr}
+                  onChange={(e) => {
+                    const next = [...packages];
+                    next[idx] = { ...pkg, pricePerExtraPanelIdr: Number(e.target.value) || 0 };
+                    setPackages(next);
+                  }}
+                />
+              </div>
             </div>
           ))}
           <div className="row between">
@@ -391,33 +400,42 @@ export function AdminTab({ manifest, token, onLogin, onLogout, onRefresh }: Prop
             </button>
           </div>
           {modules.map((mod, idx) => (
-            <div key={mod.id} className="grid-3" style={{ borderBottom: '1px solid var(--border)', paddingBottom: 10 }}>
-              <input
-                className="input"
-                value={mod.name}
-                onChange={(e) => {
-                  const next = [...modules];
-                  next[idx] = { ...mod, name: e.target.value };
-                  setModules(next);
-                }}
-              />
-              <input
-                className="input"
-                type="number"
-                value={mod.priceIdr}
-                onChange={(e) => {
-                  const next = [...modules];
-                  next[idx] = { ...mod, priceIdr: Number(e.target.value) || 0 };
-                  setModules(next);
-                }}
-              />
-              <button
-                type="button"
-                className="btn btn-danger"
-                onClick={() => setModules((prev) => prev.filter((m) => m.id !== mod.id))}
-              >
-                <Trash2 size={15} /> Hapus
-              </button>
+            <div key={mod.id} className="admin-price-row">
+              <div className="field">
+                <label>Nama Modul</label>
+                <input
+                  className="input"
+                  value={mod.name}
+                  onChange={(e) => {
+                    const next = [...modules];
+                    next[idx] = { ...mod, name: e.target.value };
+                    setModules(next);
+                  }}
+                />
+              </div>
+              <div className="field">
+                <label>Harga Modul (Rp)</label>
+                <input
+                  className="input"
+                  type="number"
+                  value={mod.priceIdr}
+                  onChange={(e) => {
+                    const next = [...modules];
+                    next[idx] = { ...mod, priceIdr: Number(e.target.value) || 0 };
+                    setModules(next);
+                  }}
+                />
+              </div>
+              <div className="field" style={{ justifyContent: 'flex-end' }}>
+                <label>Aksi</label>
+                <button
+                  type="button"
+                  className="btn btn-danger"
+                  onClick={() => setModules((prev) => prev.filter((m) => m.id !== mod.id))}
+                >
+                  <Trash2 size={15} /> Hapus
+                </button>
+              </div>
             </div>
           ))}
         </div>

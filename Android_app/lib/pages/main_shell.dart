@@ -106,7 +106,11 @@ class _MainShellState extends State<MainShell> {
 
         return Scaffold(
           appBar: AppBar(
-            title: Text(activeItem.title),
+            title: Text(
+              activeItem.title,
+              overflow: TextOverflow.ellipsis,
+              maxLines: 1,
+            ),
             actions: [
               Padding(
                 padding: const EdgeInsets.only(right: 4),

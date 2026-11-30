@@ -246,6 +246,7 @@ class _RegisterPageState extends State<RegisterPage> {
                 const SizedBox(height: 14),
                 DropdownButtonFormField<UserRole>(
                   initialValue: _role,
+                  isExpanded: true,
                   decoration: const InputDecoration(
                     labelText: 'Peran (Role)',
                     prefixIcon: Icon(Icons.admin_panel_settings_outlined),
@@ -253,11 +254,17 @@ class _RegisterPageState extends State<RegisterPage> {
                   items: const [
                     DropdownMenuItem(
                       value: UserRole.manager,
-                      child: Text('Manager (Takmir & Pengaturan Sistem)'),
+                      child: Text(
+                        'Manager (Takmir & Pengaturan Sistem)',
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                     DropdownMenuItem(
                       value: UserRole.operator,
-                      child: Text('Operator (Operasional Harian)'),
+                      child: Text(
+                        'Operator (Operasional Harian)',
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                   ],
                   onChanged: (v) {

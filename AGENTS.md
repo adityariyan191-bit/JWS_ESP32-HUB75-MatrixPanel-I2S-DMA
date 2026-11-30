@@ -73,6 +73,7 @@ Aturan ini berlaku untuk seluruh monorepo **JWS Al-JANNAH** (Embedded ESP32 + An
   - Dark: Bg `#0F172A`, Surface `#1E293B`, Text `#F8FAFC`, Muted `#94A3B8`, Border `#334155`.
   - Status (`AppStatusColors`): Success, Danger, Info, Warning; dukung toggle Light/Dark persisten.
 - **Konektivitas Lokal-First**: Seluruh kontrol harus berjalan offline tanpa internet (`usesCleartextTraffic="true"` untuk `11.11.11.11` & `jws.local`).
+- **Standar Desain Full-Screen & Lintas-Layar (Wajib)**: Setiap pembuatan halaman baru atau perubahan UI di Web maupun Android WAJIB mematuhi `.agents/rules/04-responsive-ui-and-viewport.md` dan skill `responsive-ui-audit` — memanfaatkan viewport penuh (`100dvh` & lebar fluid hingga monitor `1920px+`), navigasi mobile rapi, nol horizontal overflow, nol elemen menumpuk, dan teruji di HP (`360px`), Tablet (`768px`), Laptop (`1366px`), dan Desktop (`1920px`).
 
 ### 4.2 Keamanan & RBAC
 - Role: `Admin` (penuh), `Manager` (operasional + sistem/WiFi/panel), `Operator` (operasional harian masjid).
@@ -129,7 +130,7 @@ Aturan ini berlaku untuk seluruh monorepo **JWS Al-JANNAH** (Embedded ESP32 + An
 - **Install & Build Gate**: `npm ci` (atau `npm install`), `npm run build`, `npm test`, `npm run check:sync`, `npm run bundle`
 - **Deploy Native PM2 di Server**: hanya kirim folder `deploy-bundle/`, lalu jalankan `npm install --omit=dev && pm2 startOrReload ecosystem.config.cjs --env production`
 
-> **Aturan Keras**: Jangan menyatakan tugas selesai sebelum seluruh gate yang relevan dengan file yang diubah (`pio run` untuk C++, `flutter analyze` + `flutter test` + `flutter build apk` untuk Android, dan `npm run build` + `npm test` + `npm run check:sync` + `npm run bundle` untuk Web) benar-benar lulus.
+> **Aturan Keras**: Jangan menyatakan tugas selesai sebelum seluruh gate yang relevan dengan file yang diubah (`pio run` untuk C++, `flutter analyze` + `flutter test` + `flutter build apk` untuk Android, dan `npm run build` + `npm test` + `npm run check:sync` + `npm run bundle` + audit viewport responsif untuk Web/UI) benar-benar lulus.
 
 ---
 
