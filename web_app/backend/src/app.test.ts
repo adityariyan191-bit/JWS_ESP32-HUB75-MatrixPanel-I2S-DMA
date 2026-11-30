@@ -8,7 +8,7 @@ import test from 'node:test';
 import { createApp } from './app.js';
 import { PortalStore } from './store.js';
 
-test('backend API supports RBAC 3 role, HMAC licensing, DRAFT->PUBLISHED workflow, sync config push, and domain', async () => {
+test('API backend mendukung RBAC 3 peran, lisensi HMAC, alur DRAFT->PUBLISHED, dorong konfigurasi, dan domain', async () => {
   const tmpDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'jws-portal-test-'));
   const store = new PortalStore(tmpDir);
   await store.init();
@@ -20,7 +20,7 @@ test('backend API supports RBAC 3 role, HMAC licensing, DRAFT->PUBLISHED workflo
   const baseUrl = `http://127.0.0.1:${address.port}`;
 
   try {
-    // 1. Login fails with wrong password, succeeds for Super Admin
+    // 1. Masuk gagal dengan sandi salah, berhasil untuk Super Admin
     const badLogin = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -36,7 +36,7 @@ test('backend API supports RBAC 3 role, HMAC licensing, DRAFT->PUBLISHED workflo
     assert.equal(loginRes.status, 200);
     const { token: adminToken } = (await loginRes.json()) as { token: string };
 
-    // 2. Customer Self-Register + RBAC 403 Enforcement
+    // 2. Daftar mandiri Pelanggan + penegakan RBAC 403
     const custReg = await fetch(`${baseUrl}/api/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -64,7 +64,7 @@ test('backend API supports RBAC 3 role, HMAC licensing, DRAFT->PUBLISHED workflo
     });
     assert.equal(custUploadDenied.status, 403);
 
-    // 3. Programmer login + upload firmware DRAFT -> tersembunyi dari Customer sampai Admin PUBLISH
+    // 3. Programmer masuk + unggah firmware DRAFT -> tersembunyi dari Pelanggan sampai Admin terbitkan (PUBLISHED)
     const progLogin = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -88,7 +88,7 @@ test('backend API supports RBAC 3 role, HMAC licensing, DRAFT->PUBLISHED workflo
     const { firmware: draftFw } = (await draftRes.json()) as { firmware: { id: string; status: string } };
     assert.equal(draftFw.status, 'DRAFT');
 
-    // Public/Customer manifest belum melihat DRAFT
+    // Manifes publik/Pelanggan belum boleh melihat status DRAFT
     const custFwListBefore = await fetch(`${baseUrl}/api/customer/firmwares`, {
       headers: { Authorization: `Bearer ${custToken}` },
     });
@@ -103,7 +103,7 @@ test('backend API supports RBAC 3 role, HMAC licensing, DRAFT->PUBLISHED workflo
     });
     assert.equal(pubRes.status, 200);
 
-    // 4. Customer daftar Device_ID -> HMAC-SHA256 activationCode -> Zero-Touch STA status
+    // 4. Pelanggan daftar Device_ID -> activationCode HMAC-SHA256 -> status STA otomatis (Zero-Touch)
     const devReg = await fetch(`${baseUrl}/api/customer/devices`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${custToken}`, 'Content-Type': 'application/json' },
@@ -113,7 +113,7 @@ test('backend API supports RBAC 3 role, HMAC licensing, DRAFT->PUBLISHED workflo
     const { license } = (await devReg.json()) as { license: { activationCode: string } };
     assert.match(license.activationCode, /^[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$/);
 
-    // Verify deterministic HMAC matches shared formula
+    // Verifikasi HMAC deterministik cocok dengan rumus bersama
     const expectedHmac = crypto
       .createHmac('sha256', store.snapshot.licenseSecret)
       .update('JWS-A4CF12-89B0:PRO')
@@ -135,7 +135,7 @@ test('backend API supports RBAC 3 role, HMAC licensing, DRAFT->PUBLISHED workflo
     const unregCheck = await fetch(`${baseUrl}/api/firmware/check?device_id=JWS-UNKNOWN-0001`);
     assert.equal(unregCheck.status, 403);
 
-    // Perangkat berlisensi aktif mendapat signed OTA URL & bisa mengunduh
+    // Perangkat berlisensi aktif mendapat URL OTA bertanda tangan & bisa mengunduh
     const licCheck = await fetch(`${baseUrl}/api/firmware/check?device_id=JWS-A4CF12-89B0&current_version=140`);
     assert.equal(licCheck.status, 200);
     const licCheckJson = (await licCheck.json()) as { updateAvailable: boolean; url: string };
@@ -152,7 +152,7 @@ test('backend API supports RBAC 3 role, HMAC licensing, DRAFT->PUBLISHED workflo
     assert.equal(dlBin.status, 200);
     assert.equal(Buffer.from(await dlBin.arrayBuffer()).toString(), 'ESP32-DRAFT-FIRMWARE-BYTES');
 
-    // Revoke lisensi memblokir status Zero-Touch & firmware download
+    // Pencabutan lisensi memblokir status aktivasi & unduhan firmware
     const revRes = await fetch(`${baseUrl}/api/admin/licenses/JWS-A4CF12-89B0/revoke`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
@@ -167,14 +167,14 @@ test('backend API supports RBAC 3 role, HMAC licensing, DRAFT->PUBLISHED workflo
     assert.equal(revStatus.activationCode, null);
     assert.equal((await fetch(licCheckJson.url)).status, 403);
 
-    // Pulihkan kembali sebelum uji push config Customer
+    // Pulihkan kembali sebelum uji kirim konfigurasi Pelanggan
     await fetch(`${baseUrl}/api/admin/licenses/JWS-A4CF12-89B0/revoke`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ revoked: false }),
     });
 
-    // 5. Customer push config JWS ke STA queue -> ESP32 sync menerimanya & ack
+    // 5. Pelanggan dorong konfigurasi JWS ke antrean STA -> ESP32 sinkron menerimanya & konfirmasi ack
     const cfgPush = await fetch(`${baseUrl}/api/customer/devices/JWS-A4CF12-89B0/config`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${custToken}`, 'Content-Type': 'application/json' },
@@ -192,7 +192,7 @@ test('backend API supports RBAC 3 role, HMAC licensing, DRAFT->PUBLISHED workflo
     };
     assert.equal(syncBody1.pendingConfig?.n_masjid, 'MASJID AL-JANNAH PUSAT');
 
-    // ESP32 sends ackConfigVersion -> cleared
+    // ESP32 mengirim ackConfigVersion -> antrean dibersihkan
     const espSync2 = await fetch(`${baseUrl}/api/public/device/sync`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -204,7 +204,7 @@ test('backend API supports RBAC 3 role, HMAC licensing, DRAFT->PUBLISHED workflo
     const syncBody2 = (await espSync2.json()) as { pendingConfig: unknown };
     assert.equal(syncBody2.pendingConfig, null);
 
-    // 6. APK upload + Pricing + Domain check
+    // 6. Uji unggah APK + Harga + Domain
     const apkForm = new FormData();
     apkForm.append('versionName', '1.0.0');
     apkForm.append('versionCode', '1');

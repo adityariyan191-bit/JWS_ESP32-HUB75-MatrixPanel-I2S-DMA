@@ -226,7 +226,7 @@ class JwsController extends ChangeNotifier {
     try {
       _audio = await client.fetchAudio();
     } catch (_) {
-      // Optional on older firmware
+      // Opsional pada firmware versi lama
     }
 
     final tcpOk = await client.testConnection();
@@ -257,7 +257,7 @@ class JwsController extends ChangeNotifier {
               alt = loc.altitude;
             }
           } catch (_) {
-            // Keep existing coordinates as fallback
+            // Pertahankan koordinat sebelumnya sebagai cadangan
           }
         }
       }

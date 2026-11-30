@@ -20,7 +20,7 @@
 #include <web_sync.h>
 #include <wifi_portal.h>
 
-HardwareSerial mySerial(2); // Use Serial2
+HardwareSerial mySerial(2); // Gunakan Serial2 untuk DFPlayer
 RtcDS3231<TwoWire> Rtc(Wire);
 #include <ESPmDNS.h>
 
@@ -29,12 +29,12 @@ RtcDS3231<TwoWire> Rtc(Wire);
 #include <EEPROM.h>
 #include <Fonts/Angka_6x15.h>
 #include <Fonts/Digital4x7B.h>
-#include <Fonts/Font5x7.h> //ok
+#include <Fonts/Font5x7.h> // Font bawaan
 
 // ===================================
-// DEFAULT PCB CONFIGURATION
-// Setup default untuk board yang baru di-flash pertama kali.
-// 1 = PCB Tipe A (Default lama)
+// KONFIGURASI PCB BAWAAN
+// Pengaturan awal untuk board yang baru di-flash pertama kali.
+// 1 = PCB Tipe A (Bawaan lama)
 // 2 = PCB Tipe B
 // ===================================
 #define DEFAULT_PCB 1
@@ -43,76 +43,76 @@ RtcDS3231<TwoWire> Rtc(Wire);
 // KONFIGURASI PCB A
 // ===================================
 pin_config_t PCB_A = {
-    // RGB pins
+    // Pin RGB
     2, 15, 4, 16, 27, 17,
-    // ABCD
+    // Pin baris A B C D E
     5, 18, 19, 21, -1,
-    // LAT OE CLK
+    // Pin LAT OE CLK
     26, 25, 22,
-    // BUZZ, ON, OFF
+    // Pin Buzzer, logika NYALA, logika MATI
     12, LOW, HIGH,
-    // I2C
+    // Pin I2C SDA, SCL
     33, 32,
-    // UART DFPlayer
+    // Pin UART DFPlayer
     14, 13,
-    // RELAY (via BUSY)
+    // Pin Relay amplifier (lewat pin BUSY, -1 = nonaktif)
     -1};
 
 // ===================================
 // KONFIGURASI PCB B
 // ===================================
 pin_config_t PCB_B = {
-    // RGB pins
+    // Pin RGB
     2, 15, 4, 16, 27, 17,
-    // ABCD
+    // Pin baris A B C D E
     5, 18, 19, 21, -1,
-    // LAT OE CLK
+    // Pin LAT OE CLK
     26, 25, 22,
-    // BUZZ, ON, OFF
+    // Pin Buzzer, logika NYALA, logika MATI
     23, HIGH, LOW,
-    // I2C
+    // Pin I2C SDA, SCL
     33, 32,
-    // UART DFPlayer
+    // Pin UART DFPlayer
     13, 14,
-    // RELAY
+    // Pin Relay amplifier
     12};
 
 // ===================================
-// KONFIGURASI PCB C (Placeholder)
+// KONFIGURASI PCB C (Cadangan)
 // ===================================
 pin_config_t PCB_C = {
-    // RGB pins
+    // Pin RGB
     2, 15, 4, 16, 27, 17,
-    // ABCD
+    // Pin baris A B C D E
     5, 18, 19, 21, -1,
-    // LAT OE CLK
+    // Pin LAT OE CLK
     26, 25, 22,
-    // BUZZ, ON, OFF
-    12, HIGH, LOW, // Different buzz pin
-    // I2C
-    23, 13, // Different I2C pins
-    // UART DFPlayer
+    // Pin Buzzer, logika NYALA, logika MATI
+    12, HIGH, LOW, // Pin buzzer berbeda
+    // Pin I2C SDA, SCL
+    23, 13, // Pin I2C berbeda
+    // Pin UART DFPlayer
     14, 27,
-    // RELAY
+    // Pin Relay amplifier
     -1};
 
 // ===================================
-// KONFIGURASI PCB D (Placeholder)
+// KONFIGURASI PCB D (Cadangan)
 // ===================================
 pin_config_t PCB_D = {
-    // RGB pins
+    // Pin RGB
     2, 15, 4, 16, 27, 17,
-    // ABCD
+    // Pin baris A B C D E
     5, 18, 19, 21, -1,
-    // LAT OE CLK
+    // Pin LAT OE CLK
     26, 25, 22,
-    // BUZZ, ON, OFF
+    // Pin Buzzer, logika NYALA, logika MATI
     23, HIGH, LOW,
-    // I2C
+    // Pin I2C SDA, SCL
     32, 33,
-    // UART DFPlayer
+    // Pin UART DFPlayer
     1, -1,
-    // RELAY
+    // Pin Relay amplifier
     -1};
 
 pin_config_t ACTIVE_PIN;
@@ -165,8 +165,7 @@ uint8_t daynow = 0;
 boolean jumat = false;
 uint8_t reset_x = 0;
 
-// Panel LED config (loaded from EEPROM 960-964, defaults to compile-time
-// defines)
+// Konfigurasi panel LED (dimuat dari EEPROM 960-964, cadangan konstanta kompilasi)
 uint8_t cfg_panel_width = PANEL_WIDTH;
 uint8_t cfg_panel_height = PANEL_HEIGHT;
 uint8_t cfg_panel_count = PANEL_NUMBER;
@@ -191,7 +190,7 @@ char HIJRIAH_STR[32];
 char JAWA_STR[32];
 int lastDayCache = -1;
 
-// Color definitions moved to after Disp initialization
+// Definisi warna diinisialisasi setelah objek Disp aktif
 uint16_t ABU;
 uint16_t PUTIH;
 uint16_t MERAH;
@@ -237,10 +236,10 @@ void updateTime() {
   RtcDateTime now = Rtc.GetDateTime();
   floatnow =
       (float)now.Hour() + (float)now.Minute() / 60 + (float)now.Second() / 3600;
-  daynow = now.DayOfWeek(); // load day Number
+  daynow = now.DayOfWeek(); // Muat nomor hari dalam sepekan
 }
 
-void Timer_Minute(int repeat_time) // load every  1 minute
+void Timer_Minute(int repeat_time) // Jalankan pembaruan tiap interval menit
 {
   static uint16_t lsRn;
   uint16_t Tmr = millis();
@@ -253,7 +252,7 @@ void Timer_Minute(int repeat_time) // load every  1 minute
 void update_All_data() {
   uint8_t date_cor = 0;
   updateTime();
-  sholatCal(); // load Sholah Time
+  sholatCal(); // Hitung ulang jadwal waktu sholat
   islam();
 
   if (!Disp) return;
@@ -267,29 +266,29 @@ void update_All_data() {
 void loadSystemConfig() {
   EEPROM.begin(2048);
 
-  // Load SSID
+  // Muat SSID Access Point
   String s = bacaEEPROMString(800, 31);
   if (s != "")
     ssid_str = s;
 
-  // Load Password
+  // Muat Kata Sandi Access Point
   String p = bacaEEPROMString(850, 63);
   if (p != "")
     pw_str = p;
 
-  // Load Hide SSID Status
+  // Muat Status Sembunyikan SSID
   hide_ssid_val = EEPROMReadint(920) == 1;
 
-  // Load Saved Default PCB
+  // Muat PCB Bawaan Tersimpan
   uint8_t default_pcb = EEPROMReadint(940);
   if (default_pcb != 1 && default_pcb != 2) {
     default_pcb = DEFAULT_PCB;
   }
 
-  // Load Active PCB Config
+  // Muat Konfigurasi PCB Aktif
   uint8_t pcb = EEPROMReadint(950);
 
-  // Jika EEPROM masih kosong (255) atau invalid, gunakan default_pcb
+  // Jika EEPROM masih kosong (255) atau tidak valid, gunakan default_pcb
   if (pcb < 1 || pcb > 4) {
     pcb = default_pcb;
   }
@@ -308,8 +307,8 @@ void loadSystemConfig() {
     Serial.println("Loaded System Config: PCB A");
   }
 
-  // Load Panel LED Config from EEPROM 960-964
-  // 0xFF (255) = uninitialized flash => use compile-time defaults
+  // Muat Konfigurasi Panel LED dari EEPROM 960-964
+  // Nilai 0xFF (255) berarti memori belum diisi -> pakai bawaan kompilasi
   uint8_t pw_e = EEPROMReadint(960);
   uint8_t ph_e = EEPROMReadint(961);
   uint8_t pc_e = EEPROMReadint(962);
@@ -322,16 +321,16 @@ void loadSystemConfig() {
   if (pc_e >= 1 && pc_e < 32)
     cfg_panel_count = pc_e;
   if (ps_e < 4)
-    cfg_panel_scan = ps_e; // only 0-3 are valid
+    cfg_panel_scan = ps_e; // Hanya nilai 0-3 yang valid
   if (pd_e < 10)
-    cfg_panel_driver = pd_e; // only 0-9 are valid
+    cfg_panel_driver = pd_e; // Hanya nilai 0-9 yang valid
   Serial.printf("Panel: %dx%d x%d chain, scan=%d driver=%d\n", cfg_panel_width,
                 cfg_panel_height, cfg_panel_count, cfg_panel_scan,
                 cfg_panel_driver);
 
-  // Load Audio Config from EEPROM 1100
+  // Muat Konfigurasi Audio dari EEPROM 1100
   EEPROM.get(1100, PrmAudio);
-  if (PrmAudio.vol > 30) { // Uninitialized or invalid val
+  if (PrmAudio.vol > 30) { // Belum diinisialisasi atau nilai di luar batas
     memset(&PrmAudio, 0, sizeof(PrmAudio));
     for (int i = 0; i < 5; i++) {
       PrmAudio.prayers[i].q_trk = 1;
@@ -362,7 +361,7 @@ void setup() {
   Serial.printf("GPIO %d initial mode: %s\n", MODE_SWITCH_PIN,
                 runMode == JWS_MODE_STA ? "STA (LOW)" : "AP (HIGH)");
 
-  // 2. Load konfigurasi PCB, panel, NVS, LittleFS, dan status lisensi HMAC
+  // 2. Muat konfigurasi PCB, panel, NVS, LittleFS, dan status lisensi HMAC
   loadSystemConfig();
   beginStorage();
   loadJwsConfig();
@@ -420,7 +419,7 @@ void setup() {
   drawImmediateStatusScreen("JWS AL-JANNAH",
                             runMode == JWS_MODE_STA ? "MODE STA ONLINE" : "MODE AP LOKAL");
 
-  // 4. Single-Active Mode WiFi (NO WIFI_AP_STA) berbasis NVS wifi_creds
+  // 4. Mode WiFi Tunggal Aktif (DILARANG WIFI_AP_STA) berbasis NVS wifi_creds
   WifiCreds wifiCreds;
   loadWifiCreds(wifiCreds);
   ssid_str = wifiCreds.apSsid;
@@ -433,7 +432,7 @@ void setup() {
     initWifiApMode(wifiCreds);
   }
 
-  // 5. Setup RTC I2C & DFPlayer Mini
+  // 5. Inisialisasi RTC I2C & DFPlayer Mini
   int rtn = I2C_ClearBus();
   if (rtn == 0) {
     Wire.begin(ACTIVE_PIN.SDA, ACTIVE_PIN.SCL);
@@ -608,11 +607,11 @@ void loop() {
   if (RunFinish == 105) {
     RunSel = 106;
     RunFinish = 0;
-  } // Qori done, next Tarkhim
+  } // Qori selesai, lanjut Tarkhim
   if (RunFinish == 106) {
     RunSel = 100;
     RunFinish = 0;
-  } // Tarkhim done, next Azan
+  } // Tarkhim selesai, lanjut Adzan
   if (RunFinish == 100 and jumat) {
     RunSel = 103;
     RunFinish = 0;

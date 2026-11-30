@@ -1,3 +1,4 @@
+# Alur Kerja CI/CD & Sinkronisasi Otomatis JWS Al-JANNAH
 name: JWS Al-JANNAH CI/CD & Auto-Sync
 
 on:
@@ -9,7 +10,7 @@ on:
 
 jobs:
   verify-and-build-web:
-    name: Sync Check & Build Web Bundle
+    name: Cek Sinkronisasi & Bangun Bundel Portal Web
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -32,14 +33,14 @@ jobs:
           path: web_app/deploy-bundle
 
   build-firmware:
-    name: Build ESP32 Firmware (.bin)
+    name: Kompilasi Firmware ESP32 (.bin)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Install PlatformIO & Build
+      - name: Pasang PlatformIO & Kompilasi Firmware
         run: |
           pip install -U platformio
           pio run
@@ -49,7 +50,7 @@ jobs:
           path: .pio/build/esp32doit-devkit-v1/firmware.bin
 
   build-android:
-    name: Analyze, Test & Build Android APK
+    name: Analisis, Uji & Bangun APK Android
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -75,7 +76,7 @@ jobs:
           path: Android_app/build/app/outputs/flutter-apk/app-release.apk
 
   deploy-proxmox-pm2:
-    name: Deploy Build-Only Bundle to Proxmox (PM2 + Nginx UI) & Publish OTA
+    name: Deploy Hasil Build ke Proxmox (PM2 + Nginx UI) & Terbitkan OTA
     needs: [verify-and-build-web, build-firmware, build-android]
     if: github.event_name != 'pull_request' && vars.ENABLE_PROXMOX_DEPLOY == 'true'
     runs-on: ubuntu-latest
@@ -94,7 +95,7 @@ jobs:
           name: android-apk
           path: apk_out
 
-      - name: Deploy Compiled Build Only via SSH & Reload PM2
+      - name: Kirim Bundel Kompilasi via SSH & Muat Ulang PM2
         env:
           SSH_KEY: ${{ secrets.PROXMOX_SSH_KEY }}
           SERVER_HOST: ${{ secrets.PROXMOX_HOST }}
@@ -102,6 +103,7 @@ jobs:
           SSH_PORT: ${{ vars.PROXMOX_SSH_PORT || '22' }}
           TARGET_DIR: ${{ vars.PROXMOX_APP_DIR || '/opt/jws-portal' }}
         run: |
+          # Siapkan kunci SSH dan arsipkan hanya hasil kompilasi web
           mkdir -p ~/.ssh
           printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
@@ -110,6 +112,7 @@ jobs:
           ssh -p "$SSH_PORT" -o StrictHostKeyChecking=no -i ~/.ssh/deploy_key "${SERVER_USER}@${SERVER_HOST}" "
             set -e
             mkdir -p ${TARGET_DIR} /opt/jws-portal-data
+            # Hapus berkas build lama tanpa menyentuh folder data persisten
             find ${TARGET_DIR} -mindepth 1 -maxdepth 1 ! -name 'data' -exec rm -rf {} +
             tar -xzf /tmp/web-bundle.tar.gz -C ${TARGET_DIR}
             rm -f /tmp/web-bundle.tar.gz
@@ -119,12 +122,13 @@ jobs:
             pm2 save
           "
 
-      - name: Auto-Publish Firmware .bin & Android .apk to Portal
+      - name: Terbitkan Otomatis Firmware .bin & APK Android ke Portal
         if: env.PORTAL_BASE_URL != '' && env.CI_PUBLISH_TOKEN != ''
         env:
           PORTAL_BASE_URL: ${{ vars.PORTAL_BASE_URL }}
           CI_PUBLISH_TOKEN: ${{ secrets.CI_PUBLISH_TOKEN }}
         run: |
+          # Ekstrak versi firmware dan aplikasi dari sumber kebenaran masing-masing
           FW_VER=$(grep -oP '#define\s+FIRMWARE_VERSION\s+"\K[^"]+' lib/Jws_Masjid/config.h | tail -n1)
           FW_CODE=$(grep -oP '#define\s+FIRMWARE_VERSION_CODE\s+\K[0-9]+' lib/Jws_Masjid/config.h | tail -n1)
           APP_VER=$(grep -oP '^version:\s*\K.+' Android_app/pubspec.yaml | tr -d '[:space:]')
@@ -138,7 +142,7 @@ jobs:
             -F "versionCode=${FW_CODE:-150}" \
             -F "pcbType=all" \
             -F "minAppVersion=${APP_NAME}" \
-            -F "changelog=Auto-build CI commit ${GITHUB_SHA::7}" \
+            -F "changelog=Rilis otomatis CI commit ${GITHUB_SHA::7}" \
             -F "file=@firmware_out/firmware.bin"
 
           curl -fS -X POST "${PORTAL_BASE_URL}/api/admin/app" \
@@ -146,5 +150,5 @@ jobs:
             -F "versionName=${APP_NAME}" \
             -F "versionCode=${APP_CODE}" \
             -F "minFirmwareVersion=${FW_VER}" \
-            -F "changelog=Auto-build CI commit ${GITHUB_SHA::7}" \
+            -F "changelog=Rilis otomatis CI commit ${GITHUB_SHA::7}" \
             -F "file=@apk_out/app-release.apk"

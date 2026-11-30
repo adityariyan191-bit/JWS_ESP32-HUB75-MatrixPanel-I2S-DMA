@@ -58,10 +58,10 @@ export function buildNginxConfigText(domain: DomainCloudflareSettings): string {
         '    set_real_ip_from 172.64.0.0/13;',
         '    set_real_ip_from 131.0.72.0/22;',
       ].join('\n')
-    : '    # Cloudflare Proxy OFF (Direct DNS)';
+    : '    # Proksi Cloudflare NONAKTIF (DNS Langsung)';
 
   return `# Konfigurasi Reverse Proxy untuk Nginx UI (Proxmox VM/LXC)
-# SSL Cloudflare mode: ${domain.sslMode}
+# Mode SSL Cloudflare: ${domain.sslMode}
 server {
     listen 80;
     server_name ${domain.domain};
@@ -172,7 +172,7 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
     }
   };
 
-  // --- Health & Public Manifest (Hanya expose firmware PUBLISHED) ---
+  // --- Kesehatan Server & Manifes Publik (Hanya rilis firmware PUBLISHED) ---
   app.get('/api/health', (_req, res) => {
     const db = store.snapshot;
     const publishedFw = db.firmwares.find((f) => f.status === 'PUBLISHED') ?? null;
@@ -232,7 +232,7 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
     });
   });
 
-  // Compact endpoint for ESP32 StaticJsonDocument<512>
+  // Endpoint ringkas untuk ESP32 StaticJsonDocument<512>
   app.get('/api/public/firmware/latest', (req, res) => {
     const pcb = req.query.pcb?.toString() || 'all';
     const devId = (req.query.device_id?.toString() || '').trim().toUpperCase();
@@ -259,7 +259,7 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
     });
   });
 
-  // --- ESP32 Mode STA Zero-Touch Activation & Firmware Check ---
+  // --- Aktivasi Tanpa Sentuh ESP32 Mode STA & Pemeriksaan Firmware ---
   app.get('/api/device/status', (req, res) => {
     const id = (req.query.id?.toString() || '').trim().toUpperCase();
     if (!id) {
@@ -326,7 +326,7 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
     });
   });
 
-  // --- Downloads (Diproteksi JWT/Lisensi atau Signature Perangkat STA) ---
+  // --- Unduhan Biner (Diproteksi JWT/Lisensi atau Tanda Tangan Perangkat STA) ---
   app.get('/api/public/download/firmware/:id', async (req, res) => {
     const db = store.snapshot;
     const published = db.firmwares.filter((f) => f.status === 'PUBLISHED');
@@ -408,7 +408,7 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
     res.download(filePath, target.fileName);
   });
 
-  // --- Cross-Device Sync (ESP32 <-> Web <-> Android) ---
+  // --- Sinkronisasi Lintas Perangkat (ESP32 <-> Web <-> Android) ---
   app.post('/api/public/device/sync', async (req, res) => {
     const body = (req.body ?? {}) as Partial<SyncedDevice>;
     const deviceId = (body.deviceId || '').trim().toUpperCase();
@@ -494,7 +494,7 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
     res.json({ device: dev });
   });
 
-  // --- Orders from Pricing Calculator ---
+  // --- Pesanan dari Kalkulator Harga ---
   app.post('/api/public/orders', async (req, res) => {
     const {
       customerName = '',
@@ -544,7 +544,7 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
     res.status(201).json({ order });
   });
 
-  // --- Auth (Customer Self-Register & Login Multi-Role) ---
+  // --- Autentikasi (Daftar Mandiri Pelanggan & Masuk Multi-Peran) ---
   app.post('/api/auth/register', async (req, res) => {
     const { name = '', email = '', password = '' } = (req.body ?? {}) as Record<string, string>;
     const cleanName = name.trim();
@@ -598,7 +598,7 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
     res.json({ status: 'ok' });
   });
 
-  // --- Customer / Dashboard Routes (CUSTOMER, PROGRAMMER, SUPER_ADMIN) ---
+  // --- Rute Pelanggan / Dasbor (CUSTOMER, PROGRAMMER, SUPER_ADMIN) ---
   app.get('/api/customer/devices', requireAuth(), (req, res) => {
     const actor = req.actor!;
     const user = store.findUserById(actor.userId);
@@ -790,7 +790,7 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
     res.download(filePath, target.fileName);
   });
 
-  // --- Programmer Routes (PROGRAMMER & SUPER_ADMIN) ---
+  // --- Rute Programmer (PROGRAMMER & SUPER_ADMIN) ---
   app.get('/api/programmer/firmwares', requireAuth(['PROGRAMMER', 'SUPER_ADMIN']), (req, res) => {
     const baseUrl = `${req.protocol}://${req.get('host')}`;
     const all = store.snapshot.firmwares.map((f) => ({
@@ -805,7 +805,7 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
     await handleFirmwareUpload(req, res, 'DRAFT', req.actor!.email);
   });
 
-  // --- Super Admin Firmware, Users, Licenses ---
+  // --- Super Admin: Firmware, Pengguna, & Lisensi ---
   app.post('/api/admin/firmware', requireAuth(['SUPER_ADMIN']), async (req, res) => {
     await handleFirmwareUpload(req, res, 'PUBLISHED', req.actor!.email);
   });
@@ -991,7 +991,7 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
     res.json({ status: 'deleted' });
   });
 
-  // --- Admin Pricing & Modules ---
+  // --- Admin: Paket Harga & Modul Tambahan ---
   app.get('/api/admin/pricing', requireAuth(['SUPER_ADMIN']), (_req, res) => {
     res.json({
       packages: store.snapshot.packages,
@@ -1010,7 +1010,7 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
     });
   });
 
-  // --- Admin Domain, Cloudflare & Nginx UI ---
+  // --- Admin: Domain, Cloudflare & Nginx UI ---
   app.get('/api/admin/domain', requireAuth(['SUPER_ADMIN']), (_req, res) => {
     const domain = store.snapshot.domain;
     res.json({
@@ -1113,7 +1113,7 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
     }
   });
 
-  // --- Admin Devices & Orders ---
+  // --- Admin: Armada Perangkat & Pesanan ---
   app.get('/api/admin/devices', requireAuth(['SUPER_ADMIN']), (_req, res) => {
     res.json({ devices: store.snapshot.devices });
   });
@@ -1151,7 +1151,7 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
     res.json({ order: ord });
   });
 
-  // --- Serve Built Frontend SPA ---
+  // --- Penyajian Berkas Statis Frontend SPA ---
   if (frontendDistDir && fs.existsSync(frontendDistDir)) {
     app.use(express.static(frontendDistDir));
     app.get('*', (req, res, next) => {

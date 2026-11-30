@@ -213,7 +213,7 @@ class JwsClient {
     await _postJson('/api/volume', {'vol': vol}, timeoutMs: 3000);
   }
 
-  /// Streams firmware binary as multipart/form-data to POST /api/ota with accurate byte progress.
+  /// Mengalirkan berkas biner firmware sebagai multipart/form-data ke POST /api/ota dengan progres byte akurat.
   Future<void> uploadOta({
     required File binFile,
     required void Function(double progress) onProgress,

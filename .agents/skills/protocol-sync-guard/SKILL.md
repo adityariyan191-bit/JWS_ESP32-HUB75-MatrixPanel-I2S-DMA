@@ -1,25 +1,25 @@
 ---
 name: protocol-sync-guard
 description: >-
-  Use whenever adding or changing HTTP API endpoints, TCP port 137 commands, JSON fields, firmware/app versions, or EEPROM offsets to ensure ESP32, Flutter Android, and Web Portal stay synchronized.
+  Digunakan setiap kali menambah atau mengubah endpoint HTTP API, perintah TCP port 137, field JSON, versi firmware/aplikasi, atau offset EEPROM agar ESP32, Android Flutter, dan Portal Web tetap sinkron.
 ---
 
-# Cross-Target Protocol Sync Guard Skill
+# Keahlian Penjaga Sinkronisasi Protokol Lintas Target
 
-## Sources of Truth
-- Firmware HTTP: `lib/Jws_Masjid/WebHandler.cpp`
-- Firmware TCP: `lib/Jws_Masjid/Bagian_Remot_Wifi.cpp`
-- Android Protocol & Client: `Android_app/lib/services/jws_protocol.dart`, `jws_client.dart`, `lib/models/jws_models.dart`
-- Web Shared Contract: `web_app/shared/src/index.ts`
-- Sync Checker: `web_app/scripts/check-sync.mjs`
+## Sumber Kebenaran
+- HTTP Firmware: `lib/Jws_Masjid/WebHandler.cpp`
+- TCP Firmware: `lib/Jws_Masjid/Bagian_Remot_Wifi.cpp`
+- Protokol & Klien Android: `Android_app/lib/services/jws_protocol.dart`, `jws_client.dart`, `lib/models/jws_models.dart`
+- Kontrak Bersama Web: `web_app/shared/src/index.ts`
+- Pemeriksa Sinkronisasi: `web_app/scripts/check-sync.mjs`
 
-## Steps
-1. Update the firmware handler and Android client/model in the same change set.
-2. If adding a new HTTP endpoint under `/api/`, add it to `requiredFirmwareEndpoints` in `web_app/scripts/check-sync.mjs`.
-3. Update `PROTOCOL_VERSION` or compatibility metadata in `web_app/shared/src/index.ts` when breaking changes occur.
-4. Run validation:
+## Langkah Kerja
+1. Perbarui handler firmware, klien Android, dan tipe/model bersama dalam satu sesi perubahan yang sama.
+2. Bila menambah endpoint HTTP baru di bawah `/api/`, daftarkan endpoint tersebut pada `requiredFirmwareEndpoints` di `web_app/scripts/check-sync.mjs`.
+3. Perbarui `PROTOCOL_VERSION` atau metadata kompatibilitas di `web_app/shared/src/index.ts` apabila ada perubahan protokol besar.
+4. Jalankan validasi sinkronisasi:
    ```powershell
    cd web_app
    npm run check:sync
    ```
-   Confirm output `"status": "SYNC_OK"`.
+   Pastikan keluaran menampilkan `"status": "SYNC_OK"`.

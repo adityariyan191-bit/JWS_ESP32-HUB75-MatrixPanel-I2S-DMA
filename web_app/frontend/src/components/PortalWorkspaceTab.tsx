@@ -54,19 +54,19 @@ export function PortalWorkspaceTab({
   const [toast, setToast] = useState('');
   const [errToast, setErrToast] = useState('');
 
-  // Device registration
+  // State pendaftaran perangkat
   const [newDeviceId, setNewDeviceId] = useState('');
   const [newDeviceName, setNewDeviceName] = useState('');
   const [newTier, setNewTier] = useState<LicenseTier>('PRO');
 
-  // Config push to STA
+  // State dorong konfigurasi jarak jauh STA
   const [selectedDevId, setSelectedDevId] = useState('');
   const [cfgMasjid, setCfgMasjid] = useState('MASJID AL-JANNAH');
   const [cfgInfo1, setCfgInfo1] = useState('Selamat Datang di Masjid Al-JANNAH');
   const [cfgIqom1, setCfgIqom1] = useState('12');
   const [cfgBrightness, setCfgBrightness] = useState('200');
 
-  // Programmer upload
+  // State unggah rilis Programmer
   const [fwVersion, setFwVersion] = useState('v1.5.0');
   const [fwVersionCode, setFwVersionCode] = useState('150');
   const [fwVariant, setFwVariant] = useState('ESP32_HUB75');
@@ -95,7 +95,7 @@ export function PortalWorkspaceTab({
         setFirmwares(fwRes.firmwares);
       }
     } catch {
-      // handled on action
+      // Kesalahan ditangani pada tiap aksi pengguna
     }
   }, [token, user, selectedDevId]);
 
@@ -334,7 +334,7 @@ export function PortalWorkspaceTab({
         </div>
       )}
 
-      {/* Programmer Draft Upload Section */}
+      {/* Bagian Unggah Rilis Draf Programmer */}
       {canUpload && (
         <div className="card stack">
           <div className="row between">
@@ -434,7 +434,7 @@ export function PortalWorkspaceTab({
         </div>
       )}
 
-      {/* Customer Device Registration & Remote STA Config */}
+      {/* Registrasi Perangkat Pelanggan & Konfigurasi Jarak Jauh STA */}
       <div className="grid-2">
         <div className="card stack">
           <div className="row">
@@ -608,7 +608,7 @@ export function PortalWorkspaceTab({
         </div>
       </div>
 
-      {/* Downloads Gated by Auth + License */}
+      {/* Unduhan Terproteksi Autentikasi & Lisensi */}
       <div className="grid-2">
         <div className="card stack">
           <div className="row between">

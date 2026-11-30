@@ -3,16 +3,16 @@
 #include <PRayer.h>
 
 //------------------------------------------
-// Function calculate Pray Time
+// Fungsi Penghitung Waktu Sholat
 //------------------------------------------
-/*Macro Function */
+/* Fungsi Makro */
 #define d2r(x) x*M_PI/180
 #define r2d(x) x*180/M_PI
 
-//Constanta 
+// Konstanta
     // const float lunarY          = 354.367068f;
 
-// Main Function
+// Fungsi Utama
 void sholatCal()
   {
     float EJD = E_Julian_date(now.Year(),now.Month(),now.Day(),Prm.longitude);
@@ -59,8 +59,8 @@ void sholatCal()
   
   }
 
-//Julian Date at GMT mid day
-float E_Julian_date(int Year,int Month,int Days,float Longitude) // juliant date - 2451545
+// Julian Date pada tengah hari GMT
+float E_Julian_date(int Year,int Month,int Days,float Longitude) // Julian Date - 2451545
   {
 
     if (Month <= 2)
@@ -83,7 +83,7 @@ float E_Julian_date(int Year,int Month,int Days,float Longitude) // juliant date
     return JD; 
   }
 
-//Sun Declination 
+// Deklinasi Matahari
 float EqT(const float EJD) 
   {
     float g = fix_angle(357.529f + 0.98560028f* EJD);
@@ -94,7 +94,7 @@ float EqT(const float EJD)
     float RA = r2d(atan2(cos(d2r(e))* sin(d2r(L)), cos(d2r(L))))/ 15;
     float Eq =(q/15-fix_hour(RA));
     return Eq;
- //   Ds = r2d(asin(sin(d2r(e))* sin(d2r(L))));  // declination of the Sun
+ //   Ds = r2d(asin(sin(d2r(e))* sin(d2r(L))));  // Deklinasi matahari
   }
   
 float Dql(float EJD) 
@@ -104,7 +104,7 @@ float Dql(float EJD)
     float L = fix_angle((q + 1.915f* sin(d2r(g)) + 0.020f* sin(d2r(2*g))));
     float e = (23.439f - 0.00000036f* EJD);
 
-    float dd = r2d(asin(sin(d2r(e))* sin(d2r(L))));  // declination of the Sun
+    float dd = r2d(asin(sin(d2r(e))* sin(d2r(L))));  // Deklinasi matahari
     return dd;
   }
 
@@ -126,7 +126,7 @@ void Pray_Time(float TimeZone, float Latitude, float Longitude,float Altitude,fl
 
   
 
-    // Ashr
+    // Ashar
     float alfa =r2d(-atan(1 / (1+tan(d2r(fabs(Latitude-Declination))))));
     float HA = HourAngle(alfa,Declination,Latitude);
     sholatT[5] = BaseTime + HA + (float)Prm.ihyati/60+ (float)Prm.k5/60;
@@ -171,7 +171,7 @@ float fix_angle(float a)
 
 
 //------------------------------------------
-// Function calculate Hijri Date using previous method
+// Fungsi Penghitung Tanggal Hijriah & Jawa
 //------------------------------------------
 void islam() {
   RtcDateTime now = Rtc.GetDateTime();
@@ -181,7 +181,7 @@ void islam() {
   tanggalMasehi.tahun = now.Year() - 2000;
   tanggalMasehi.hari = hariDariTanggal(tanggalMasehi);
 
-  // Use previous method to convert Gregorian to Hijri date
+  // Konversi tanggal Masehi ke Hijriah serta pasaran Jawa
   masehiKeHijriah(tanggalMasehi, waktuMagrib, 0, tanggalHijriah, tanggalJawa);
 
   printKonversi(tanggalMasehi, tanggalHijriah, tanggalJawa);
@@ -238,7 +238,7 @@ void masehiKeHijriah(TanggalDanWaktu masehi, JamDanMenit
 
   if (menitSekarang >= menitMagrib)
   {
-    julianDate++;//Pergantian hari hijrah pada magrib
+    julianDate++; // Pergantian hari Hijriah pada waktu Maghrib
   }
 
   julianDate = floor(julianDate) + 0.5;
@@ -255,8 +255,8 @@ void masehiKeHijriah(TanggalDanWaktu masehi, JamDanMenit
                          1)) + 1+Prm.ch;
 
   long julianLong = (long)julianDate;
-  jawa.pasaran = ((julianLong + 1) % 5); //0 = legi
-  jawa.wuku = (((julianLong + 65) % 210) / 7); //0 = Shinta
+  jawa.pasaran = ((julianLong + 1) % 5); // 0 = Legi
+  jawa.wuku = (((julianLong + 65) % 210) / 7); // 0 = Sinta
   jawa.tanggal = hijriah.tanggal;
   jawa.bulan = hijriah.bulan;
   jawa.tahun = hijriah.tahun + 512;
@@ -271,7 +271,7 @@ uint8_t hariDariTanggal(TanggalDanWaktu tanggalDanWaktu) {
   jumlahHari += (365 * tanggalDanWaktu.tahun) +
                 ((tanggalDanWaktu.tahun + 3) / 4) - 1;
 
-  return ((jumlahHari + 6) % 7) + 1; // 1 Januari 2000 hari sabtu= 7
+  return ((jumlahHari + 6) % 7) + 1; // 1 Januari 2000 hari Sabtu = 7
 
 }
 void printKonversi(TanggalDanWaktu tanggalMasehi, TanggalE

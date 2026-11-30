@@ -54,7 +54,7 @@ export function LandingTab({ manifest, onNavigate }: Props) {
 
   return (
     <div className="stack">
-      {/* Hero Section */}
+      {/* Bagian Hero Utama */}
       <section className="hero">
         <div>
           <span className="pill pill-warn">ESP32 HUB75 • Flutter Android • Cloud OTA</span>
@@ -104,7 +104,7 @@ export function LandingTab({ manifest, onNavigate }: Props) {
           </div>
         </div>
 
-        {/* Interactive Live LED Matrix Preview */}
+        {/* Pratinjau Simulasi Panel LED Interaktif */}
         <div className="led-bezel">
           <div className="row between" style={{ marginBottom: 10, fontSize: '0.78rem' }}>
             <span style={{ color: '#fdba21', fontWeight: 700 }}>
@@ -191,7 +191,7 @@ export function LandingTab({ manifest, onNavigate }: Props) {
         </div>
       </section>
 
-      {/* Feature Cards */}
+      {/* Kartu Keunggulan Fitur */}
       <section className="stack">
         <div className="row between">
           <div>
@@ -241,7 +241,7 @@ export function LandingTab({ manifest, onNavigate }: Props) {
         </div>
       </section>
 
-      {/* How Ecosystem Syncs */}
+      {/* Alur Sinkronisasi Ekosistem */}
       <section className="card stack">
         <div className="row between">
           <div>
@@ -291,7 +291,7 @@ export function LandingTab({ manifest, onNavigate }: Props) {
         </div>
       </section>
 
-      {/* Popular Packages Preview */}
+      {/* Pratinjau Paket Populer */}
       <section className="stack">
         <div className="row between">
           <div>
@@ -340,7 +340,7 @@ export function LandingTab({ manifest, onNavigate }: Props) {
         </div>
       </section>
 
-      {/* Quick OTA & Release Banner */}
+      {/* Spanduk Ringkas OTA & Rilis */}
       <section className="card row between">
         <div className="row">
           <ShieldCheck size={28} color="var(--success)" />

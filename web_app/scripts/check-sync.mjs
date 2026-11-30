@@ -39,10 +39,10 @@ const missingInFirmware = requiredFirmwareEndpoints.filter((ep) => !webHandler.i
 const missingInFlutter = requiredFirmwareEndpoints.filter((ep) => !flutterClient.includes(ep));
 
 if (missingInFirmware.length || missingInFlutter.length || missingBlueprintAliases.length) {
-  console.error('Protocol mismatch detected!');
-  if (missingInFirmware.length) console.error('Missing in ESP32 WebHandler.cpp:', missingInFirmware);
-  if (missingBlueprintAliases.length) console.error('Missing blueprint alias in WebHandler.cpp:', missingBlueprintAliases);
-  if (missingInFlutter.length) console.error('Missing in Flutter jws_client.dart:', missingInFlutter);
+  console.error('Ketidakcocokan kontrak protokol terdeteksi!');
+  if (missingInFirmware.length) console.error('Belum ada di ESP32 WebHandler.cpp:', missingInFirmware);
+  if (missingBlueprintAliases.length) console.error('Alias rute belum ada di WebHandler.cpp:', missingBlueprintAliases);
+  if (missingInFlutter.length) console.error('Belum ada di Flutter jws_client.dart:', missingInFlutter);
   process.exit(1);
 }
 

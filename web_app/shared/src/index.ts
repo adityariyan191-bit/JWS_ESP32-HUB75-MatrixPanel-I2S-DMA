@@ -51,7 +51,7 @@ export interface FirmwareRelease {
   version: string;
   versionCode: number;
   hardwareVariant: string;
-  pcbType: string; // 'all' | '1' | '2' | '3' | '4'
+  pcbType: string; // 'all' (semua PCB) atau '1' | '2' | '3' | '4'
   minAppVersion: string;
   minLicensedTier: LicenseTier;
   channel?: ReleaseChannel;

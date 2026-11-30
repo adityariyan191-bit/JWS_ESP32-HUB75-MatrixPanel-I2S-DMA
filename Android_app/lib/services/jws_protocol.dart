@@ -11,7 +11,7 @@ class JwsProtocol {
   static String setAltitude(double alt) => 'YAL${alt.toStringAsFixed(1)}';
   static String setTimezone(double tz) => 'YTZ${tz.toStringAsFixed(1)}';
 
-  /// Matches Bagian_Remot_Wifi.cpp OpenCon(): ZDTddMMyyHHmmss (2-digit year).
+  /// Sesuai Bagian_Remot_Wifi.cpp OpenCon(): ZDTddMMyyHHmmss (tahun 2 digit).
   static String setDateTime(DateTime dt) {
     final dd = dt.day.toString().padLeft(2, '0');
     final mm = dt.month.toString().padLeft(2, '0');

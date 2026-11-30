@@ -1,3 +1,4 @@
+# Berkas build, cache, dan indeks sementara yang dikecualikan dari Git
 .pio
 .cache/
 .clangd

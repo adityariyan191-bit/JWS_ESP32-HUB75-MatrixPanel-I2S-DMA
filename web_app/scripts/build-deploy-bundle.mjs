@@ -34,7 +34,7 @@ async function main() {
   await fsp.rm(outDir, { recursive: true, force: true });
   await fsp.mkdir(outDir, { recursive: true });
 
-  // Copy ONLY compiled build outputs (zero .ts/.tsx source code!)
+  // Salin HANYA hasil build terkompilasi (tanpa menyertakan kode sumber mentah .ts/.tsx)
   await copyDir(backendDist, path.join(outDir, 'backend', 'dist'));
   await copyDir(frontendDist, path.join(outDir, 'frontend', 'dist'));
   await copyDir(sharedDist, path.join(outDir, 'shared', 'dist'));

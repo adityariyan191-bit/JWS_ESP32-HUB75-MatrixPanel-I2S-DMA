@@ -16,7 +16,7 @@ function runSync(args) {
   if (res.status !== 0) process.exit(res.status ?? 1);
 }
 
-// Compile shared & backend first so Node runs clean ESM dist/*.js
+// Kompilasi workspace shared & backend terlebih dahulu agar Node menjalankan ESM dist/*.js yang bersih
 runSync(['run', 'build', '--workspace=shared']);
 runSync(['run', 'build', '--workspace=backend']);
 

@@ -92,7 +92,7 @@ export const portalApi = {
       headers: { Authorization: `Bearer ${token}` },
     }).then((r) => parseJson<{ user: PortalUser }>(r)),
 
-  // Customer Portal
+  // Portal Pelanggan
   getCustomerDevices: (token: string) =>
     fetch('/api/customer/devices', {
       headers: { Authorization: `Bearer ${token}` },
@@ -145,7 +145,7 @@ export const portalApi = {
     URL.revokeObjectURL(url);
   },
 
-  // Programmer Studio
+  // Studio Programmer
   getProgrammerFirmwares: (token: string) =>
     fetch('/api/programmer/firmwares', {
       headers: { Authorization: `Bearer ${token}` },
@@ -158,7 +158,7 @@ export const portalApi = {
       body: formData,
     }).then((r) => parseJson<{ firmware: FirmwareRelease }>(r)),
 
-  // Super Admin Studio
+  // Studio Super Admin
   uploadFirmware: (token: string, formData: FormData) =>
     fetch('/api/admin/firmware', {
       method: 'POST',

@@ -95,7 +95,7 @@ extern pin_config_t PCB_D;
     OE        25
     CLK       22*/
 
-// ///HUB75 PIN DEFINITIONS
+// Definisi pin HUB75 lama (cadangan referensi)
 // #define R1_PIN 2
 // #define G1_PIN 15
 // #define B1_PIN 4
@@ -107,15 +107,15 @@ extern pin_config_t PCB_D;
 // #define B_PIN 18
 // #define C_PIN 19
 // #define D_PIN 21
-// #define E_PIN -1 // not used for 32px high panels (use -1 to force 1/16 scan)
+// #define E_PIN -1 // Tidak dipakai untuk panel tinggi 32px (isi -1 agar scan 1/16)
             
 // #define LAT 26
 // #define OE 25
 // #define CLK 22
 
-// // Other PIN DEFINITIONS
-// // #define BUZZ 12 //Microten 12 
-// #define BUZZ 23 //boney hijau 23
+// Definisi pin tambahan lama
+// // #define BUZZ 12 // Microten 12 
+// #define BUZZ 23 // Boney hijau 23
 // // #define RXD2 14
 // // #define TXD2 13
 // // #define RELAY 12
@@ -125,9 +125,9 @@ extern pin_config_t PCB_D;
 // const int SDA_PIN = 32;
 // const int SCL_PIN = 33;
 
-#define PANEL_WIDTH 64 // Number of pixels wide of each INDIVIDUAL panel module. 
-#define PANEL_HEIGHT 32 // Number of pixels tall of each INDIVIDUAL panel module.
-#define PANEL_NUMBER 2 // Number of daisy-chained panel modules.
+#define PANEL_WIDTH 64 // Lebar piksel tiap modul panel tunggal
+#define PANEL_HEIGHT 32 // Tinggi piksel tiap modul panel tunggal
+#define PANEL_NUMBER 2 // Jumlah modul panel yang dirangkai seri
 #define FINAL_PANEL_WIDTH (PANEL_WIDTH * PANEL_NUMBER)
 #define PANE_HEIGHT PANEL_HEIGHT
 

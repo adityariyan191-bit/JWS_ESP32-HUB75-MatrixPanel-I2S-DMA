@@ -11,7 +11,7 @@
                                             "ISYA'\0\0\0"
                                             "JUM'AT\0\0"
                                             };
-char* sholatN(int number); // get sholat name from EEPROM
+char* sholatN(int number); // Ambil nama waktu sholat dari memori progmem
 boolean dwDo(int DrawAdd);
 void dwDone(int DrawAdd);
 void dwCtr(int x, int y, const char*Msg);
@@ -20,7 +20,7 @@ void drawText(uint16_t x, uint16_t y,const char *msg);
 void informasi(int address, int style_addr, int DrawAdd);
 void blinkBlock(int DrawAdd);
 void drawAzzan(int DrawAdd);
-void drawIqomah1(int DrawAdd); // Countdown Iqomah (9 menit)
+void drawIqomah1(int DrawAdd); // Hitung mundur iqomah (menit)
 void JamBesar();
 void Animasi_tanggal();
 void check_azzan();

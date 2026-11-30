@@ -1,17 +1,17 @@
 ---
 name: web-portal-deploy
 description: >-
-  Use when editing, testing, or bundling the web_app/ monorepo (shared, backend, frontend), configuring PM2 ecosystem.config.cjs, Proxmox Nginx UI templates, Cloudflare DNS sync, or GitHub Actions deployment.
+  Digunakan saat menyunting, menguji, atau memaketkan monorepo web_app/ (shared, backend, frontend), mengatur PM2 ecosystem.config.cjs, templat Nginx UI Proxmox, sinkronisasi DNS Cloudflare, atau deployment GitHub Actions.
 ---
 
-# Web Portal Monorepo & Deployment Skill
+# Keahlian Monorepo Portal Web & Deployment
 
-## Procedure
-1. **Monorepo Workspaces** (`web_app/`):
-   - `shared/` (`@jws/shared`): protocol version, semver compatibility, catalog defaults.
-   - `backend/` (`@jws/backend`): pure TypeScript -> `dist/`, zero native C++ addons, atomic JSON store (`DATA_DIR/db.json`) + `uploads/`.
-   - `frontend/` (`@jws/frontend`): React + Vite SPA served statically by backend in production.
-2. **Build, Test & Bundle Gate**:
+## Prosedur
+1. **Workspace Monorepo** (`web_app/`):
+   - `shared/` (`@jws/shared`): versi protokol, pemeriksa kompatibilitas semver, katalog paket default.
+   - `backend/` (`@jws/backend`): TypeScript murni -> `dist/`, tanpa addon C++ native, penyimpanan JSON atomik (`DATA_DIR/db.json`) + `uploads/`.
+   - `frontend/` (`@jws/frontend`): aplikasi React + Vite SPA yang disajikan statis oleh backend pada mode produksi.
+2. **Gerbang Build, Uji & Bundel**:
    ```powershell
    cd web_app
    npm run build
@@ -19,11 +19,11 @@ description: >-
    npm run check:sync
    npm run bundle
    ```
-3. **Responsive Full-Screen UI Audit**:
+3. **Audit UI Layar Penuh Responsif**:
    - Wajib terapkan `.agents/rules/04-responsive-ui-and-viewport.md` dan `.agents/skills/responsive-ui-audit/SKILL.md`.
-   - Uji di browser headless untuk viewport HP (`360x800`), Tablet (`768x1024`), Laptop (`1366x768`), dan Desktop (`1920x1080`): nol horizontal overflow, shell penuh `100dvh`, dan nol elemen bertumpuk.
-4. **Verify Build-Only Bundle**:
-   - Inspect `web_app/deploy-bundle/` — must contain only compiled `dist/` JS/CSS/HTML, `package.json`, `ecosystem.config.cjs`, and `nginx/` (never raw `.ts`/`.tsx` source).
-5. **Proxmox Native PM2 & Nginx UI**:
-   - On Proxmox VM/LXC: `cd /opt/jws-portal && npm install --omit=dev && pm2 startOrReload ecosystem.config.cjs --env production && pm2 save`.
-   - In Nginx UI: apply `web_app/nginx/jws-portal.conf.template` (`client_max_body_size 120M`, Cloudflare `CF-Connecting-IP`, proxy to `127.0.0.1:4000`).
+   - Uji di peramban headless untuk ukuran HP (`360x800`), Tablet (`768x1024`), Laptop (`1366x768`), dan Desktop (`1920x1080`): nol scroll horizontal, tinggi penuh `100dvh`, dan nol elemen bertumpuk.
+4. **Verifikasi Bundel Build-Only**:
+   - Periksa `web_app/deploy-bundle/` — wajib hanya berisi berkas hasil kompilasi `dist/` JS/CSS/HTML, `package.json`, `ecosystem.config.cjs`, serta `nginx/` (dilarang menyertakan sumber mentah `.ts`/`.tsx`).
+5. **PM2 Native Proxmox & Nginx UI**:
+   - Pada VM/LXC Proxmox: `cd /opt/jws-portal && npm install --omit=dev && pm2 startOrReload ecosystem.config.cjs --env production && pm2 save`.
+   - Pada Nginx UI: terapkan templat `web_app/nginx/jws-portal.conf.template` (`client_max_body_size 120M`, `CF-Connecting-IP` Cloudflare, proxy ke `127.0.0.1:4000`).

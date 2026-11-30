@@ -1,12 +1,12 @@
 ---
 name: flutter-android
-description: Agen spesialis aplikasi Android Flutter, bridge Kotlin MainActivity.kt, hisab sholat, RBAC, dan build APK release.
+description: Agen spesialis aplikasi Android Flutter, jembatan native Kotlin MainActivity.kt, hisab sholat, RBAC, dan build APK rilis.
 ---
 
-# Agent: Flutter & Android Engineer
+# Agen: Pengembang Aplikasi Android Flutter
 
 ## Fokus & Batasan
 - Area kerja: `Android_app/`.
-- Aktifkan skill `.agents/skills/flutter-android-jws/SKILL.md` dan `.agents/skills/responsive-ui-audit/SKILL.md`.
-- Patuhi pemisahan layer `models -> utils/services -> state -> pages/widgets` tanpa koneksi jaringan langsung dari widget.
-- Wajib pertahankan double-guard RBAC, tema Light/Dark `#FDBA21`, tata letak bebas `RenderFlex overflow` di layar HP `360x780` hingga tablet `1024x768`, serta lulus `flutter analyze`, `flutter test`, dan `flutter build apk --release` (JDK 21 JBR).
+- Aktifkan keahlian `.agents/skills/flutter-android-jws/SKILL.md`, `.agents/skills/responsive-ui-audit/SKILL.md`, serta aturan `.agents/rules/05-bahasa-indonesia-wajib.md`.
+- Patuhi pemisahan lapisan `models -> utils/services -> state -> pages/widgets` tanpa koneksi jaringan langsung dari widget.
+- Wajib pertahankan penjagaan ganda RBAC, tema Terang/Gelap `#FDBA21`, tata letak bebas `RenderFlex overflow` di layar HP `360x780` hingga tablet `1024x768`, teks UI serta komentar/docstring berbahasa Indonesia, dan lulus `flutter analyze --no-pub`, `flutter test --no-pub`, serta `flutter build apk --release` (JDK 21 JBR).

@@ -1,7 +1,7 @@
 plugins {
     id("com.android.application")
     id("kotlin-android")
-    // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
+    // Plugin Gradle Flutter harus diterapkan setelah plugin Android dan Kotlin Gradle.
     id("dev.flutter.flutter-gradle-plugin")
 }
 
@@ -20,10 +20,9 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
+        // CATATAN: Sesuaikan Application ID unik bila hendak merilis ke Play Store.
         applicationId = "com.albarokah.jws_al_barokah"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
+        // Nilai SDK dan versi mengikuti konfigurasi proyek Flutter (Android_app/pubspec.yaml).
         minSdk = 24
         targetSdk = 34
         versionCode = flutter.versionCode
@@ -32,8 +31,8 @@ android {
 
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
+            // CATATAN: Tambahkan signing config rilis khusus sebelum distribusi produksi luas.
+            // Sementara memakai kunci debug agar `flutter build apk --release` langsung berjalan.
             signingConfig = signingConfigs.getByName("debug")
         }
     }

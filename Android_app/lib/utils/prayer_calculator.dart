@@ -179,7 +179,7 @@ class PrayerCalculator {
     return _r2d(math.acos(clamped) / 15.0);
   }
 
-  /// Calculates 7 daily prayer times (matching ESP32 PRayer.cpp / Kemenag RI).
+  /// Menghitung 7 jadwal waktu sholat harian (mengikuti ESP32 PRayer.cpp / standar Kemenag RI).
   static List<PrayerEntry> calculate({
     required DateTime date,
     required double latitude,
@@ -334,7 +334,7 @@ class PrayerCalculator {
     );
   }
 
-  /// Kuwaiti Hijri conversion + Javanese Pasaran.
+  /// Konversi tanggal Hijriah metode Kuwaiti disertai nama hari pasaran Jawa.
   static HijriDateInfo gregorianToHijri(DateTime date, {int koreksi = 0}) {
     var d = date.day;
     var m = date.month;
@@ -387,7 +387,7 @@ class PrayerCalculator {
     );
   }
 
-  /// Bearing in degrees clockwise from North (0..360) toward Ka'bah.
+  /// Sudut arah azimuth searah jarum jam dari Utara (0..360 derajat) menuju Ka'bah.
   static double calculateQiblaBearing(double latitude, double longitude) {
     final lat1 = _d2r(latitude);
     final lat2 = _d2r(_kaabaLat);
@@ -398,7 +398,7 @@ class PrayerCalculator {
     return (_r2d(math.atan2(y, x)) + 360.0) % 360.0;
   }
 
-  /// Great-circle distance in kilometers from user coordinates to Ka'bah.
+  /// Jarak lingkaran besar (dalam kilometer) dari koordinat pengguna menuju Ka'bah.
   static double calculateDistanceToKaabaKm(double latitude, double longitude) {
     const earthRadiusKm = 6371.0;
     final dLat = _d2r(_kaabaLat - latitude);

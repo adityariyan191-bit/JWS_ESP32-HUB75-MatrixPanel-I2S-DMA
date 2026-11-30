@@ -77,10 +77,10 @@ class UserAccount {
 class MessageStyle {
   final int color565;
   final int font; // 0: Tahoma5, 1: Tahoma8, 2: Digital, 3: Font5x7
-  final int effect; // 0: Scroll, 1: Static, 2: Blink
-  final int speed; // 1..100 (delay ms on ESP32; higher = slower on ESP32 or mapped cleanly)
+  final int effect; // 0: Geser, 1: Diam, 2: Kedip
+  final int speed; // 1..100 (jeda ms di ESP32; nilai lebih besar = lebih lambat)
   final int size; // 1..4
-  final int flags; // bit 0: Bold
+  final int flags; // bit 0: Tebal
 
   const MessageStyle({
     this.color565 = 0xF800,

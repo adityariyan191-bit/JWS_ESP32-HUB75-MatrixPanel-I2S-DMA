@@ -1,20 +1,20 @@
 ---
 name: git-build-release
 description: >-
-  Use before finishing any code change task to run all required build/test gates, update the Graphify knowledge graph, verify git staging hygiene, and commit changes to local Git.
+  Digunakan sebelum menyelesaikan tugas perubahan kode untuk menjalankan seluruh gerbang build dan pengujian wajib, memperbarui graf pengetahuan Graphify, memeriksa kebersihan staging Git, serta melakukan commit ke Git lokal.
 ---
 
-# Git, Build Gate & Graphify Release Skill
+# Keahlian Git, Gerbang Build & Pembaruan Graphify
 
-## Steps
-1. **Run Applicable Gates**:
-   - Firmware changed: `pio run` (root)
-   - Android changed: `flutter analyze --no-pub`, `flutter test --no-pub`, `flutter build apk --release` (with Java 21 JBR)
-   - Web changed: `cd web_app && npm run build && npm test && npm run check:sync && npm run bundle`
-2. **Verify Staging Cleanliness**:
-   - Run `git status`. Never commit `.pio/`, `.cache/`, `.clangd`, `compile_commands.json`, `node_modules/`, `dist/`, `deploy-bundle/`, `Android_app/build/`, `*.apk`, `.dart_tool/`, or `*.tsbuildinfo`.
-3. **Commit Locally (Conventional Commits)**:
-   - Stage only relevant source/config/doc files and run `git commit -m "<type>(<scope>): <summary>"`.
-   - Do NOT run `git push` unless explicitly instructed by the user.
-4. **Keep Knowledge Graph Fresh**:
-   - After commit, if `graphify-out/graph.json` exists, ensure post-commit hook or `graphify --update` updates `graphify-out/`.
+## Langkah Kerja
+1. **Jalankan Gerbang Build Sesuai Target Berubah**:
+   - Perubahan firmware ESP32: `pio run` (direktori root)
+   - Perubahan Android: `flutter analyze --no-pub`, `flutter test --no-pub`, `flutter build apk --release` (pakai Java 21 JBR)
+   - Perubahan Portal Web: `cd web_app && npm run build && npm test && npm run check:sync && npm run bundle`
+2. **Periksa Kebersihan Staging Git**:
+   - Jalankan `git status`. Dilarang me-commit `.pio/`, `.cache/`, `.clangd`, `compile_commands.json`, `node_modules/`, `dist/`, `deploy-bundle/`, `Android_app/build/`, `*.apk`, `.dart_tool/`, atau `*.tsbuildinfo`.
+3. **Commit ke Git Lokal (Bahasa Indonesia)**:
+   - Tahapkan hanya berkas sumber/konfigurasi/dokumentasi yang relevan lalu jalankan `git commit -m "<tipe>(<lingkup>): <ringkasan singkat berbahasa Indonesia>"`.
+   - JANGAN menjalankan `git push` tanpa perintah eksplisit pengguna.
+4. **Segarkan Graf Pengetahuan**:
+   - Setelah commit, pastikan `graphify-out/` ikut terperbarui oleh hook pasca-commit atau perintah `graphify --update`.

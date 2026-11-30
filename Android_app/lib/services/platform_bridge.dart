@@ -90,7 +90,7 @@ class PlatformBridge {
     try {
       await _method.invokeMethod<void>('unbindWifi');
     } on MissingPluginException {
-      // Ignore on unsupported platforms
+      // Abaikan pada platform selain Android yang tidak mendukung metode ini
     }
   }
 

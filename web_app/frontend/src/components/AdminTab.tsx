@@ -45,7 +45,7 @@ export function AdminTab({ manifest, token, user, onLogin, onLogout, onRefresh }
   );
   const [toast, setToast] = useState<string>('');
 
-  // Release upload & review states
+  // State unggah & tinjauan rilis
   const [allFirmwares, setAllFirmwares] = useState<Array<FirmwareRelease & { downloadUrl: string }>>([]);
   const [fwVersion, setFwVersion] = useState('v1.5.0');
   const [fwVersionCode, setFwVersionCode] = useState('150');
@@ -62,7 +62,7 @@ export function AdminTab({ manifest, token, user, onLogin, onLogout, onRefresh }
   const [apkLog, setApkLog] = useState('');
   const [apkFile, setApkFile] = useState<File | null>(null);
 
-  // Users & Licenses states
+  // State pengguna & lisensi
   const [users, setUsers] = useState<PortalUser[]>([]);
   const [licenses, setLicenses] = useState<DeviceLicense[]>([]);
   const [newUserName, setNewUserName] = useState('');
@@ -76,16 +76,16 @@ export function AdminTab({ manifest, token, user, onLogin, onLogout, onRefresh }
   const [ovOwnerEmail, setOvOwnerEmail] = useState('');
   const [ovTier, setOvTier] = useState<LicenseTier>('PRO');
 
-  // Pricing states
+  // State paket harga & modul
   const [packages, setPackages] = useState<JwsPackageItem[]>(manifest.catalog.packages);
   const [modules, setModules] = useState<JwsModuleAddon[]>(manifest.catalog.modules);
 
-  // Domain & Cloudflare states
+  // State domain & Cloudflare
   const [domainCfg, setDomainCfg] = useState<DomainCloudflareSettings | null>(null);
   const [cfTokenInput, setCfTokenInput] = useState('');
   const [nginxConfig, setNginxConfig] = useState('');
 
-  // Fleet & Orders
+  // State armada perangkat & pesanan
   const [devices, setDevices] = useState<SyncedDevice[]>([]);
   const [orders, setOrders] = useState<JwsOrder[]>([]);
 
@@ -113,7 +113,7 @@ export function AdminTab({ manifest, token, user, onLogin, onLogout, onRefresh }
       setUsers(usrs.users);
       setLicenses(lics.licenses);
     } catch {
-      // handled per request
+      // Kesalahan ditangani di tingkat pemanggilan aksi
     }
   }, [token, user]);
 

@@ -1,25 +1,26 @@
 ---
 name: esp32-jws-firmware
 description: >-
-  Use when modifying, building, flashing, or debugging the ESP32 JWS firmware in src/ or lib/Jws_Masjid/, including HUB75 panel config, EEPROM map, TCP:137 commands, HTTP:80 endpoints, DFPlayer audio, or Cloud OTA.
+  Digunakan saat mengubah, mengompilasi, mem-flash, atau men-debug firmware ESP32 JWS di src/ atau lib/Jws_Masjid/, termasuk konfigurasi panel HUB75, peta EEPROM, perintah TCP:137, endpoint HTTP:80, audio DFPlayer, maupun Cloud OTA.
 ---
 
-# ESP32 JWS Firmware Skill
+# Keahlian Firmware ESP32 JWS
 
-## Procedure
-1. **Locate symbols first** with `Select-String` in `src/main.cpp` and `lib/Jws_Masjid/`. Do not read `WebPage.h` or `lib/Adafruit-GFX-Library-master/Fonts/` in full unless editing them.
-2. **Respect EEPROM layout (`EEPROM.begin(2048)`)**: Verify new addresses against `ARCHITECTURE.md` (`0..35` params, `100..789` messages+styles, `800..964` AP/PCB/panel, `1100` `PrmAudio`, `1200..1303` STA WiFi, `1350..1512` Cloud OTA).
-3. **Hardware & Non-Blocking Rules**:
-   - Use `ACTIVE_PIN.*`; guard `if (ACTIVE_PIN.RELAY != -1)` before pin operations.
-   - Keep `loop()`, `Tampilan.cpp`, and `handleCloudTasks()` non-blocking (use `millis()` timers).
-   - Bump `FIRMWARE_VERSION` & `FIRMWARE_VERSION_CODE` in `lib/Jws_Masjid/config.h` when preparing an OTA release.
-4. **Build & Verify**:
+## Prosedur
+1. **Cari simbol terlebih dahulu** memakai `Select-String` di `src/main.cpp` dan `lib/Jws_Masjid/`. Hindari membaca penuh `WebPage.h` atau `lib/Adafruit-GFX-Library-master/Fonts/` kecuali sedang menyuntingnya.
+2. **Patuhi peta EEPROM (`EEPROM.begin(2048)`)**: Verifikasi alamat baru terhadap `ARCHITECTURE.md` (`0..35` parameter, `100..789` pesan+gaya, `800..964` AP/PCB/panel, `1100` `PrmAudio`, `1200..1303` WiFi STA, `1350..1512` Cloud OTA).
+3. **Aturan Perangkat Keras, Non-Blokir & Bahasa Indonesia**:
+   - Gunakan pin melalui `ACTIVE_PIN.*`; selalu periksa `if (ACTIVE_PIN.RELAY != -1)` sebelum mengoperasikan pin.
+   - Jaga `loop()`, `Tampilan.cpp`, dan `handleCloudTasks()` tetap non-blokir (gunakan timer `millis()`).
+   - Naikkan `FIRMWARE_VERSION` & `FIRMWARE_VERSION_CODE` di `lib/Jws_Masjid/config.h` saat menyiapkan rilis OTA baru.
+   - Tulis seluruh komentar dan catatan kode dalam Bahasa Indonesia sesuai `.agents/rules/05-bahasa-indonesia-wajib.md`.
+4. **Kompilasi & Verifikasi**:
    ```powershell
    pio run
    ```
-   - Confirm `[SUCCESS]` and **Flash <= 90%** (`1.31 MB` OTA partition).
-   - If HTTP endpoints changed, run `node web_app/scripts/check-sync.mjs` and update `Android_app/`.
-5. **Flash / Monitor** (when hardware connected):
-   - USB flash: `pio run -t upload`
-   - Serial monitor: `pio device monitor -b 115200`
-   - OTA binary output: `.pio/build/esp32doit-devkit-v1/firmware.bin`
+   - Pastikan `[SUCCESS]` dan pemakaian **Flash <= 90%** (partisi OTA `1.31 MB`).
+   - Bila endpoint HTTP berubah, jalankan `node web_app/scripts/check-sync.mjs` dan perbarui `Android_app/`.
+5. **Unggah USB & Monitor Serial** (saat perangkat terhubung):
+   - Flash via USB: `pio run -t upload`
+   - Monitor Serial: `pio device monitor -b 115200`
+   - Keluaran biner OTA: `.pio/build/esp32doit-devkit-v1/firmware.bin`

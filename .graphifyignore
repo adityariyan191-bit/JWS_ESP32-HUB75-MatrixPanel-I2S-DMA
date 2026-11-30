@@ -1,4 +1,4 @@
-# Exclude build artifacts, caches, and vendored third-party libraries
+# Kecualikan artefak hasil build, cache, dan pustaka pihak ketiga
 .pio/
 .cache/
 .dart_tool/
@@ -8,11 +8,11 @@ deploy-bundle/
 node_modules/
 graphify-out/
 
-# Exclude vendored third-party libraries in lib/, keeping our lib/Jws_Masjid/
+# Kecualikan pustaka pihak ketiga di lib/, pertahankan modul inti lib/Jws_Masjid/
 lib/*
 !lib/Jws_Masjid/
 
-# Ignore generated/placeholder artifacts & icons
+# Abaikan berkas hasil generate, aset sementara, & kunci dependensi
 Android_app/android/app/src/main/res/mipmap-*/
 Android_app/.metadata
 Android_app/pubspec.lock

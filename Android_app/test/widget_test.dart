@@ -10,7 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   group('PrayerCalculator', () {
-    test('calculates ordered daily prayer times for Jakarta', () {
+    test('menghitung urutan 7 waktu sholat harian untuk Jakarta', () {
       final list = PrayerCalculator.calculate(
         date: DateTime(2026, 7, 15),
         latitude: -6.1751,
@@ -36,7 +36,7 @@ void main() {
       expect(list[3].status, PrayerStatus.belumTiba);
     });
 
-    test('computes Hijri date and Qibla bearing for Jakarta', () {
+    test('menghitung tanggal Hijriah dan sudut arah Kiblat untuk Jakarta', () {
       final hijri = PrayerCalculator.gregorianToHijri(DateTime(2026, 11, 30));
       expect(hijri.year, greaterThanOrEqualTo(1447));
       expect(hijri.month, inInclusiveRange(1, 12));
@@ -46,14 +46,14 @@ void main() {
     });
   });
 
-  group('JwsProtocol & Models', () {
-    test('formats ZDT command matching firmware substring layout', () {
+  group('JwsProtocol & Model', () {
+    test('memformat perintah ZDT sesuai tata letak substring firmware', () {
       final cmd = JwsProtocol.setDateTime(DateTime(2026, 7, 5, 8, 9, 4));
       expect(cmd, 'ZDT050726080904');
       expect(cmd.length, 15);
     });
 
-    test('converts RGB888 to RGB565 and back without channel swap', () {
+    test('mengonversi RGB888 ke RGB565 dan kembali tanpa tertukar kanal', () {
       const red = Color(0xFFFF0000);
       final c565 = MessageStyle.colorToRgb565(red);
       expect(c565, 0xF800);
@@ -63,7 +63,7 @@ void main() {
       expect((back.b * 255).round(), 0);
     });
 
-    test('serializes JwsAudioSettings to and from /api/audio JSON', () {
+    test('melakukan serialisasi JwsAudioSettings ke dan dari JSON /api/audio', () {
       final initial = JwsAudioSettings.defaults().copyWith(
         alEn: true,
         alH: 4,
@@ -80,7 +80,7 @@ void main() {
       expect(parsed.prayers.length, 5);
     });
 
-    test('parses PortalManifest JSON from Web Portal', () {
+    test('mem-parsing JSON PortalManifest dari Portal Web', () {
       final m = PortalManifest.fromJson({
         'protocolVersion': '2026.11',
         'compatibility': {'compatible': true, 'reason': 'OK'},
@@ -115,7 +115,7 @@ void main() {
       SharedPreferences.setMockInitialValues({});
     });
 
-    test('seeds Super@admin, enforces registration rules and delete guards', () async {
+    test('mengisi akun awal Super@admin, menegakkan aturan daftar dan hapus akun', () async {
       final prefs = await SharedPreferences.getInstance();
       final auth = AuthController(prefs);
       await auth.init();
@@ -125,7 +125,7 @@ void main() {
       expect(await auth.login('Super@admin', 'admin1234'), isNull);
       expect(auth.isAdmin, true);
 
-      // Rejects public admin registration and short password
+      // Menolak pendaftaran peran admin dari publik dan kata sandi terlalu pendek
       expect(
         await auth.register(
           username: 'Rogue',
@@ -154,7 +154,7 @@ void main() {
         isNull,
       );
 
-      // Cannot delete Super@admin or self
+      // Tidak boleh menghapus akun Super@admin atau akun sendiri
       final superId = auth.users.first.id;
       expect(await auth.deleteUser(superId), isNotNull);
 
@@ -163,7 +163,7 @@ void main() {
     });
   });
 
-  testWidgets('renders LoginPage, signs in as Admin, and enforces RBAC menus', (tester) async {
+  testWidgets('menampilkan LoginPage, masuk sebagai Admin, dan menegakkan menu RBAC', (tester) async {
     SharedPreferences.setMockInitialValues({});
     late AuthController auth;
     late JwsController jws;
@@ -198,7 +198,7 @@ void main() {
     expect(find.text('Kelola Akun'), findsOneWidget);
     expect(find.text('Pengaturan Sistem'), findsOneWidget);
 
-    // Close drawer via Keluar menu item
+    // Tutup laci navigasi lalu keluar melalui menu Keluar
     await tester.scrollUntilVisible(find.text('Keluar'), 150, scrollable: drawerScrollable);
     await tester.runAsync(() => auth.logout());
     await tester.pump();

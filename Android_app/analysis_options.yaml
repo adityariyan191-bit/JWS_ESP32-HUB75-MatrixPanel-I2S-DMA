@@ -1,28 +1,21 @@
-# This file configures the analyzer, which statically analyzes Dart code to
-# check for errors, warnings, and lints.
+# Berkas ini mengatur penganalisis statis kode Dart untuk memeriksa kesalahan,
+# peringatan, dan aturan kerapian kode (lint).
 #
-# The issues identified by the analyzer are surfaced in the UI of Dart-enabled
-# IDEs (https://dart.dev/tools#ides-and-editors). The analyzer can also be
-# invoked from the command line by running `flutter analyze`.
+# Temuan penganalisis ditampilkan langsung di editor yang mendukung Dart atau
+# dapat dijalankan lewat baris perintah menggunakan `flutter analyze`.
 
-# The following line activates a set of recommended lints for Flutter apps,
-# packages, and plugins designed to encourage good coding practices.
+# Baris berikut mengaktifkan aturan bawaan yang direkomendasikan untuk aplikasi Flutter.
 include: package:flutter_lints/flutter.yaml
 
 linter:
-  # The lint rules applied to this project can be customized in the
-  # section below to disable rules from the `package:flutter_lints/flutter.yaml`
-  # included above or to enable additional rules. A list of all available lints
-  # and their documentation is published at https://dart.dev/lints.
+  # Aturan lint proyek dapat disesuaikan di bawah ini (nonaktifkan aturan tertentu
+  # atau aktifkan aturan tambahan). Daftar aturan lengkap tersedia di https://dart.dev/lints.
   #
-  # Instead of disabling a lint rule for the entire project in the
-  # section below, it can also be suppressed for a single line of code
-  # or a specific dart file by using the `// ignore: name_of_lint` and
-  # `// ignore_for_file: name_of_lint` syntax on the line or in the file
-  # producing the lint.
+  # Untuk mengecualikan lint pada satu baris atau satu berkas saja, gunakan komentar:
+  # `// ignore: nama_aturan` atau `// ignore_for_file: nama_aturan`.
   rules:
-    # avoid_print: false  # Uncomment to disable the `avoid_print` rule
-    # prefer_single_quotes: true  # Uncomment to enable the `prefer_single_quotes` rule
+    # avoid_print: false  # Hapus tanda pagar untuk menonaktifkan aturan `avoid_print`
+    # prefer_single_quotes: true  # Hapus tanda pagar untuk mewajibkan tanda kutip tunggal
 
-# Additional information about this file can be found at
+# Informasi tambahan tentang konfigurasi ini tersedia di:
 # https://dart.dev/guides/language/analysis-options

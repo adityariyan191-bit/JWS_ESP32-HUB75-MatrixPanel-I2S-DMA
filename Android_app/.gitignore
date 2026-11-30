@@ -1,4 +1,4 @@
-# Miscellaneous
+# Berkas lain-lain
 *.class
 *.log
 *.pyc
@@ -12,18 +12,17 @@
 .swiftpm/
 migrate_working_dir/
 
-# IntelliJ related
+# Terkait IDE IntelliJ / Android Studio
 *.iml
 *.ipr
 *.iws
 .idea/
 
-# The .vscode folder contains launch configuration and tasks you configure in
-# VS Code which you may wish to be included in version control, so this line
-# is commented out by default.
+# Folder .vscode berisi konfigurasi peluncuran dan tugas VS Code.
+# Hapus komentar di bawah bila ingin mengecualikannya dari kontrol versi.
 #.vscode/
 
-# Flutter/Dart/Pub related
+# Terkait Flutter / Dart / Pub
 **/doc/api/
 **/ios/Flutter/.last_build_id
 .dart_tool/
@@ -33,13 +32,13 @@ migrate_working_dir/
 /build/
 /coverage/
 
-# Symbolication related
+# Berkas simbol debug rilis
 app.*.symbols
 
-# Obfuscation related
+# Berkas pemetaan obfuskasi
 app.*.map.json
 
-# Android Studio will place build artifacts here
+# Lokasi keluaran artefak build Android Studio
 /android/app/debug
 /android/app/profile
 /android/app/release

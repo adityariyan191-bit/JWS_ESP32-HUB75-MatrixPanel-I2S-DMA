@@ -1,10 +1,10 @@
-# Compilation Error Fixes
+# Daftar Perbaikan Kesalahan Kompilasi
 
-## Tasks
-- [ ] Remove extern ACTIVE_PIN declaration from main.cpp
-- [ ] Remove initJWS() call from setup() in main.cpp
-- [ ] Change BUZZ to ACTIVE_PIN.BUZZ in main.cpp
-- [ ] Change RELAY to ACTIVE_PIN.RELAY in main.cpp
-- [ ] Change BUZZ to ACTIVE_PIN.BUZZ in Bagian_Remot_Wifi.cpp
-- [ ] Change RELAY to ACTIVE_PIN.RELAY in Bagian_Remot_Wifi.cpp
-- [ ] Cast pin values to int8_t in gpio array initialization
+## Daftar Tugas
+- [x] Hapus deklarasi extern ACTIVE_PIN dari main.cpp
+- [x] Hapus pemanggilan initJWS() dari setup() di main.cpp
+- [x] Ubah BUZZ menjadi ACTIVE_PIN.BUZZ di main.cpp
+- [x] Ubah RELAY menjadi ACTIVE_PIN.RELAY di main.cpp
+- [x] Ubah BUZZ menjadi ACTIVE_PIN.BUZZ di Bagian_Remot_Wifi.cpp
+- [x] Ubah RELAY menjadi ACTIVE_PIN.RELAY di Bagian_Remot_Wifi.cpp
+- [x] Lakukan cast nilai pin ke int8_t pada inisialisasi array gpio

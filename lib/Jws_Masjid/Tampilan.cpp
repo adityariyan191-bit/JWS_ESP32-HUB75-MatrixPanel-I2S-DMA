@@ -5,7 +5,7 @@
 #include <Tampilan.h>
 
 
-char *sholatN(int number) // get sholat name from EEPROM
+char *sholatN(int number) // Ambil nama waktu sholat dari PROGMEM
 {
   static char locBuff[8];
   int locLen = number * 8;
@@ -161,11 +161,11 @@ void informasi(int address, int style_addr, int DrawAdd) {
 
   MessageStyle style;
   EEPROM.get(style_addr, style);
-  if (style.color == 0xFFFF && style.font == 0xFF) { // Default
+  if (style.color == 0xFFFF && style.font == 0xFF) { // Bawaan
     style.color = KUNING; style.font = 3; style.effect = 0; style.speed = 50;
   }
 
-  // Set Font
+  // Atur Jenis Huruf (Font)
   if (style.font == 0) Disp->setFont(&Tahoma5pt7b);
   else if (style.font == 1) Disp->setFont(&Tahoma8pt7b);
   else if (style.font == 2) Disp->setFont(&Digital4x78pt7b);
@@ -174,23 +174,23 @@ void informasi(int address, int style_addr, int DrawAdd) {
   Disp->setTextSize(style.size > 0 ? style.size : 1);
   Disp->setTextColor(style.color);
 
-  // Calculate coordinates and animation
+  // Hitung koordinat dan animasi teks
   static uint32_t lastAnim;
   int16_t x1, y1; uint16_t w, h;
   Disp->getTextBounds(text.c_str(), 0, 0, &x1, &y1, &w, &h);
   
-  if (style.effect == 0) { // SCROLL
+  if (style.effect == 0) { // GESER (SCROLL)
     int fullWidth = w + Disp->width();
     if ((millis() - lastAnim) > style.speed) {
       if (x < fullWidth) { lastAnim = millis(); ++x; }
       else { dwDone(DrawAdd); x = 0; }
     }
     Disp->setCursor(Disp->width() - x, Disp->height() - 1);
-  } else if (style.effect == 1) { // STATIC
-    if (x == 0) x = millis(); // Reuse x as start time
+  } else if (style.effect == 1) { // DIAM (STATIC)
+    if (x == 0) x = millis(); // Pakai ulang x sebagai waktu mulai
     if (millis() - x > 5000) { dwDone(DrawAdd); x = 0; }
     Disp->setCursor((Disp->width() - w) / 2, Disp->height() - 1);
-  } else if (style.effect == 2) { // BLINK
+  } else if (style.effect == 2) { // KEDIP (BLINK)
     if (x == 0) x = millis();
     if (millis() - x > 5000) { dwDone(DrawAdd); x = 0; }
     if ((millis() / 500) % 2 == 0) {
@@ -202,11 +202,11 @@ void informasi(int address, int style_addr, int DrawAdd) {
 
   Animasi_tanggal();
   Disp->fillRect(0, 0, Disp->width(), 16, HITAM);
-  // Disp->fillRect(0, 24, Disp->width(), 9, HITAM); // Removing clearing that cuts text
+  // Disp->fillRect(0, 24, Disp->width(), 9, HITAM); // Hapus pembersihan yang memotong teks
   JamBesar();
 
   Disp->print(text.c_str());
-  if (style.flags & 1) { // Bold (pseudo-bold)
+  if (style.flags & 1) { // Tebal semu (pseudo-bold)
       Disp->setCursor(Disp->getCursorX() - w - 1, Disp->getCursorY());
       Disp->print(text.c_str());
   }
@@ -247,10 +247,10 @@ void blinkBlock(int DrawAdd) {
 
 void drawAzzan(int DrawAdd) {
   RtcDateTime now = Rtc.GetDateTime();
-  // check RunSelector
+  // Periksa pemilih tampilan aktif
   if (!dwDo(DrawAdd))
     return;
-  uint16_t ct_limit = 390; /// 390 //harus angka genap
+  uint16_t ct_limit = 390; // Batas hitungan kedip 390 (harus angka genap)
   static uint8_t ct;
   static uint32_t lsRn;
   uint32_t Tmr = millis();
@@ -280,7 +280,7 @@ void drawAzzan(int DrawAdd) {
   Disp->setTextColor(MERAH);
   Disp->print("ADZAN");
 
-  // Handle Adzan Audio trigger (once per Adzan display cycle start)
+  // Picu audio adzan sekali pada awal siklus tampilan adzan
   if (ct == 1) {
     int pIdx = -1;
     if (SholatNow == 1)
@@ -308,9 +308,9 @@ void drawAzzan(int DrawAdd) {
   }
 }
 
-void drawIqomah1(int DrawAdd) // Countdown Iqomah (9 menit)
+void drawIqomah1(int DrawAdd) // Hitung mundur iqomah (menit)
 {
-  // check RunSelector
+  // Periksa pemilih tampilan aktif
   RtcDateTime now = Rtc.GetDateTime();
   if (!dwDo(DrawAdd))
     return;
@@ -327,7 +327,7 @@ void drawIqomah1(int DrawAdd) // Countdown Iqomah (9 menit)
   if ((Tmr - lsRn) > 1000 and ct <= cn_l) {
     lsRn = Tmr;
     if (ct > (cn_l - 2))
-      digitalWrite(ACTIVE_PIN.BUZZ, ACTIVE_PIN.BUZZ_ON); // Buzzer on 2 seccon before Iqomah
+      digitalWrite(ACTIVE_PIN.BUZZ, ACTIVE_PIN.BUZZ_ON); // Nyalakan buzzer 2 detik sebelum iqomah berakhir
     ct++;
     // DoSwap = true;
   }
@@ -472,13 +472,13 @@ void drawQori(int DrawAdd) {
     return;
   static bool started = false;
 
-  // Get config for current prayer
+  // Ambil konfigurasi untuk waktu sholat saat ini
   if (SholatNow < 0 || SholatNow > 7) {
     dwDone(DrawAdd);
     return;
   }
   int pIdx = -1;
-  // Map SholatNow (1:Subuh, 4:Dzuhur, 5:Ashar, 6:Maghrib, 7:Isya) to 0..4
+  // Petakan SholatNow (1:Subuh, 4:Dzuhur, 5:Ashar, 6:Maghrib, 7:Isya) ke indeks 0..4
   if (SholatNow == 1)
     pIdx = 0;
   else if (SholatNow == 4)
@@ -561,7 +561,7 @@ void check_azzan() {
             jumat = true;
           }
           azzan = true;
-          RunSel = 105; // Start with Qori
+          RunSel = 105; // Mulai dari audio Qori
         }
       }
     }

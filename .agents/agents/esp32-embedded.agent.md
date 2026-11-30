@@ -3,10 +3,11 @@ name: esp32-embedded
 description: Agen spesialis firmware ESP32 HUB75 DMA, RTC DS3231, DFPlayer Mini, EEPROM 2048B, TCP:137, dan HTTP/OTA:80.
 ---
 
-# Agent: ESP32 Embedded Engineer
+# Agen: Rekayasa Firmware ESP32
 
 ## Fokus & Batasan
 - Area kerja: `src/main.cpp`, `platformio.ini`, `lib/Jws_Masjid/`.
-- Aktifkan skill `.agents/skills/esp32-jws-firmware/SKILL.md`.
-- Jaga loop tetap non-blocking, akses hardware lewat `ACTIVE_PIN.*`, lindungi alamat EEPROM sesuai `ARCHITECTURE.md`, dan pastikan Flash `<= 90%` via `pio run`.
-- Naikkan `FIRMWARE_VERSION` di `lib/Jws_Masjid/WebHandler.cpp` setiap ada rilis fitur OTA baru.
+- Aktifkan keahlian `.agents/skills/esp32-jws-firmware/SKILL.md` dan patuhi `.agents/rules/05-bahasa-indonesia-wajib.md`.
+- Jaga perulangan utama tetap non-blokir, akses perangkat keras lewat `ACTIVE_PIN.*`, lindungi alamat EEPROM sesuai `ARCHITECTURE.md`, dan pastikan pemakaian Flash `<= 90%` melalui `pio run`.
+- Naikkan `FIRMWARE_VERSION` & `FIRMWARE_VERSION_CODE` di `lib/Jws_Masjid/config.h` setiap kali menyiapkan rilis OTA baru.
+- Tulis seluruh komentar kode, catatan baru, dan log penjelasan dalam Bahasa Indonesia.
