@@ -5,7 +5,7 @@
   "main": "./dist/server.js",
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "dev": "node --watch --experimental-strip-types src/server.ts",
+    "dev": "tsc -p tsconfig.json && node --watch dist/server.js",
     "start": "node dist/server.js",
     "test": "node --test dist/app.test.js"
   },
