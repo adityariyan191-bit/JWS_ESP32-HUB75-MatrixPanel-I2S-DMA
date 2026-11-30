@@ -1,0 +1,20 @@
+# Exclude build artifacts, caches, and vendored third-party libraries
+.pio/
+.cache/
+.dart_tool/
+build/
+dist/
+deploy-bundle/
+node_modules/
+graphify-out/
+
+# Exclude vendored third-party libraries in lib/, keeping our lib/Jws_Masjid/
+lib/*
+!lib/Jws_Masjid/
+
+# Ignore generated/placeholder artifacts & icons
+Android_app/android/app/src/main/res/mipmap-*/
+Android_app/.metadata
+Android_app/pubspec.lock
+web_app/package-lock.json
+lib/Jws_Masjid/WebPage.h

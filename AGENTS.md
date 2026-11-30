@@ -13,12 +13,14 @@ Aturan ini berlaku untuk seluruh monorepo **JWS Al-Barokah** (Embedded ESP32 + A
 | **Aplikasi Android** | `Android_app/` | Aplikasi Flutter (`lib/`), native Android bridge (`MainActivity.kt`), tes (`test/`), spesifikasi (`PRD.md`, `THEME_IMPLEMENTATION_SUMMARY.md`) |
 | **Portal Web & Sync** | `web_app/` | Monorepo npm workspaces (`shared`, `backend`, `frontend`), PM2 (`ecosystem.config.cjs`), Nginx UI (`nginx/`), build-only bundler (`scripts/`) |
 | **CI/CD GitHub Actions** | `.github/workflows/ci-cd.yml` | Cek sinkronisasi kontrak, build ESP32 + APK + Web bundle, deploy build-only ke Proxmox (PM2) |
+| **Arsitektur & Graphify** | `ARCHITECTURE.md`, `graphify-out/` | Peta arsitektur lengkap, EEPROM map 2048B, dan knowledge graph kode (`GRAPH_REPORT.md`, `graph.json`, `graph.html`) |
+| **Customizations & Skills** | `.agents/` | Definisi agen (`agents/`), aturan modular (`rules/`), dan runbook skills (`skills/`, `skills.json`) |
 
 ---
 
 ## 2. Aturan Agen Bekerja & Efisiensi
 
-1. **Locate Before Read**: Cari simbol/endpoint dengan `Select-String` (atau `rg`) sebelum membuka file. Baca hanya rentang baris yang relevan; hindari membaca penuh `WebPage.h`, file font `lib/Adafruit-GFX-Library-master/Fonts/`, atau file hasil generate kecuali memang mengeditnya.
+1. **Graphify & Locate Before Read**: Gunakan `graphify query` (jika `graphify-out/graph.json` ada) untuk menelusuri arsitektur/relasi modul, lalu cari simbol spesifik dengan `Select-String` (atau `rg`) sebelum membuka file. Baca hanya rentang baris yang relevan; hindari membaca penuh `WebPage.h`, file font `lib/Adafruit-GFX-Library-master/Fonts/`, atau file hasil generate kecuali memang mengeditnya.
 2. **Batch Paralel**: Gabungkan pencarian/pembacaan/edit file yang saling independen dalam satu giliran untuk meminimalkan latensi.
 3. **YAGNI & Zero Bloat**: Jangan menambah library pihak ketiga jika stdlib (`dart:io`, Arduino/ESP32 SDK) atau native platform bridge sudah mencukupi. Jangan membuat abstraksi/interface untuk satu implementasi saja.
 4. **Satu Kontrak Lintas-Target**: Setiap perubahan endpoint HTTP, perintah TCP, field JSON, atau alamat EEPROM di firmware WAJIB langsung disinkronkan ke `Android_app/lib/models/jws_models.dart`, `jws_protocol.dart`, `jws_client.dart`, dan `web_app/shared/`/`scripts/check-sync.mjs` pada sesi yang sama.
