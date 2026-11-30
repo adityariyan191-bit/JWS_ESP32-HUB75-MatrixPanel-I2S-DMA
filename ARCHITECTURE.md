@@ -51,11 +51,15 @@ flowchart LR
 ### 2.1 Komponen & Tanggung Jawab
 | Berkas | Peran |
 | :--- | :--- |
-| `src/main.cpp` | Inisialisasi `EEPROM.begin(2048)`, pemilihan pinout `PCB_A..D` (`ACTIVE_PIN`), koneksi WiFi `WIFI_AP_STA`, mDNS `jws.local`, serta loop non-blocking state machine (`RunSel` / `RunFinish`). |
+| `src/main.cpp` | Boot debounce GPIO `34` (`100 ms`), pilih Single-Mode (`WIFI_AP` atau `WIFI_STA`, tanpa `WIFI_AP_STA`), init `PCB_A..D` (`ACTIVE_PIN`), HUB75 dini, mDNS `jws.local`, pantau saklar non-blocking (`150 ms` -> `ESP.restart()`), serta license guard. |
+| `lib/Jws_Masjid/config.h`, `secrets.h` | Konstanta firmware (`v1.5.0`, `MODE_SWITCH_PIN = 34`, timeout STA `20s`, path LittleFS `/jws_config.json`) dan master `JWS_LICENSE_SECRET`. |
+| `lib/Jws_Masjid/gpio_switch.cpp`, `storage_manager.cpp` | Debounce saklar fisik GPIO 34, persistensi **NVS (`Preferences`)** (`wifi_creds`, `sys_state`, `nvs_license`, `cloud_cfg`), serta **LittleFS JSON** `/jws_config.json` (+ fallback `loadDefaultConfig()` & cermin EEPROM legacy). |
+| `lib/Jws_Masjid/license_manager.cpp`, `jws_display.cpp` | `Device_ID` deterministik dari `ESP.getEfuseMac()`, verifikasi offline/online `HMAC-SHA256` (`mbedtls`), serta layar kunci LED `UNLICENSED` & status overlay (`CONNECTING WIFI...`, `ONLINE - READY`, `WIFI FAILED`, `NO WIFI CREDS`, `CONFIG UPDATED`). |
+| `lib/Jws_Masjid/wifi_portal.cpp`, `web_sync.cpp` | State machine Single-Mode AP (`11.11.11.11`) vs Mode STA non-blocking (`Zero-Touch Activation` `/api/device/status`, tarik `pendingConfig` via `/api/public/device/sync`, dan Cloud OTA HTTPS `/api/firmware/check` + cek SHA-256). |
 | `lib/Jws_Masjid/Tampilan.cpp` | Renderer panel HUB75 DMA (`JamBesar`, `Animasi_tanggal`, `jadwalSholat`, `informasi`, `drawQori`, `drawTarkhim`, `drawAzzan`, `drawIqomah1`, `blinkBlock`). |
 | `lib/Jws_Masjid/PRayer.cpp` | Kalkulasi hisab sholat standar Kemenag RI, konversi Hijriah Kuwaiti, dan hari pasaran Jawa. |
-| `lib/Jws_Masjid/Bagian_Remot_Wifi.cpp` | Parser TCP socket port `137` (`ZDT`, `ZPO`, `ZRB`, `ZBB`, `Y*`, `VOL|`, `PLAY|`, `STOP`, `SAVE_*`) dan helper baca/tulis EEPROM (`SavePrm`). |
-| `lib/Jws_Masjid/WebHandler.cpp` | WebServer port `80`: REST API konfigurasi, scan/config WiFi, DFPlayer audio `/api/audio`, local OTA `/api/ota`, serta Cloud OTA HTTPS (`WiFiClientSecure`) & auto-sync (`/api/cloud*`). |
+| `lib/Jws_Masjid/Bagian_Remot_Wifi.cpp` | Parser TCP socket port `137` (dengan license guard) dan helper EEPROM (`SavePrm`). |
+| `lib/Jws_Masjid/WebHandler.cpp` | WebServer port `80`: endpoint `/api/settings`, `/api/config`, `/api/scan`, `/api/wifi` (simpan ke NVS tanpa restart paksa), `/api/activate`, `/api/audio`, `/api/ota`, dan `/api/cloud*`. |
 | `lib/Jws_Masjid/Common.h`, `Definition.h` | Struct data (`struct_prm`, `AudioConfig`, `MessageStyle`, `pin_config_t`) dan deklarasi global. |
 
 ### 2.2 Peta Alokasi EEPROM (`2048` Byte)

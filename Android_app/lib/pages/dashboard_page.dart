@@ -23,12 +23,14 @@ class DashboardPage extends StatefulWidget {
 
 class _DashboardPageState extends State<DashboardPage> {
   late Timer _clockTimer;
+  late final TextEditingController _licenseCtrl;
   DateTime _now = DateTime.now();
   double? _pendingBrightness;
 
   @override
   void initState() {
     super.initState();
+    _licenseCtrl = TextEditingController();
     _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() => _now = DateTime.now());
     });
@@ -37,6 +39,7 @@ class _DashboardPageState extends State<DashboardPage> {
   @override
   void dispose() {
     _clockTimer.cancel();
+    _licenseCtrl.dispose();
     super.dispose();
   }
 
@@ -119,6 +122,51 @@ class _DashboardPageState extends State<DashboardPage> {
               onOpenWifi: () => widget.onNavigate(1),
               onSync: _quickSync,
             ),
+            if (widget.jws.isConnected && !widget.jws.deviceInfo.isLicensed) ...[
+              const SizedBox(height: 14),
+              SectionCard(
+                title: 'Aktivasi Lisensi Diperlukan',
+                subtitle:
+                    'Device_ID: ${widget.jws.deviceInfo.deviceId.isNotEmpty ? widget.jws.deviceInfo.deviceId : "-"}',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextField(
+                      controller: _licenseCtrl,
+                      textCapitalization: TextCapitalization.characters,
+                      decoration: const InputDecoration(
+                        labelText: 'Kode Aktivasi (XXXX-XXXX-XXXX-XXXX)',
+                        hintText: '9F3A-8C12-7E4B-D091',
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    FilledButton.icon(
+                      onPressed: widget.jws.isBusy
+                          ? null
+                          : () async {
+                              try {
+                                await widget.jws.activateDeviceLicense(_licenseCtrl.text);
+                                if (context.mounted) {
+                                  _licenseCtrl.clear();
+                                  showAppSnackBar(
+                                    context,
+                                    'Lisensi aktif! JWS terbuka penuh.',
+                                    isSuccess: true,
+                                  );
+                                }
+                              } catch (e) {
+                                if (context.mounted) {
+                                  showAppSnackBar(context, 'Aktivasi gagal: $e', isError: true);
+                                }
+                              }
+                            },
+                      icon: const Icon(Icons.verified_user_rounded),
+                      label: const Text('Aktifkan Perangkat Sekarang'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 14),
             Card(
               child: Container(

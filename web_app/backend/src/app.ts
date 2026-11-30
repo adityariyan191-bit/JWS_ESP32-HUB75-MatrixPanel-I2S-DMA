@@ -6,15 +6,36 @@ import cors from 'cors';
 import express, { NextFunction, Request, Response } from 'express';
 import {
   AppRelease,
+  DeviceLicense,
   DomainCloudflareSettings,
   FirmwareRelease,
+  FirmwareReleaseStatus,
   JwsOrder,
+  LicenseTier,
   PROTOCOL_VERSION,
+  PendingJwsConfig,
+  PortalRole,
   SyncedDevice,
   checkCompatibility,
 } from '@jws/shared';
-import { PortalStore } from './store.js';
+import { PortalStore, StoredPortalUser, TokenClaims, toPublicUser } from './store.js';
 import { parseMultipartUpload } from './upload.js';
+
+interface AuthActor {
+  userId: string;
+  email: string;
+  role: PortalRole;
+}
+
+declare module 'express-serve-static-core' {
+  interface Request {
+    actor?: AuthActor;
+  }
+}
+
+function tierRank(t?: string): number {
+  return t === 'PRO' ? 2 : 1;
+}
 
 export function buildNginxConfigText(domain: DomainCloudflareSettings): string {
   const cfRealIpLines = domain.cloudflareProxied
@@ -68,29 +89,95 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
   app.use(cors());
   app.use(express.json({ limit: '4mb' }));
 
-  const requireAuth = (req: Request, res: Response, next: NextFunction) => {
+  const resolveActor = (req: Request): AuthActor | null => {
     const ciToken = req.header('X-CI-Token');
     const configuredCi = process.env.CI_PUBLISH_TOKEN;
     if (configuredCi && ciToken && ciToken === configuredCi) {
-      return next();
+      return { userId: 'ci-runner', email: 'ci@github-actions', role: 'SUPER_ADMIN' };
     }
     const authHeader = req.header('Authorization') || '';
     const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-    if (!token || !store.verifyToken(token)) {
-      res.status(401).json({ error: 'Autentikasi admin diperlukan' });
-      return;
-    }
-    next();
+    if (!token) return null;
+    const claims: TokenClaims | null = store.verifyToken(token);
+    if (!claims) return null;
+    const user: StoredPortalUser | undefined = store.findUserById(claims.userId);
+    return {
+      userId: claims.userId,
+      email: user?.email ?? claims.email,
+      role: user?.role ?? claims.role,
+    };
   };
 
-  // --- Health & Public Manifest ---
+  const requireAuth = (allowedRoles?: PortalRole[]) => {
+    return (req: Request, res: Response, next: NextFunction) => {
+      const actor = resolveActor(req);
+      if (!actor) {
+        res.status(401).json({ error: 'Autentikasi diperlukan. Silakan login terlebih dahulu.' });
+        return;
+      }
+      if (allowedRoles && !allowedRoles.includes(actor.role)) {
+        res.status(403).json({ error: `Akses ditolak: butuh role ${allowedRoles.join(' / ')}` });
+        return;
+      }
+      req.actor = actor;
+      next();
+    };
+  };
+
+  const handleFirmwareUpload = async (
+    req: Request,
+    res: Response,
+    forcedStatus: FirmwareReleaseStatus,
+    actorEmail: string,
+  ) => {
+    try {
+      const parsed = await parseMultipartUpload(req, store.firmwareDir, ['.bin'], 16 * 1024 * 1024);
+      if (!parsed.file) {
+        res.status(400).json({ error: 'File .bin firmware wajib diunggah' });
+        return;
+      }
+      const version = (parsed.fields.version || '').trim();
+      if (!version) {
+        await fsp.rm(parsed.file.fullPath, { force: true });
+        res.status(400).json({ error: 'Versi firmware wajib diisi (contoh: v1.5.0)' });
+        return;
+      }
+
+      const rel: FirmwareRelease = {
+        id: `fw-${crypto.randomBytes(5).toString('hex')}`,
+        version,
+        versionCode: Number.parseInt(parsed.fields.versionCode || '150', 10) || 150,
+        hardwareVariant: parsed.fields.hardwareVariant || 'ESP32_HUB75',
+        pcbType: parsed.fields.pcbType || 'all',
+        minAppVersion: parsed.fields.minAppVersion || '1.0.0',
+        minLicensedTier: parsed.fields.minLicensedTier === 'PRO' ? 'PRO' : 'STD',
+        status: forcedStatus,
+        uploadedBy: actorEmail,
+        changelog: parsed.fields.changelog || 'Pembaruan firmware JWS',
+        fileName: parsed.file.originalName,
+        storedName: parsed.file.storedName,
+        sizeBytes: parsed.file.sizeBytes,
+        sha256: parsed.file.sha256,
+        downloads: 0,
+        createdAt: new Date().toISOString(),
+      };
+      store.snapshot.firmwares.unshift(rel);
+      await store.save();
+      res.status(201).json({ firmware: rel });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  };
+
+  // --- Health & Public Manifest (Hanya expose firmware PUBLISHED) ---
   app.get('/api/health', (_req, res) => {
     const db = store.snapshot;
+    const publishedFw = db.firmwares.find((f) => f.status === 'PUBLISHED') ?? null;
     res.json({
       status: 'ok',
       protocolVersion: PROTOCOL_VERSION,
       domain: db.domain.domain,
-      latestFirmware: db.firmwares[0]?.version ?? null,
+      latestFirmware: publishedFw?.version ?? null,
       latestApp: db.apps[0]?.versionName ?? null,
       uptimeSeconds: Math.floor(process.uptime()),
     });
@@ -99,16 +186,18 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
   app.get('/api/public/manifest', (req, res) => {
     const db = store.snapshot;
     const baseUrl = `${req.protocol}://${req.get('host')}`;
-    const latestFw = db.firmwares[0] ?? null;
+    const publishedFws = db.firmwares.filter((f) => f.status === 'PUBLISHED');
+    const latestFw = publishedFws[0] ?? null;
     const latestApp = db.apps[0] ?? null;
-    const compat = latestFw && latestApp
-      ? checkCompatibility({
-          firmwareVersion: latestFw.version,
-          appVersion: latestApp.versionName,
-          minAppVersion: latestFw.minAppVersion,
-          minFirmwareVersion: latestApp.minFirmwareVersion,
-        })
-      : { compatible: true, reason: 'Siap rilis' };
+    const compat =
+      latestFw && latestApp
+        ? checkCompatibility({
+            firmwareVersion: latestFw.version,
+            appVersion: latestApp.versionName,
+            minAppVersion: latestFw.minAppVersion,
+            minFirmwareVersion: latestApp.minFirmwareVersion,
+          })
+        : { compatible: true, reason: 'Siap rilis' };
 
     res.json({
       protocolVersion: PROTOCOL_VERSION,
@@ -120,7 +209,7 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
       latestApp: latestApp
         ? { ...latestApp, downloadUrl: `${baseUrl}/api/public/download/app/${latestApp.id}` }
         : null,
-      firmwares: db.firmwares.map((f) => ({
+      firmwares: publishedFws.map((f) => ({
         ...f,
         downloadUrl: `${baseUrl}/api/public/download/firmware/${f.id}`,
       })),
@@ -143,16 +232,16 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
   // Compact endpoint for ESP32 StaticJsonDocument<512>
   app.get('/api/public/firmware/latest', (req, res) => {
     const pcb = req.query.pcb?.toString() || 'all';
-    const fw =
-      store.snapshot.firmwares.find((f) => f.pcbType === pcb || f.pcbType === 'all') ??
-      store.snapshot.firmwares[0];
+    const published = store.snapshot.firmwares.filter((f) => f.status === 'PUBLISHED');
+    const fw = published.find((f) => f.pcbType === pcb || f.pcbType === 'all') ?? published[0];
     if (!fw) {
-      res.status(404).json({ error: 'Belum ada rilis firmware' });
+      res.status(404).json({ error: 'Belum ada rilis firmware PUBLISHED' });
       return;
     }
     const baseUrl = `${req.protocol}://${req.get('host')}`;
     res.json({
       version: fw.version,
+      versionCode: fw.versionCode,
       size: fw.sizeBytes,
       sha256: fw.sha256,
       minApp: fw.minAppVersion,
@@ -160,15 +249,82 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
     });
   });
 
+  // --- ESP32 Mode STA Zero-Touch Activation & Firmware Check ---
+  app.get('/api/device/status', (req, res) => {
+    const id = (req.query.id?.toString() || '').trim().toUpperCase();
+    if (!id) {
+      res.status(400).json({ error: 'Parameter id (Device_ID) wajib diisi' });
+      return;
+    }
+    const lic = store.snapshot.licenses.find((l) => l.deviceId.toUpperCase() === id);
+    if (!lic) {
+      res.json({
+        deviceId: id,
+        registered: false,
+        licensed: false,
+        revoked: false,
+        tier: 'STD',
+        activationCode: null,
+      });
+      return;
+    }
+    res.json({
+      deviceId: lic.deviceId,
+      registered: true,
+      licensed: !lic.revoked,
+      revoked: lic.revoked,
+      tier: lic.tier,
+      activationCode: lic.revoked ? null : lic.activationCode,
+    });
+  });
+
+  app.get('/api/firmware/check', (req, res) => {
+    const devId = (req.query.device_id?.toString() || '').trim().toUpperCase();
+    const curVer = Number.parseInt(req.query.current_version?.toString() || '0', 10) || 0;
+    const pcb = req.query.pcb?.toString() || 'all';
+
+    const lic = devId
+      ? store.snapshot.licenses.find((l) => l.deviceId.toUpperCase() === devId)
+      : undefined;
+    if (lic?.revoked) {
+      res.status(403).json({ error: 'Lisensi perangkat dicabut' });
+      return;
+    }
+    const devTierRank = tierRank(lic?.tier ?? 'STD');
+    const published = store.snapshot.firmwares.filter(
+      (f) => f.status === 'PUBLISHED' && tierRank(f.minLicensedTier) <= devTierRank,
+    );
+    const fw = published.find((f) => f.pcbType === pcb || f.pcbType === 'all') ?? published[0];
+    if (!fw) {
+      res.status(404).json({ error: 'Tidak ada rilis PUBLISHED untuk perangkat ini' });
+      return;
+    }
+    const baseUrl = `${req.protocol}://${req.get('host')}`;
+    const devRecord = store.snapshot.devices.find((d) => d.deviceId.toUpperCase() === devId);
+    const updateAvailable =
+      Boolean(devRecord?.pendingOtaVersion && devRecord.pendingOtaVersion === fw.version) ||
+      fw.versionCode > curVer;
+
+    res.json({
+      updateAvailable,
+      version: fw.version,
+      versionCode: fw.versionCode,
+      size: fw.sizeBytes,
+      sha256: fw.sha256,
+      url: `${baseUrl}/api/public/download/firmware/${fw.id}`,
+    });
+  });
+
   // --- Downloads ---
   app.get('/api/public/download/firmware/:id', async (req, res) => {
     const db = store.snapshot;
+    const published = db.firmwares.filter((f) => f.status === 'PUBLISHED');
     const target =
       req.params.id === 'latest.bin'
-        ? db.firmwares[0]
+        ? published[0]
         : db.firmwares.find((f) => f.id === req.params.id);
-    if (!target) {
-      res.status(404).json({ error: 'Firmware tidak ditemukan' });
+    if (!target || target.status !== 'PUBLISHED') {
+      res.status(404).json({ error: 'Firmware PUBLISHED tidak ditemukan' });
       return;
     }
     const filePath = path.join(store.firmwareDir, path.basename(target.storedName));
@@ -208,23 +364,40 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
   // --- Cross-Device Sync (ESP32 <-> Web <-> Android) ---
   app.post('/api/public/device/sync', async (req, res) => {
     const body = (req.body ?? {}) as Partial<SyncedDevice>;
-    const deviceId = (body.deviceId || '').trim();
+    const deviceId = (body.deviceId || '').trim().toUpperCase();
     if (!deviceId) {
       res.status(400).json({ error: 'deviceId wajib diisi' });
       return;
     }
 
     const db = store.snapshot;
-    const idx = db.devices.findIndex((d) => d.deviceId === deviceId);
+    const idx = db.devices.findIndex((d) => d.deviceId.toUpperCase() === deviceId);
     const existing = idx >= 0 ? db.devices[idx] : undefined;
+
+    let nextPendingConfig = existing?.pendingConfig ?? null;
+    const ackVer = Number(body.ackConfigVersion || 0);
+    if (nextPendingConfig && ackVer >= nextPendingConfig.configVersion) {
+      nextPendingConfig = null;
+    }
 
     const updated: SyncedDevice = {
       deviceId,
       name: (body.name ?? existing?.name ?? `JWS ${deviceId}`).toString().slice(0, 64),
-      firmwareVersion: (body.firmwareVersion ?? existing?.firmwareVersion ?? 'v1.3.0').toString(),
+      firmwareVersion: (body.firmwareVersion ?? existing?.firmwareVersion ?? 'v1.5.0').toString(),
+      firmwareVersionCode:
+        Number(body.firmwareVersionCode ?? existing?.firmwareVersionCode ?? 150) || 150,
+      hardwareVariant: (
+        body.hardwareVariant ??
+        existing?.hardwareVariant ??
+        'ESP32_HUB75'
+      ).toString(),
       appVersion: (body.appVersion ?? existing?.appVersion ?? '1.0.0').toString(),
       pcbType: Number(body.pcbType ?? existing?.pcbType ?? 1) || 1,
       ipAddress: (body.ipAddress ?? existing?.ipAddress ?? req.ip ?? '').toString(),
+      mode: body.mode === 'STA' || body.mode === 'AP' ? body.mode : existing?.mode,
+      isLicensed:
+        typeof body.isLicensed === 'boolean' ? body.isLicensed : existing?.isLicensed,
+      licenseTier: (body.licenseTier ?? existing?.licenseTier ?? 'STD').toString(),
       pendingOtaVersion:
         body.pendingOtaVersion === null
           ? null
@@ -237,6 +410,8 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
         body.audioSnapshot !== undefined
           ? body.audioSnapshot
           : (existing?.audioSnapshot ?? null),
+      pendingConfig: nextPendingConfig,
+      ackConfigVersion: ackVer || existing?.ackConfigVersion,
       lastSeenAt: new Date().toISOString(),
       updatedBy:
         body.updatedBy === 'esp32' || body.updatedBy === 'android' || body.updatedBy === 'web'
@@ -248,7 +423,7 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
     else db.devices.unshift(updated);
 
     await store.save();
-    const latestFw = db.firmwares[0] ?? null;
+    const latestFw = db.firmwares.find((f) => f.status === 'PUBLISHED') ?? null;
     res.json({
       status: 'synced',
       device: updated,
@@ -257,11 +432,14 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
       shouldUpdateFirmware: Boolean(
         updated.pendingOtaVersion && updated.pendingOtaVersion !== updated.firmwareVersion,
       ),
+      pendingConfig: updated.pendingConfig ?? null,
     });
   });
 
   app.get('/api/public/device/sync/:deviceId', (req, res) => {
-    const dev = store.snapshot.devices.find((d) => d.deviceId === req.params.deviceId);
+    const dev = store.snapshot.devices.find(
+      (d) => d.deviceId.toUpperCase() === String(req.params.deviceId || '').toUpperCase(),
+    );
     if (!dev) {
       res.status(404).json({ error: 'Perangkat belum tersinkron' });
       return;
@@ -319,66 +497,289 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
     res.status(201).json({ order });
   });
 
-  // --- Admin Auth ---
+  // --- Auth (Customer Self-Register & Login Multi-Role) ---
+  app.post('/api/auth/register', async (req, res) => {
+    const { name = '', email = '', password = '' } = (req.body ?? {}) as Record<string, string>;
+    const cleanName = name.trim();
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanName || !cleanEmail.includes('@') || password.length < 6) {
+      res.status(400).json({ error: 'Nama, email valid, dan password min. 6 karakter wajib diisi' });
+      return;
+    }
+    if (store.findUserByEmail(cleanEmail)) {
+      res.status(409).json({ error: 'Email sudah terdaftar' });
+      return;
+    }
+    const user = await store.registerCustomer(cleanName, cleanEmail, password);
+    res.status(201).json({
+      token: store.signToken(user),
+      email: user.email,
+      user: toPublicUser(user),
+    });
+  });
+
   app.post('/api/auth/login', (req, res) => {
     const { email = '', password = '' } = (req.body ?? {}) as Record<string, string>;
-    if (!store.verifyAdminCredentials(email, password)) {
+    const user = store.verifyUserCredentials(email, password);
+    if (!user) {
       res.status(401).json({ error: 'Email atau password salah' });
       return;
     }
     res.json({
-      token: store.signToken(store.snapshot.adminEmail),
-      email: store.snapshot.adminEmail,
+      token: store.signToken(user),
+      email: user.email,
+      user: toPublicUser(user),
     });
   });
 
-  app.post('/api/admin/password', requireAuth, async (req, res) => {
+  app.get('/api/auth/me', requireAuth(), (req, res) => {
+    const user = store.findUserById(req.actor!.userId);
+    if (!user) {
+      res.status(404).json({ error: 'Akun tidak ditemukan' });
+      return;
+    }
+    res.json({ user: toPublicUser(user) });
+  });
+
+  app.post('/api/admin/password', requireAuth(), async (req, res) => {
     const { newPassword = '' } = (req.body ?? {}) as Record<string, string>;
     if (newPassword.length < 6) {
       res.status(400).json({ error: 'Password minimal 6 karakter' });
       return;
     }
-    await store.updateAdminPassword(newPassword);
+    await store.updateUserPassword(req.actor!.userId, newPassword);
     res.json({ status: 'ok' });
   });
 
-  // --- Admin Firmware & App Releases ---
-  app.post('/api/admin/firmware', requireAuth, async (req, res) => {
-    try {
-      const parsed = await parseMultipartUpload(req, store.firmwareDir, ['.bin'], 16 * 1024 * 1024);
-      if (!parsed.file) {
-        res.status(400).json({ error: 'File .bin firmware wajib diunggah' });
-        return;
-      }
-      const version = (parsed.fields.version || '').trim();
-      if (!version) {
-        await fsp.rm(parsed.file.fullPath, { force: true });
-        res.status(400).json({ error: 'Versi firmware wajib diisi (contoh: v1.4.0)' });
-        return;
-      }
+  // --- Customer / Dashboard Routes (CUSTOMER, PROGRAMMER, SUPER_ADMIN) ---
+  app.get('/api/customer/devices', requireAuth(), (req, res) => {
+    const actor = req.actor!;
+    const user = store.findUserById(actor.userId);
+    const db = store.snapshot;
+    const licenses =
+      actor.role === 'SUPER_ADMIN'
+        ? db.licenses
+        : db.licenses.filter((l) => l.ownerUserId === actor.userId);
+    const ownedIds = new Set(licenses.map((l) => l.deviceId.toUpperCase()));
+    const syncedDevices =
+      actor.role === 'SUPER_ADMIN' || actor.role === 'PROGRAMMER'
+        ? db.devices
+        : db.devices.filter((d) => ownedIds.has(d.deviceId.toUpperCase()));
 
-      const rel: FirmwareRelease = {
-        id: `fw-${crypto.randomBytes(5).toString('hex')}`,
-        version,
-        pcbType: parsed.fields.pcbType || 'all',
-        minAppVersion: parsed.fields.minAppVersion || '1.0.0',
-        changelog: parsed.fields.changelog || 'Pembaruan firmware JWS',
-        fileName: parsed.file.originalName,
-        storedName: parsed.file.storedName,
-        sizeBytes: parsed.file.sizeBytes,
-        sha256: parsed.file.sha256,
-        downloads: 0,
-        createdAt: new Date().toISOString(),
-      };
-      store.snapshot.firmwares.unshift(rel);
-      await store.save();
-      res.status(201).json({ firmware: rel });
-    } catch (err) {
-      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
-    }
+    res.json({
+      licenses,
+      devices: syncedDevices,
+      licenseQuota: user?.licenseQuota ?? 0,
+      quotaUsed: db.licenses.filter((l) => l.ownerUserId === actor.userId).length,
+    });
   });
 
-  app.delete('/api/admin/firmware/:id', requireAuth, async (req, res) => {
+  app.post('/api/customer/devices', requireAuth(), async (req, res) => {
+    const actor = req.actor!;
+    const user = store.findUserById(actor.userId);
+    const {
+      deviceId = '',
+      deviceName = 'JWS Masjid',
+      tier = 'PRO',
+      hardwareVariant = 'ESP32_HUB75',
+    } = (req.body ?? {}) as Record<string, string>;
+
+    const cleanId = deviceId.trim().toUpperCase();
+    if (!/^[A-Z0-9_-]{6,32}$/.test(cleanId)) {
+      res.status(400).json({ error: 'Format Device_ID tidak valid (contoh: JWS-A4CF12-89B0)' });
+      return;
+    }
+
+    const db = store.snapshot;
+    const existingLic = db.licenses.find((l) => l.deviceId.toUpperCase() === cleanId);
+    if (existingLic) {
+      if (existingLic.ownerUserId !== actor.userId && actor.role !== 'SUPER_ADMIN') {
+        res.status(409).json({ error: 'Device_ID sudah terdaftar di akun lain' });
+        return;
+      }
+      res.json({ license: existingLic });
+      return;
+    }
+
+    const used = db.licenses.filter((l) => l.ownerUserId === actor.userId).length;
+    if (actor.role === 'CUSTOMER' && user && used >= user.licenseQuota) {
+      res.status(403).json({
+        error: `Kuota aktivasi Anda (${user.licenseQuota} perangkat) sudah penuh. Hubungi Admin.`,
+      });
+      return;
+    }
+
+    const chosenTier: LicenseTier = tier === 'STD' ? 'STD' : 'PRO';
+    const activationCode = store.generateActivationCode(cleanId, chosenTier);
+    const rec: DeviceLicense = {
+      deviceId: cleanId,
+      ownerUserId: actor.userId,
+      ownerEmail: actor.email,
+      deviceName: deviceName.trim().slice(0, 64) || `JWS ${cleanId}`,
+      tier: chosenTier,
+      activationCode,
+      revoked: false,
+      hardwareVariant: hardwareVariant || 'ESP32_HUB75',
+      createdAt: new Date().toISOString(),
+    };
+    db.licenses.unshift(rec);
+    await store.save();
+    res.status(201).json({ license: rec });
+  });
+
+  app.post('/api/customer/devices/:deviceId/config', requireAuth(), async (req, res) => {
+    const actor = req.actor!;
+    const cleanId = String(req.params.deviceId || '').trim().toUpperCase();
+    const db = store.snapshot;
+    const lic = db.licenses.find((l) => l.deviceId.toUpperCase() === cleanId);
+
+    if (actor.role === 'CUSTOMER') {
+      if (!lic || lic.ownerUserId !== actor.userId) {
+        res.status(403).json({ error: 'Perangkat ini bukan milik akun Anda' });
+        return;
+      }
+      if (lic.revoked) {
+        res.status(403).json({ error: 'Lisensi perangkat sedang dicabut' });
+        return;
+      }
+    }
+
+    const body = (req.body ?? {}) as Partial<PendingJwsConfig>;
+    const pendingConfig: PendingJwsConfig = {
+      ...(typeof body.n_masjid === 'string' ? { n_masjid: body.n_masjid.slice(0, 69) } : {}),
+      ...(typeof body.info1 === 'string' ? { info1: body.info1.slice(0, 139) } : {}),
+      ...(typeof body.info2 === 'string' ? { info2: body.info2.slice(0, 139) } : {}),
+      ...(typeof body.info3 === 'string' ? { info3: body.info3.slice(0, 139) } : {}),
+      ...(typeof body.teks_sholat === 'string' ? { teks_sholat: body.teks_sholat.slice(0, 69) } : {}),
+      ...(typeof body.teks_jumat === 'string' ? { teks_jumat: body.teks_jumat.slice(0, 69) } : {}),
+      ...(typeof body.iqom1 === 'number' ? { iqom1: Math.max(0, Math.min(30, body.iqom1)) } : {}),
+      ...(typeof body.iqom4 === 'number' ? { iqom4: Math.max(0, Math.min(30, body.iqom4)) } : {}),
+      ...(typeof body.iqom5 === 'number' ? { iqom5: Math.max(0, Math.min(30, body.iqom5)) } : {}),
+      ...(typeof body.iqom6 === 'number' ? { iqom6: Math.max(0, Math.min(30, body.iqom6)) } : {}),
+      ...(typeof body.iqom7 === 'number' ? { iqom7: Math.max(0, Math.min(30, body.iqom7)) } : {}),
+      ...(typeof body.kecerahan === 'number'
+        ? { kecerahan: Math.max(5, Math.min(255, body.kecerahan)) }
+        : {}),
+      ...(typeof body.latitude === 'number' ? { latitude: body.latitude } : {}),
+      ...(typeof body.longitude === 'number' ? { longitude: body.longitude } : {}),
+      ...(typeof body.zonawaktu === 'number' ? { zonawaktu: body.zonawaktu } : {}),
+      configVersion: Date.now(),
+      updatedAt: new Date().toISOString(),
+    };
+
+    const idx = db.devices.findIndex((d) => d.deviceId.toUpperCase() === cleanId);
+    if (idx >= 0) {
+      db.devices[idx].pendingConfig = pendingConfig;
+      db.devices[idx].updatedBy = 'web';
+    } else {
+      db.devices.unshift({
+        deviceId: cleanId,
+        name: lic?.deviceName || `JWS ${cleanId}`,
+        firmwareVersion: 'v1.5.0',
+        appVersion: '1.0.0',
+        pcbType: 1,
+        ipAddress: '',
+        pendingOtaVersion: null,
+        settingsSnapshot: null,
+        audioSnapshot: null,
+        pendingConfig,
+        lastSeenAt: new Date().toISOString(),
+        updatedBy: 'web',
+      });
+    }
+    await store.save();
+    res.json({ status: 'queued_for_sta_sync', deviceId: cleanId, pendingConfig });
+  });
+
+  app.get('/api/customer/firmwares', requireAuth(), (req, res) => {
+    const baseUrl = `${req.protocol}://${req.get('host')}`;
+    const published = store.snapshot.firmwares
+      .filter((f) => f.status === 'PUBLISHED')
+      .map((f) => ({
+        ...f,
+        downloadUrl: `${baseUrl}/api/customer/firmware/${f.id}/download`,
+      }));
+    res.json({ firmwares: published });
+  });
+
+  app.get('/api/customer/firmware/:id/download', requireAuth(), async (req, res) => {
+    const actor = req.actor!;
+    const db = store.snapshot;
+    const target = db.firmwares.find((f) => f.id === req.params.id);
+    if (!target) {
+      res.status(404).json({ error: 'Firmware tidak ditemukan' });
+      return;
+    }
+    if (actor.role === 'CUSTOMER') {
+      if (target.status !== 'PUBLISHED') {
+        res.status(403).json({ error: 'Rilis firmware belum dipublikasikan Admin' });
+        return;
+      }
+      const deviceId = (req.query.deviceId?.toString() || '').trim().toUpperCase();
+      const lic = db.licenses.find(
+        (l) => l.ownerUserId === actor.userId && (!deviceId || l.deviceId.toUpperCase() === deviceId),
+      );
+      if (!lic || lic.revoked) {
+        res.status(403).json({ error: 'Diperlukan perangkat berlisensi aktif milik Anda' });
+        return;
+      }
+      if (tierRank(lic.tier) < tierRank(target.minLicensedTier)) {
+        res.status(403).json({
+          error: `Firmware ini memerlukan lisensi tier ${target.minLicensedTier}`,
+        });
+        return;
+      }
+    }
+
+    const filePath = path.join(store.firmwareDir, path.basename(target.storedName));
+    if (!fs.existsSync(filePath)) {
+      res.status(404).json({ error: 'File biner firmware hilang di server' });
+      return;
+    }
+    target.downloads += 1;
+    await store.save();
+    res.setHeader('X-Checksum-SHA256', target.sha256);
+    res.setHeader('Content-Length', String(target.sizeBytes));
+    res.download(filePath, target.fileName);
+  });
+
+  // --- Programmer Routes (PROGRAMMER & SUPER_ADMIN) ---
+  app.get('/api/programmer/firmwares', requireAuth(['PROGRAMMER', 'SUPER_ADMIN']), (req, res) => {
+    const baseUrl = `${req.protocol}://${req.get('host')}`;
+    const all = store.snapshot.firmwares.map((f) => ({
+      ...f,
+      downloadUrl: `${baseUrl}/api/customer/firmware/${f.id}/download`,
+    }));
+    res.json({ firmwares: all });
+  });
+
+  app.post('/api/programmer/firmware', requireAuth(['PROGRAMMER', 'SUPER_ADMIN']), async (req, res) => {
+    // Upload oleh Programmer selalu masuk status DRAFT untuk direview Super Admin
+    await handleFirmwareUpload(req, res, 'DRAFT', req.actor!.email);
+  });
+
+  // --- Super Admin Firmware, Users, Licenses ---
+  app.post('/api/admin/firmware', requireAuth(['SUPER_ADMIN']), async (req, res) => {
+    await handleFirmwareUpload(req, res, 'PUBLISHED', req.actor!.email);
+  });
+
+  app.post('/api/admin/firmware/:id/status', requireAuth(['SUPER_ADMIN']), async (req, res) => {
+    const fw = store.snapshot.firmwares.find((f) => f.id === req.params.id);
+    if (!fw) {
+      res.status(404).json({ error: 'Firmware tidak ditemukan' });
+      return;
+    }
+    const status = (req.body as { status?: FirmwareReleaseStatus })?.status;
+    if (status !== 'DRAFT' && status !== 'PUBLISHED' && status !== 'DEPRECATED') {
+      res.status(400).json({ error: 'Status rilis tidak valid' });
+      return;
+    }
+    fw.status = status;
+    await store.save();
+    res.json({ firmware: fw });
+  });
+
+  app.delete('/api/admin/firmware/:id', requireAuth(['SUPER_ADMIN']), async (req, res) => {
     const db = store.snapshot;
     const idx = db.firmwares.findIndex((f) => f.id === req.params.id);
     if (idx < 0) {
@@ -391,7 +792,112 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
     res.json({ status: 'deleted' });
   });
 
-  app.post('/api/admin/app', requireAuth, async (req, res) => {
+  app.get('/api/admin/users', requireAuth(['SUPER_ADMIN']), (_req, res) => {
+    res.json({ users: store.snapshot.users.map(toPublicUser) });
+  });
+
+  app.post('/api/admin/users', requireAuth(['SUPER_ADMIN']), async (req, res) => {
+    const {
+      name = '',
+      email = '',
+      password = '',
+      role = 'CUSTOMER',
+      licenseQuota = 3,
+    } = (req.body ?? {}) as Record<string, unknown>;
+    const cleanEmail = String(email).trim().toLowerCase();
+    if (!String(name).trim() || !cleanEmail.includes('@') || String(password).length < 6) {
+      res.status(400).json({ error: 'Nama, email valid, dan password min. 6 karakter wajib diisi' });
+      return;
+    }
+    if (store.findUserByEmail(cleanEmail)) {
+      res.status(409).json({ error: 'Email sudah digunakan' });
+      return;
+    }
+    const validRole: PortalRole =
+      role === 'PROGRAMMER' || role === 'SUPER_ADMIN' ? role : 'CUSTOMER';
+    const created = await store.createManagedUser({
+      name: String(name).trim(),
+      email: cleanEmail,
+      password: String(password),
+      role: validRole,
+      licenseQuota: Math.max(0, Number(licenseQuota) || 3),
+    });
+    res.status(201).json({ user: toPublicUser(created) });
+  });
+
+  app.put('/api/admin/users/:id', requireAuth(['SUPER_ADMIN']), async (req, res) => {
+    const user = store.findUserById(String(req.params.id || ''));
+    if (!user) {
+      res.status(404).json({ error: 'User tidak ditemukan' });
+      return;
+    }
+    const { role, licenseQuota } = (req.body ?? {}) as {
+      role?: PortalRole;
+      licenseQuota?: number;
+    };
+    if (role === 'CUSTOMER' || role === 'PROGRAMMER' || role === 'SUPER_ADMIN') {
+      if (user.id !== 'usr-super-admin') user.role = role;
+    }
+    if (typeof licenseQuota === 'number') {
+      user.licenseQuota = Math.max(0, Math.floor(licenseQuota));
+    }
+    await store.save();
+    res.json({ user: toPublicUser(user) });
+  });
+
+  app.get('/api/admin/licenses', requireAuth(['SUPER_ADMIN']), (_req, res) => {
+    res.json({ licenses: store.snapshot.licenses });
+  });
+
+  app.post('/api/admin/licenses/override', requireAuth(['SUPER_ADMIN']), async (req, res) => {
+    const {
+      deviceId = '',
+      deviceName = 'JWS Admin Override',
+      tier = 'PRO',
+      ownerEmail = '',
+      hardwareVariant = 'ESP32_HUB75',
+    } = (req.body ?? {}) as Record<string, string>;
+    const cleanId = deviceId.trim().toUpperCase();
+    if (!/^[A-Z0-9_-]{6,32}$/.test(cleanId)) {
+      res.status(400).json({ error: 'Format Device_ID tidak valid' });
+      return;
+    }
+    const chosenTier: LicenseTier = tier === 'STD' ? 'STD' : 'PRO';
+    const activationCode = store.generateActivationCode(cleanId, chosenTier);
+    const owner = ownerEmail ? store.findUserByEmail(ownerEmail) : undefined;
+    const db = store.snapshot;
+    const idx = db.licenses.findIndex((l) => l.deviceId.toUpperCase() === cleanId);
+    const rec: DeviceLicense = {
+      deviceId: cleanId,
+      ownerUserId: owner?.id ?? req.actor!.userId,
+      ownerEmail: owner?.email ?? (ownerEmail.trim() || req.actor!.email),
+      deviceName: deviceName.trim() || `JWS ${cleanId}`,
+      tier: chosenTier,
+      activationCode,
+      revoked: false,
+      hardwareVariant,
+      createdAt: new Date().toISOString(),
+    };
+    if (idx >= 0) db.licenses[idx] = rec;
+    else db.licenses.unshift(rec);
+    await store.save();
+    res.status(201).json({ license: rec });
+  });
+
+  app.post('/api/admin/licenses/:deviceId/revoke', requireAuth(['SUPER_ADMIN']), async (req, res) => {
+    const cleanId = String(req.params.deviceId || '').trim().toUpperCase();
+    const lic = store.snapshot.licenses.find((l) => l.deviceId.toUpperCase() === cleanId);
+    if (!lic) {
+      res.status(404).json({ error: 'Lisensi perangkat tidak ditemukan' });
+      return;
+    }
+    const revoked = Boolean((req.body as { revoked?: boolean })?.revoked ?? true);
+    lic.revoked = revoked;
+    await store.save();
+    res.json({ license: lic });
+  });
+
+  app.post('/api/admin/app', requireAuth(['SUPER_ADMIN']), async (req, res) => {
     try {
       const parsed = await parseMultipartUpload(req, store.apkDir, ['.apk'], 150 * 1024 * 1024);
       if (!parsed.file) {
@@ -408,7 +914,7 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
         id: `apk-${crypto.randomBytes(5).toString('hex')}`,
         versionName,
         versionCode: Number.parseInt(parsed.fields.versionCode || '1', 10) || 1,
-        minFirmwareVersion: parsed.fields.minFirmwareVersion || 'v1.3.0',
+        minFirmwareVersion: parsed.fields.minFirmwareVersion || 'v1.4.0',
         changelog: parsed.fields.changelog || 'Pembaruan aplikasi Android',
         fileName: parsed.file.originalName,
         storedName: parsed.file.storedName,
@@ -425,7 +931,7 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
     }
   });
 
-  app.delete('/api/admin/app/:id', requireAuth, async (req, res) => {
+  app.delete('/api/admin/app/:id', requireAuth(['SUPER_ADMIN']), async (req, res) => {
     const db = store.snapshot;
     const idx = db.apps.findIndex((a) => a.id === req.params.id);
     if (idx < 0) {
@@ -439,14 +945,14 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
   });
 
   // --- Admin Pricing & Modules ---
-  app.get('/api/admin/pricing', requireAuth, (_req, res) => {
+  app.get('/api/admin/pricing', requireAuth(['SUPER_ADMIN']), (_req, res) => {
     res.json({
       packages: store.snapshot.packages,
       modules: store.snapshot.modules,
     });
   });
 
-  app.put('/api/admin/pricing', requireAuth, async (req, res) => {
+  app.put('/api/admin/pricing', requireAuth(['SUPER_ADMIN']), async (req, res) => {
     const { packages, modules } = (req.body ?? {}) as Partial<typeof store.snapshot>;
     if (Array.isArray(packages)) store.snapshot.packages = packages;
     if (Array.isArray(modules)) store.snapshot.modules = modules;
@@ -458,7 +964,7 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
   });
 
   // --- Admin Domain, Cloudflare & Nginx UI ---
-  app.get('/api/admin/domain', requireAuth, (_req, res) => {
+  app.get('/api/admin/domain', requireAuth(['SUPER_ADMIN']), (_req, res) => {
     const domain = store.snapshot.domain;
     res.json({
       domain,
@@ -466,7 +972,7 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
     });
   });
 
-  app.put('/api/admin/domain', requireAuth, async (req, res) => {
+  app.put('/api/admin/domain', requireAuth(['SUPER_ADMIN']), async (req, res) => {
     const body = (req.body ?? {}) as Partial<DomainCloudflareSettings> & { cfApiToken?: string };
     const current = store.snapshot.domain;
     if (typeof body.cfApiToken === 'string' && body.cfApiToken.trim().length > 0) {
@@ -491,7 +997,7 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
     });
   });
 
-  app.post('/api/admin/domain/cloudflare-sync', requireAuth, async (req, res) => {
+  app.post('/api/admin/domain/cloudflare-sync', requireAuth(['SUPER_ADMIN']), async (req, res) => {
     const body = (req.body ?? {}) as { cfApiToken?: string };
     const token = (body.cfApiToken || store.snapshot.cfApiToken || '').trim();
     const d = store.snapshot.domain;
@@ -561,28 +1067,30 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
   });
 
   // --- Admin Devices & Orders ---
-  app.get('/api/admin/devices', requireAuth, (_req, res) => {
+  app.get('/api/admin/devices', requireAuth(['SUPER_ADMIN']), (_req, res) => {
     res.json({ devices: store.snapshot.devices });
   });
 
-  app.post('/api/admin/devices/:deviceId/ota', requireAuth, async (req, res) => {
-    const dev = store.snapshot.devices.find((d) => d.deviceId === req.params.deviceId);
+  app.post('/api/admin/devices/:deviceId/ota', requireAuth(['SUPER_ADMIN']), async (req, res) => {
+    const dev = store.snapshot.devices.find(
+      (d) => d.deviceId.toUpperCase() === String(req.params.deviceId || '').toUpperCase(),
+    );
     if (!dev) {
       res.status(404).json({ error: 'Perangkat tidak ditemukan' });
       return;
     }
-    const targetVer =
-      (req.body as { version?: string })?.version || store.snapshot.firmwares[0]?.version || null;
+    const published = store.snapshot.firmwares.find((f) => f.status === 'PUBLISHED');
+    const targetVer = (req.body as { version?: string })?.version || published?.version || null;
     dev.pendingOtaVersion = targetVer;
     await store.save();
     res.json({ device: dev });
   });
 
-  app.get('/api/admin/orders', requireAuth, (_req, res) => {
+  app.get('/api/admin/orders', requireAuth(['SUPER_ADMIN']), (_req, res) => {
     res.json({ orders: store.snapshot.orders });
   });
 
-  app.put('/api/admin/orders/:id', requireAuth, async (req, res) => {
+  app.put('/api/admin/orders/:id', requireAuth(['SUPER_ADMIN']), async (req, res) => {
     const ord = store.snapshot.orders.find((o) => o.id === req.params.id);
     if (!ord) {
       res.status(404).json({ error: 'Pesanan tidak ditemukan' });

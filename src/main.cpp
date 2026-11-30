@@ -12,6 +12,13 @@
 #include <WebServer.h>
 #include <WiFiClient.h>
 #include <Wire.h>
+#include <config.h>
+#include <gpio_switch.h>
+#include <jws_display.h>
+#include <license_manager.h>
+#include <storage_manager.h>
+#include <web_sync.h>
+#include <wifi_portal.h>
 
 HardwareSerial mySerial(2); // Use Serial2
 RtcDS3231<TwoWire> Rtc(Wire);
@@ -213,10 +220,12 @@ void firstRtc() {
 }
 
 void matrix_init() {
+  if (!Disp) return;
   Disp->setBrightness8(Prm.kecerahan);
   Disp->clearScreen();
 }
 void scan() {
+  if (!Disp) return;
   static uint16_t lsRn;
   uint16_t Tmr = millis();
   if ((int)now.Minute() == 0) {
@@ -247,6 +256,7 @@ void update_All_data() {
   sholatCal(); // load Sholah Time
   islam();
 
+  if (!Disp) return;
   if ((floatnow > (float)23) or (floatnow < (float)3.5)) {
     Disp->setBrightness8(10);
   } else {
@@ -347,54 +357,85 @@ void setup() {
   EEPROM.begin(2048);
   Serial.begin(115200);
 
-  // Load system config from EEPROM (Network and PCB)
+  // 1. Baca saklar fisik GPIO 34 dengan debounce 100ms sebelum inisialisasi WiFi
+  const JwsRunMode runMode = gpioSwitch.readInitialMode();
+  Serial.printf("GPIO %d initial mode: %s\n", MODE_SWITCH_PIN,
+                runMode == JWS_MODE_STA ? "STA (LOW)" : "AP (HIGH)");
+
+  // 2. Load konfigurasi PCB, panel, NVS, LittleFS, dan status lisensi HMAC
   loadSystemConfig();
+  beginStorage();
+  loadJwsConfig();
+  licenseManager.begin();
+  const uint32_t bootNum = recordBootMode(runMode);
+  Serial.printf("Device ID: %s | Licensed: %s (%s) | Boot #%lu\n",
+                licenseManager.getDeviceId().c_str(),
+                licenseManager.isActivated() ? "YES" : "NO",
+                licenseManager.getTier().c_str(),
+                (unsigned long)bootNum);
 
-  // Load Bridge Config
-  String sta_ssid = bacaEEPROMString(1200, 31);
-  String sta_pw = bacaEEPROMString(1240, 63);
+  // 3. Inisialisasi panel HUB75 lebih awal agar status koneksi & lisensi langsung tampil
+  HUB75_I2S_CFG mxconfig;
+  mxconfig.mx_width = cfg_panel_width;
+  mxconfig.mx_height = cfg_panel_height;
+  mxconfig.chain_length = cfg_panel_count;
+  mxconfig.double_buff = true;
+  mxconfig.clkphase = false;
 
-  if (sta_ssid != "" && sta_ssid != "null") {
-    Serial.println("Attempting Bridge Mode connection to: " + sta_ssid);
-    WiFi.mode(WIFI_AP_STA);
-    WiFi.begin(sta_ssid.c_str(), sta_pw.c_str());
+  if (cfg_panel_driver == 1)
+    mxconfig.driver = HUB75_I2S_CFG::FM6126A;
+  else if (cfg_panel_driver == 2)
+    mxconfig.driver = HUB75_I2S_CFG::ICN2038S;
+  else if (cfg_panel_driver == 3)
+    mxconfig.driver = HUB75_I2S_CFG::MBI5124;
 
-    // Wait for connection (3 seconds max so it doesn't hang)
-    unsigned long startConn = millis();
-    while (WiFi.status() != WL_CONNECTED && millis() - startConn < 5000) {
-      delay(500);
-      Serial.print(".");
-    }
-  }
+  mxconfig.gpio = {
+      (signed char)ACTIVE_PIN.R1_PIN, (signed char)ACTIVE_PIN.G1_PIN,
+      (signed char)ACTIVE_PIN.B1_PIN, (signed char)ACTIVE_PIN.R2_PIN,
+      (signed char)ACTIVE_PIN.G2_PIN, (signed char)ACTIVE_PIN.B2_PIN,
+      (signed char)ACTIVE_PIN.A_PIN,  (signed char)ACTIVE_PIN.B_PIN,
+      (signed char)ACTIVE_PIN.C_PIN,  (signed char)ACTIVE_PIN.D_PIN,
+      (signed char)ACTIVE_PIN.E_PIN,  (signed char)ACTIVE_PIN.LAT,
+      (signed char)ACTIVE_PIN.OE,     (signed char)ACTIVE_PIN.CLK};
 
-  // FALLBACK TO AP OR START AP CONCURRENTLY
-  WiFi.softAPConfig(ip, ip, netmask);
-  WiFi.softAP(ssid_str.c_str(), pw_str.c_str(), 1, hide_ssid_val);
+  Disp = new MatrixPanel_I2S_DMA(mxconfig);
+  if (not Disp->begin())
+    Serial.println("****** !KABOOM! I2S memory allocation failed ***********");
+  Disp->setBrightness8(Prm.kecerahan);
 
-  if (WiFi.status() == WL_CONNECTED) {
-    Serial.println("\nBridge Mode Connected! IP: " + WiFi.localIP().toString());
+  ABU = Disp->color565(128, 128, 128);
+  PUTIH = Disp->color565(255, 255, 255);
+  MERAH = Disp->color565(255, 0, 0);
+  KUNING = Disp->color565(255, 255, 0);
+  BIRU = Disp->color565(0, 0, 255);
+  HIJAU = Disp->color565(0, 255, 0);
+  HITAM = Disp->color565(0, 0, 0);
+  CIAN = Disp->color565(0, 255, 255);
+  PINK = Disp->color565(255, 0, 255);
+  KUNING_TUA = Disp->color565(255, 165, 0);
+  PINK_MUDA = Disp->color565(255, 192, 203);
+  UNGU = Disp->color565(128, 0, 128);
+  CUSTOM = Disp->color565(255, 255, 255);
+  Disp->clearScreen();
+  drawImmediateStatusScreen("JWS AL-JANNAH",
+                            runMode == JWS_MODE_STA ? "MODE STA ONLINE" : "MODE AP LOKAL");
+
+  // 4. Single-Active Mode WiFi (NO WIFI_AP_STA) berbasis NVS wifi_creds
+  WifiCreds wifiCreds;
+  loadWifiCreds(wifiCreds);
+  ssid_str = wifiCreds.apSsid;
+  pw_str = wifiCreds.apPassword;
+  hide_ssid_val = wifiCreds.hideSsid;
+
+  if (runMode == JWS_MODE_STA) {
+    initWifiStaMode(wifiCreds);
   } else {
-    Serial.println("\nUsing AP Mode only. IP: 11.11.11.11");
+    initWifiApMode(wifiCreds);
   }
 
-  // START mDNS for auto-discovery
-  if (MDNS.begin("jws")) {
-    MDNS.addService("http", "tcp", 80);
-    Serial.println("mDNS responder started: jws.local");
-  }
-
-  server.begin();
-  setupWebServer();
-  Serial.println("WiFi & Web Server Started!");
-
-  int rtn =
-      I2C_ClearBus(); // clear the I2C bus first before calling Wire.begin()
-  if (rtn != 0) {
-    if (rtn == 1) {
-    } else if (rtn == 2) {
-    } else if (rtn == 3) {
-    }
-  } else { // bus clear, re-enable Wire, now can start Wire Arduino master
+  // 5. Setup RTC I2C & DFPlayer Mini
+  int rtn = I2C_ClearBus();
+  if (rtn == 0) {
     Wire.begin(ACTIVE_PIN.SDA, ACTIVE_PIN.SCL);
   }
 
@@ -413,145 +454,74 @@ void setup() {
   if (count == 0) Serial.println("NO I2C DEVICES FOUND! (Cek Kabel RTC)");
   Serial.println("-------------------");
 
-  // Lanjut setup JWS
-  // initJWS(); // Function not defined
-  //  mySerial.begin(9600);
   Serial2.begin(9600, SERIAL_8N1, ACTIVE_PIN.RXD2, ACTIVE_PIN.TXD2);
 
   if (ACTIVE_PIN.RELAY != -1) {
     pinMode(ACTIVE_PIN.RELAY, OUTPUT);
+    digitalWrite(ACTIVE_PIN.RELAY, LOW);
   }
 
   if (!Rtc.GetIsRunning()) {
     Rtc.SetIsRunning(true);
   }
-
   Rtc.Enable32kHzPin(false);
   Rtc.SetSquareWavePin(DS3231SquareWavePin_ModeNone);
   Serial.println("Setup RTC selesai");
 
   Serial.println("Attempting DFPlayer begin...");
   mySerial.begin(9600, SERIAL_8N1, ACTIVE_PIN.RXD2, ACTIVE_PIN.TXD2);
-  delay(15000); // Give DFPlayer more time to initialize
+  delay(2000);
   bool dfPlayerReady = false;
-  for (int i = 0; i < 5; i++) {
+  for (int i = 0; i < 3; i++) {
     if (myDFPlayer.begin(mySerial)) {
       Serial.println("DFPlayer OK");
       dfPlayerReady = true;
       break;
     } else {
       Serial.println("DFPlayer failed, retrying...");
-      delay(2000);
+      delay(500);
     }
   }
   if (!dfPlayerReady) {
     Serial.println("DFPlayer failed after retries");
   }
 
-  // EEPROM.begin(1024) is already called in loadSystemConfig()
   firstRtc();
-
-  HUB75_I2S_CFG mxconfig;
-  mxconfig.mx_width = cfg_panel_width;
-  mxconfig.mx_height = cfg_panel_height;
-  mxconfig.chain_length = cfg_panel_count;
-  mxconfig.double_buff = true;
-  mxconfig.clkphase = false;
-
-  // Apply driver from web config
-  if (cfg_panel_driver == 1)
-    mxconfig.driver = HUB75_I2S_CFG::FM6126A;
-  else if (cfg_panel_driver == 2)
-    mxconfig.driver = HUB75_I2S_CFG::ICN2038S;
-  else if (cfg_panel_driver == 3)
-    mxconfig.driver = HUB75_I2S_CFG::MBI5124;
-
-  // Handle Scan Rate
-  // 0=1/16, 1=1/8, 2=1/4, 3=1/32
-  // Note: The library usually determines scan from height (e.g., 32px height =
-  // 1/16 scan). For P5 panels with 1/8 scan, it might report 16px height but
-  // actually be 32px.
-  if (cfg_panel_scan == 1) { // 1/8 scan
-    // Some libraries require doubling height/width or specific flags
-    // mxconfig.mx_height = cfg_panel_height * 2;
-  }
-
-  // Note: The library version might not have a direct mxconfig.scan_rate
-  // member. We apply what is available or adjust mxconfig parameters.
-
-  mxconfig.gpio = {
-      (signed char)ACTIVE_PIN.R1_PIN, (signed char)ACTIVE_PIN.G1_PIN,
-      (signed char)ACTIVE_PIN.B1_PIN, (signed char)ACTIVE_PIN.R2_PIN,
-      (signed char)ACTIVE_PIN.G2_PIN, (signed char)ACTIVE_PIN.B2_PIN,
-      (signed char)ACTIVE_PIN.A_PIN,  (signed char)ACTIVE_PIN.B_PIN,
-      (signed char)ACTIVE_PIN.C_PIN,  (signed char)ACTIVE_PIN.D_PIN,
-      (signed char)ACTIVE_PIN.E_PIN,  (signed char)ACTIVE_PIN.LAT,
-      (signed char)ACTIVE_PIN.OE,     (signed char)ACTIVE_PIN.CLK};
-
-  Disp = new MatrixPanel_I2S_DMA(mxconfig);
-  if (not Disp->begin())
-    Serial.println("****** !KABOOM! I2S memory allocation failed ***********");
-  Disp->setBrightness8(Prm.kecerahan);
-
-  // Initialize colors after display initialization
-  ABU = Disp->color565(128, 128, 128);
-  PUTIH = Disp->color565(255, 255, 255);
-  MERAH = Disp->color565(255, 0, 0);
-  KUNING = Disp->color565(255, 255, 0);
-  BIRU = Disp->color565(0, 0, 255);
-  HIJAU = Disp->color565(0, 255, 0);
-  HITAM = Disp->color565(0, 0, 0);
-  CIAN = Disp->color565(0, 255, 255);
-  PINK = Disp->color565(255, 0, 255);
-  KUNING_TUA = Disp->color565(255, 165, 0);
-  PINK_MUDA = Disp->color565(255, 192, 203);
-  UNGU = Disp->color565(128, 0, 128);
-  CUSTOM = Disp->color565(255, 255, 255);
-
-  Disp->clearScreen();
-
   SavePrm();
   updateTime();
   SendCon();
-  pinMode(ACTIVE_PIN.BUZZ, OUTPUT);
-  if (ACTIVE_PIN.RELAY != -1) {
-    pinMode(ACTIVE_PIN.RELAY, OUTPUT);
-    digitalWrite(ACTIVE_PIN.RELAY, LOW); // Initially off
+  if (ACTIVE_PIN.BUZZ != -1) {
+    pinMode(ACTIVE_PIN.BUZZ, OUTPUT);
+    digitalWrite(ACTIVE_PIN.BUZZ, ACTIVE_PIN.BUZZ_ON);
+    delay(100);
+    digitalWrite(ACTIVE_PIN.BUZZ, ACTIVE_PIN.BUZZ_OFF);
+    delay(100);
+    digitalWrite(ACTIVE_PIN.BUZZ, ACTIVE_PIN.BUZZ_ON);
+    delay(100);
+    digitalWrite(ACTIVE_PIN.BUZZ, ACTIVE_PIN.BUZZ_OFF);
   }
-  digitalWrite(ACTIVE_PIN.BUZZ, ACTIVE_PIN.BUZZ_ON);
-  delay(100);
-  digitalWrite(ACTIVE_PIN.BUZZ, ACTIVE_PIN.BUZZ_OFF);
-  delay(100);
-  digitalWrite(ACTIVE_PIN.BUZZ, ACTIVE_PIN.BUZZ_ON);
-  delay(100);
-  digitalWrite(ACTIVE_PIN.BUZZ, ACTIVE_PIN.BUZZ_OFF);
-  delay(100);
 }
 
 void check_audio_timers() {
   static uint32_t lastCheck = 0;
   if (millis() - lastCheck < 10000)
-    return; // Every 10s
+    return;
   lastCheck = millis();
 
   RtcDateTime now = Rtc.GetDateTime();
   uint8_t h = now.Hour();
   uint8_t m = now.Minute();
 
-  // Alarm
   if (PrmAudio.al_en == 1 && PrmAudio.al_h == h && PrmAudio.al_m == m) {
     myDFPlayer.play(PrmAudio.al_trk);
-    digitalWrite(ACTIVE_PIN.RELAY, HIGH);
+    if (ACTIVE_PIN.RELAY != -1) digitalWrite(ACTIVE_PIN.RELAY, HIGH);
   }
-  // Schedule
   if (PrmAudio.sc_en == 1 && PrmAudio.sc_h == h && PrmAudio.sc_m == m) {
     myDFPlayer.play(PrmAudio.sc_trk);
-    digitalWrite(ACTIVE_PIN.RELAY, HIGH);
+    if (ACTIVE_PIN.RELAY != -1) digitalWrite(ACTIVE_PIN.RELAY, HIGH);
   }
 
-  // Auto turn off relay if not playing (only check if no prayer sequence
-  // active)
-  if (RunSel == 0) {
+  if (RunSel == 0 && ACTIVE_PIN.RELAY != -1) {
     if (myDFPlayer.available()) {
       if (myDFPlayer.readType() == DFPlayerPlayFinished) {
         digitalWrite(ACTIVE_PIN.RELAY, LOW);
@@ -561,9 +531,20 @@ void check_audio_timers() {
 }
 
 void loop() {
-  SerialWifi();
-  handleWebServer();
+  // Deteksi perubahan posisi saklar fisik GPIO 34 (debounce 150ms non-blocking)
+  if (gpioSwitch.pollSwitchChanged()) {
+    Serial.println("Switch GPIO 34 changed -> Switching mode & restarting...");
+    drawImmediateStatusScreen("SWITCHING MODE...", "RESTARTING...");
+    saveLastModeBeforeRestart(gpioSwitch.initialMode());
+    delay(150);
+    ESP.restart();
+  }
+
   handleCloudTasks();
+  handleWebServer();
+  if (WiFi.getMode() != WIFI_OFF) {
+    SerialWifi();
+  }
   updateTime();
   Timer_Minute(1);
 
@@ -573,10 +554,14 @@ void loop() {
     Serial.printf("RTC Time: %02d/%02d/20%02d %02d:%02d:%02d\n", tanggale, bulane, tahune, jame, menite, detike);
   }
 
+  // Kunci perangkat jika belum teraktivasi atau tampilkan status koneksi/update di LED
+  if (renderLedOverlayOrLock(licenseManager.isActivated(), licenseManager.getDeviceId())) {
+    return;
+  }
+
   if (screen_off) {
     Disp->fillScreen(0);
     Disp->flipDMABuffer();
-    delay(50);
     return;
   }
 

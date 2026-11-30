@@ -8,8 +8,8 @@ Aturan ini berlaku untuk seluruh monorepo **JWS Al-JANNAH** (Embedded ESP32 + An
 
 | Area | Lokasi | Peran |
 | :--- | :--- | :--- |
-| **Firmware Entry** | `src/main.cpp`, `platformio.ini` | Bootstrap PCB (`PCB_A..D`), WiFi AP/STA, mDNS `jws.local`, loop state machine |
-| **Modul JWS ESP32** | `lib/Jws_Masjid/` | `WebHandler.cpp` (HTTP:80, OTA lokal & Cloud OTA), `Bagian_Remot_Wifi.cpp` (TCP:137 & EEPROM), `PRayer.cpp` (hisab), `Tampilan.cpp` (HUB75), `Common.h`, `Definition.h`, `WebPage.h` |
+| **Firmware Entry** | `src/main.cpp`, `platformio.ini` | Bootstrap PCB (`PCB_A..D`), Saklar GPIO `34` Single-Mode AP/STA, NVS + LittleFS, mDNS `jws.local`, loop non-blocking |
+| **Modul JWS ESP32** | `lib/Jws_Masjid/` | `config.h`, `secrets.h`, `gpio_switch.*`, `storage_manager.*` (NVS + LittleFS `/jws_config.json`), `license_manager.*` (HMAC-SHA256), `jws_display.*`, `wifi_portal.*`, `web_sync.*`, `WebHandler.cpp`, `Bagian_Remot_Wifi.cpp`, `PRayer.cpp`, `Tampilan.cpp` |
 | **Aplikasi Android** | `Android_app/` | Aplikasi Flutter (`lib/`), native Android bridge (`MainActivity.kt`), tes (`test/`), spesifikasi (`PRD.md`, `THEME_IMPLEMENTATION_SUMMARY.md`) |
 | **Portal Web & Sync** | `web_app/` | Monorepo npm workspaces (`shared`, `backend`, `frontend`), PM2 (`ecosystem.config.cjs`), Nginx UI (`nginx/`), build-only bundler (`scripts/`) |
 | **CI/CD GitHub Actions** | `.github/workflows/ci-cd.yml` | Cek sinkronisasi kontrak, build ESP32 + APK + Web bundle, deploy build-only ke Proxmox (PM2) |
@@ -31,9 +31,18 @@ Aturan ini berlaku untuk seluruh monorepo **JWS Al-JANNAH** (Embedded ESP32 + An
 ## 3. Aturan Arsitektur & Kontrak Protokol
 
 ### 3.1 Arsitektur Embedded (ESP32)
+- **Single-Active Mode & Saklar Fisik GPIO `34`**:
+  - Dilarang memakai `WIFI_AP_STA` bersamaan. Mode dipilih saat boot lewat `MODE_SWITCH_PIN` (`GPIO 34`, debounce `100 ms`; butuh pull-up eksternal `10kΩ` ke `3.3V` bila memakai saklar SPST ke `GND`): `HIGH` = **Mode AP (`AL_JANNAH_JWS` / `11.11.11.11`)**, `LOW` = **Mode STA (Web Sync)**.
+  - Perubahan saklar saat runtime (stabil `>= 150 ms`) menampilkan `"SWITCHING MODE..."`, menyimpan state ke NVS `sys_state`, lalu memanggil `ESP.restart()`.
+  - `POST /api/wifi` dan `POST /api/wifi/config` hanya menyimpan SSID/password ke NVS `wifi_creds` dan mengembalikan `200 OK` — **DILARANG** langsung menghubungkan router atau memanggil `ESP.restart()`.
+- **Persistensi Terpisah (NVS + LittleFS + Mirror EEPROM)**:
+  - **NVS (`Preferences`)**: `wifi_creds` (AP/STA kredensial + `has_creds`), `sys_state` (`last_mode`, `boot_count`), `nvs_license` (`is_licensed`, `tier`, `act_code`), `cloud_cfg` (`cloud_url`, `auto_ota`).
+  - **LittleFS (`/jws_config.json`)**: seluruh parameter sholat, iqomah, pesan RGB565, dan konfigurasi panel HUB75 via `ArduinoJson` (atomik `.tmp` rename + fallback `loadDefaultConfig()`).
+- **Lisensi Perangkat (`HMAC-SHA256`)**:
+  - `Device_ID` deterministik dari `ESP.getEfuseMac()` (`JWS-XXXXXX-XXXX`). Bila `UNLICENSED`, panel LED terkunci pada banner aktivasi dan endpoint mutasi (`POST /api/config`, `/api/settings`, `/api/audio`) mengembalikan `403`. Aktivasi lewat `POST /api/activate` (Mode AP) atau Zero-Touch `GET /api/device/status` (Mode STA).
 - **Dual Network Channel**:
   - **TCP Port `137`** (`Bagian_Remot_Wifi.cpp`): perintah baris (`\n`) untuk kontrol real-time & sinkronisasi cepat (`ZDTddMMyyHHmmss`, `ZPO`, `ZRB`, `ZBB<n>`, `YBL<0..255>`, `YBZ<0|1>`, `YI1/4/5/6/7`, `YMP<1..20>`, `YMS`, `VOL|<0..30>`).
-  - **HTTP Port `80`** (`WebHandler.cpp`): konfigurasi terstruktur, OTA lokal & Cloud OTA/Sync (`GET/POST /api/settings`, `GET /api/info`, `POST /api/system`, `GET /api/wifi/scan`, `POST /api/wifi/config`, `GET/POST /api/audio`, `POST /api/play`, `POST /api/stop`, `POST /api/volume`, `POST /api/ota`, `GET/POST /api/cloud`, `POST /api/cloud/ota`, `POST /api/cloud/sync`).
+  - **HTTP Port `80`** (`WebHandler.cpp`): konfigurasi terstruktur, OTA lokal & Cloud OTA/Sync (`GET/POST /api/settings`, `GET/POST /api/config`, `GET /api/info`, `POST /api/system`, `GET /api/wifi/scan`, `GET /api/scan`, `POST /api/wifi/config`, `POST /api/wifi`, `POST /api/activate`, `GET/POST /api/audio`, `POST /api/play`, `POST /api/stop`, `POST /api/volume`, `POST /api/ota`, `GET/POST /api/cloud`, `POST /api/cloud/ota`, `POST /api/cloud/sync`).
 - **Peta EEPROM (Kritis — `EEPROM.begin(2048)` — Jangan Tumpang Tindih)**:
   - `0..35`: `struct_prm` + `Iqomah[1,4,5,6,7]` + koreksi `k1,k4,k5,k6,k7`.
   - `100..239` + `240`: `info1` + `MessageStyle` (`i1`).
@@ -46,10 +55,12 @@ Aturan ini berlaku untuk seluruh monorepo **JWS Al-JANNAH** (Embedded ESP32 + An
   - `1100`: `AudioConfig PrmAudio` (`q/t/a/i`, `al_*`, `sc_*`, `vol`).
   - `1200..1303`: `sta_ssid` & `sta_pw`.
   - `1350..1512`: `cloud_url` (128 B), `device_id` (32 B), `auto_ota` (1 B).
-  - **Catatan**: Gunakan `POST /api/settings` untuk pesan (hindari perintah legacy `XNM`/`XN1..4` yang offset-nya bertabrakan).
+  - **Catatan**: Gunakan `POST /api/settings` atau `/api/config` untuk pesan (hindari perintah legacy `XNM`/`XN1..4` yang offset-nya bertabrakan).
 
 ### 3.3 Arsitektur Web Portal (`web_app/`)
 - Monorepo npm workspaces (`shared`, `backend`, `frontend`): backend Express TypeScript -> `dist/` (zero native C++ addons, persistensi atomik di `DATA_DIR/db.json` + `uploads/`), frontend React + Vite -> `frontend/dist/`.
+- **Autentikasi RBAC 3 Role & Workflow Rilis**: `CUSTOMER` (daftar Device_ID, generate `Activation_Code` HMAC-SHA256 sesuai kuota, push `pendingConfig` ke Mode STA, unduh firmware `PUBLISHED`), `PROGRAMMER` (upload `.bin` awal berstatus `DRAFT`), `SUPER_ADMIN` (approve `DRAFT -> PUBLISHED`, manajemen user/kuota, revoke/override lisensi, pricing, Cloudflare, & fleet).
+- **Endpoint Mode STA**: `GET /api/device/status?id=...` (Zero-Touch Activation), `GET /api/firmware/check`, serta `POST /api/public/device/sync` (pengiriman telemetry + penarikan `pendingConfig`).
 - Server Proxmox hanya menerima hasil build (`web_app/deploy-bundle` via `npm run bundle`) dan dijalankan native dengan PM2 (`ecosystem.config.cjs`) di belakang Nginx UI + Cloudflare.
 
 ### 3.2 Arsitektur Android App (Flutter)

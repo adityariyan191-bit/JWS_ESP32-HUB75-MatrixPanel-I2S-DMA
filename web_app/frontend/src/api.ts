@@ -1,10 +1,16 @@
 import type {
   AppRelease,
+  DeviceLicense,
   DomainCloudflareSettings,
   FirmwareRelease,
+  FirmwareReleaseStatus,
   JwsModuleAddon,
   JwsOrder,
   JwsPackageItem,
+  LicenseTier,
+  PendingJwsConfig,
+  PortalRole,
+  PortalUser,
   SyncedDevice,
 } from '@jws/shared';
 
@@ -67,18 +73,104 @@ export const portalApi = {
       body: JSON.stringify(body),
     }).then((r) => parseJson<{ order: JwsOrder }>(r)),
 
+  register: (name: string, email: string, password: string) =>
+    fetch('/api/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, email, password }),
+    }).then((r) => parseJson<{ token: string; email: string; user: PortalUser }>(r)),
+
   login: (email: string, password: string) =>
     fetch('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password }),
-    }).then((r) => parseJson<{ token: string; email: string }>(r)),
+    }).then((r) => parseJson<{ token: string; email: string; user: PortalUser }>(r)),
 
+  me: (token: string) =>
+    fetch('/api/auth/me', {
+      headers: { Authorization: `Bearer ${token}` },
+    }).then((r) => parseJson<{ user: PortalUser }>(r)),
+
+  // Customer Portal
+  getCustomerDevices: (token: string) =>
+    fetch('/api/customer/devices', {
+      headers: { Authorization: `Bearer ${token}` },
+    }).then((r) =>
+      parseJson<{
+        licenses: DeviceLicense[];
+        devices: SyncedDevice[];
+        licenseQuota: number;
+        quotaUsed: number;
+      }>(r),
+    ),
+
+  registerDeviceLicense: (
+    token: string,
+    payload: { deviceId: string; deviceName: string; tier: LicenseTier; hardwareVariant?: string },
+  ) =>
+    fetch('/api/customer/devices', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }).then((r) => parseJson<{ license: DeviceLicense }>(r)),
+
+  pushDeviceConfig: (token: string, deviceId: string, config: Partial<PendingJwsConfig>) =>
+    fetch(`/api/customer/devices/${encodeURIComponent(deviceId)}/config`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(config),
+    }).then((r) => parseJson<{ status: string; pendingConfig: PendingJwsConfig }>(r)),
+
+  getCustomerFirmwares: (token: string) =>
+    fetch('/api/customer/firmwares', {
+      headers: { Authorization: `Bearer ${token}` },
+    }).then((r) => parseJson<{ firmwares: Array<FirmwareRelease & { downloadUrl: string }> }>(r)),
+
+  downloadLicensedFirmware: async (token: string, firmwareId: string, deviceId: string, fileName: string) => {
+    const res = await fetch(
+      `/api/customer/firmware/${encodeURIComponent(firmwareId)}/download?deviceId=${encodeURIComponent(deviceId)}`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    );
+    if (!res.ok) {
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new Error(data.error || `HTTP ${res.status}`);
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    a.click();
+    URL.revokeObjectURL(url);
+  },
+
+  // Programmer Studio
+  getProgrammerFirmwares: (token: string) =>
+    fetch('/api/programmer/firmwares', {
+      headers: { Authorization: `Bearer ${token}` },
+    }).then((r) => parseJson<{ firmwares: Array<FirmwareRelease & { downloadUrl: string }> }>(r)),
+
+  uploadDraftFirmware: (token: string, formData: FormData) =>
+    fetch('/api/programmer/firmware', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: formData,
+    }).then((r) => parseJson<{ firmware: FirmwareRelease }>(r)),
+
+  // Super Admin Studio
   uploadFirmware: (token: string, formData: FormData) =>
     fetch('/api/admin/firmware', {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}` },
       body: formData,
+    }).then((r) => parseJson<{ firmware: FirmwareRelease }>(r)),
+
+  updateFirmwareStatus: (token: string, id: string, status: FirmwareReleaseStatus) =>
+    fetch(`/api/admin/firmware/${encodeURIComponent(id)}/status`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status }),
     }).then((r) => parseJson<{ firmware: FirmwareRelease }>(r)),
 
   deleteFirmware: (token: string, id: string) =>
@@ -99,6 +191,50 @@ export const portalApi = {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${token}` },
     }).then((r) => parseJson<{ status: string }>(r)),
+
+  getUsers: (token: string) =>
+    fetch('/api/admin/users', {
+      headers: { Authorization: `Bearer ${token}` },
+    }).then((r) => parseJson<{ users: PortalUser[] }>(r)),
+
+  createUser: (
+    token: string,
+    payload: { name: string; email: string; password: string; role: PortalRole; licenseQuota: number },
+  ) =>
+    fetch('/api/admin/users', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }).then((r) => parseJson<{ user: PortalUser }>(r)),
+
+  updateUser: (token: string, id: string, payload: { role?: PortalRole; licenseQuota?: number }) =>
+    fetch(`/api/admin/users/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }).then((r) => parseJson<{ user: PortalUser }>(r)),
+
+  getLicenses: (token: string) =>
+    fetch('/api/admin/licenses', {
+      headers: { Authorization: `Bearer ${token}` },
+    }).then((r) => parseJson<{ licenses: DeviceLicense[] }>(r)),
+
+  overrideLicense: (
+    token: string,
+    payload: { deviceId: string; deviceName: string; tier: LicenseTier; ownerEmail?: string },
+  ) =>
+    fetch('/api/admin/licenses/override', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }).then((r) => parseJson<{ license: DeviceLicense }>(r)),
+
+  revokeLicense: (token: string, deviceId: string, revoked: boolean) =>
+    fetch(`/api/admin/licenses/${encodeURIComponent(deviceId)}/revoke`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ revoked }),
+    }).then((r) => parseJson<{ license: DeviceLicense }>(r)),
 
   savePricing: (token: string, packages: JwsPackageItem[], modules: JwsModuleAddon[]) =>
     fetch('/api/admin/pricing', {

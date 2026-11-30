@@ -8,13 +8,14 @@ import {
   RefreshCw,
   Settings,
   ShoppingBag,
-  Smartphone,
   Sun,
   X,
 } from 'lucide-react';
-import { formatBytes, portalApi, type PublicManifest } from './api';
+import type { PortalUser } from '@jws/shared';
+import { portalApi, type PublicManifest } from './api';
 import { AdminTab } from './components/AdminTab';
 import { LandingTab } from './components/LandingTab';
+import { PortalWorkspaceTab } from './components/PortalWorkspaceTab';
 import { PricingTab } from './components/PricingTab';
 import { SyncTab } from './components/SyncTab';
 
@@ -27,6 +28,7 @@ export function App() {
   const [manifest, setManifest] = useState<PublicManifest | null>(null);
   const [error, setError] = useState('');
   const [token, setToken] = useState<string | null>(() => localStorage.getItem('jws_admin_token'));
+  const [user, setUser] = useState<PortalUser | null>(null);
 
   const selectTab = (next: Tab) => {
     setTab(next);
@@ -52,14 +54,31 @@ export function App() {
     void loadManifest();
   }, [loadManifest]);
 
-  const saveToken = (next: string) => {
-    localStorage.setItem('jws_admin_token', next);
-    setToken(next);
+  useEffect(() => {
+    if (!token) {
+      setUser(null);
+      return;
+    }
+    portalApi
+      .me(token)
+      .then((res) => setUser(res.user))
+      .catch(() => {
+        localStorage.removeItem('jws_admin_token');
+        setToken(null);
+        setUser(null);
+      });
+  }, [token]);
+
+  const saveSession = (nextToken: string, nextUser?: PortalUser) => {
+    localStorage.setItem('jws_admin_token', nextToken);
+    setToken(nextToken);
+    if (nextUser) setUser(nextUser);
   };
 
-  const clearToken = () => {
+  const clearSession = () => {
     localStorage.removeItem('jws_admin_token');
     setToken(null);
+    setUser(null);
   };
 
   return (
@@ -160,91 +179,14 @@ export function App() {
             )}
 
             {tab === 'downloads' && (
-              <div className="stack">
-                <div className="grid-2">
-                  <div className="card stack">
-                    <div className="row between">
-                      <div className="row">
-                        <Cpu size={22} />
-                        <h2 style={{ margin: 0 }}>Firmware ESP32 OTA</h2>
-                      </div>
-                      <span className="pill pill-info">
-                        {manifest.latestFirmware?.version || 'Belum ada rilis'}
-                      </span>
-                    </div>
-                    {manifest.latestFirmware ? (
-                      <>
-                        <p style={{ margin: 0 }}>{manifest.latestFirmware.changelog}</p>
-                        <div className="muted mono">
-                          File: {manifest.latestFirmware.fileName} •{' '}
-                          {formatBytes(manifest.latestFirmware.sizeBytes)} • Min App{' '}
-                          {manifest.latestFirmware.minAppVersion}
-                        </div>
-                        <div className="muted mono" style={{ wordBreak: 'break-all' }}>
-                          SHA256: {manifest.latestFirmware.sha256}
-                        </div>
-                        <a
-                          className="btn btn-primary"
-                          href={manifest.latestFirmware.downloadUrl}
-                          download
-                        >
-                          <Download size={18} /> Download Firmware (.bin)
-                        </a>
-                      </>
-                    ) : (
-                      <p className="muted">
-                        Belum ada file `.bin` diterbitkan. Unggah dari Admin Studio atau GitHub Actions CI.
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="card stack">
-                    <div className="row between">
-                      <div className="row">
-                        <Smartphone size={22} />
-                        <h2 style={{ margin: 0 }}>Aplikasi Android APK</h2>
-                      </div>
-                      <span className="pill pill-success">
-                        {manifest.latestApp ? `v${manifest.latestApp.versionName}` : 'Belum ada rilis'}
-                      </span>
-                    </div>
-                    {manifest.latestApp ? (
-                      <>
-                        <p style={{ margin: 0 }}>{manifest.latestApp.changelog}</p>
-                        <div className="muted mono">
-                          File: {manifest.latestApp.fileName} •{' '}
-                          {formatBytes(manifest.latestApp.sizeBytes)} • Min Firmware{' '}
-                          {manifest.latestApp.minFirmwareVersion}
-                        </div>
-                        <div className="muted mono" style={{ wordBreak: 'break-all' }}>
-                          SHA256: {manifest.latestApp.sha256}
-                        </div>
-                        <a className="btn btn-primary" href={manifest.latestApp.downloadUrl} download>
-                          <Download size={18} /> Download Aplikasi (.apk)
-                        </a>
-                      </>
-                    ) : (
-                      <p className="muted">
-                        Belum ada file `.apk` diterbitkan. Unggah dari Admin Studio atau GitHub Actions CI.
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                <div className="card">
-                  <h3 style={{ marginTop: 0 }}>Riwayat Rilis &amp; Status Kontrak Sinkron</h3>
-                  <div className="row between">
-                    <span>Protokol API &amp; TCP: v{manifest.protocolVersion}</span>
-                    <span
-                      className={`pill ${
-                        manifest.compatibility.compatible ? 'pill-success' : 'pill-warn'
-                      }`}
-                    >
-                      {manifest.compatibility.reason}
-                    </span>
-                  </div>
-                </div>
-              </div>
+              <PortalWorkspaceTab
+                manifest={manifest}
+                token={token}
+                user={user}
+                onAuth={saveSession}
+                onLogout={clearSession}
+                onRefreshManifest={loadManifest}
+              />
             )}
 
             {tab === 'pricing' && (
@@ -260,8 +202,9 @@ export function App() {
               <AdminTab
                 manifest={manifest}
                 token={token}
-                onLogin={saveToken}
-                onLogout={clearToken}
+                user={user}
+                onLogin={saveSession}
+                onLogout={clearSession}
                 onRefresh={loadManifest}
               />
             )}

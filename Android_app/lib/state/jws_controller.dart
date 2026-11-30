@@ -593,6 +593,17 @@ class JwsController extends ChangeNotifier {
     }
   }
 
+  Future<Map<String, dynamic>> activateDeviceLicense(String code) async {
+    _setBusy(true);
+    try {
+      final res = await client.activateDevice(code);
+      await syncAll();
+      return res;
+    } finally {
+      _setBusy(false);
+    }
+  }
+
   Future<void> pushSnapshotToPortal() async {
     _setBusy(true);
     try {

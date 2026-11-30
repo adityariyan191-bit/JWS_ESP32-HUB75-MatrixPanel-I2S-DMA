@@ -10,6 +10,7 @@ function read(rel) {
 }
 
 const webHandler = read('lib/Jws_Masjid/WebHandler.cpp');
+const firmwareConfig = read('lib/Jws_Masjid/config.h');
 const flutterClient = read('Android_app/lib/services/jws_client.dart');
 const flutterPubspec = read('Android_app/pubspec.yaml');
 const sharedCode = read('web_app/shared/src/index.ts');
@@ -21,6 +22,7 @@ const requiredFirmwareEndpoints = [
   '/api/ota',
   '/api/wifi/scan',
   '/api/wifi/config',
+  '/api/activate',
   '/api/audio',
   '/api/play',
   '/api/stop',
@@ -30,17 +32,21 @@ const requiredFirmwareEndpoints = [
   '/api/cloud/sync',
 ];
 
+const firmwareBlueprintAliases = ['/api/scan', '/api/wifi', '/api/config'];
+const missingBlueprintAliases = firmwareBlueprintAliases.filter((ep) => !webHandler.includes(ep));
+
 const missingInFirmware = requiredFirmwareEndpoints.filter((ep) => !webHandler.includes(ep));
 const missingInFlutter = requiredFirmwareEndpoints.filter((ep) => !flutterClient.includes(ep));
 
-if (missingInFirmware.length || missingInFlutter.length) {
+if (missingInFirmware.length || missingInFlutter.length || missingBlueprintAliases.length) {
   console.error('Protocol mismatch detected!');
   if (missingInFirmware.length) console.error('Missing in ESP32 WebHandler.cpp:', missingInFirmware);
+  if (missingBlueprintAliases.length) console.error('Missing blueprint alias in WebHandler.cpp:', missingBlueprintAliases);
   if (missingInFlutter.length) console.error('Missing in Flutter jws_client.dart:', missingInFlutter);
   process.exit(1);
 }
 
-const fwVersionMatch = webHandler.match(/#define\s+FIRMWARE_VERSION\s+"([^"]+)"/g);
+const fwVersionMatch = (firmwareConfig + '\n' + webHandler).match(/#define\s+FIRMWARE_VERSION\s+"([^"]+)"/g);
 const latestFwVersion = fwVersionMatch?.at(-1)?.match(/"([^"]+)"/)?.[1] ?? 'unknown';
 const appVersion = flutterPubspec.match(/^version:\s*(.+)$/m)?.[1]?.trim() ?? 'unknown';
 const protoVersion = sharedCode.match(/PROTOCOL_VERSION\s*=\s*'([^']+)'/)?.[1] ?? 'unknown';

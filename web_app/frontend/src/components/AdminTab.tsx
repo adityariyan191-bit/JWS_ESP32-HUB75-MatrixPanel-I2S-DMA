@@ -1,32 +1,55 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type {
+  DeviceLicense,
   DomainCloudflareSettings,
+  FirmwareRelease,
   JwsModuleAddon,
   JwsOrder,
   JwsPackageItem,
+  LicenseTier,
+  PortalRole,
+  PortalUser,
   SyncedDevice,
 } from '@jws/shared';
-import { Cloud, Copy, LogOut, Plus, Save, Server, Trash2, Upload } from 'lucide-react';
+import {
+  CheckCircle2,
+  Cloud,
+  Copy,
+  KeyRound,
+  LogOut,
+  Plus,
+  Save,
+  Server,
+  ShieldAlert,
+  Trash2,
+  Upload,
+} from 'lucide-react';
 import { formatBytes, formatIdr, portalApi, type PublicManifest } from '../api';
 
 interface Props {
   manifest: PublicManifest;
   token: string | null;
-  onLogin: (token: string) => void;
+  user: PortalUser | null;
+  onLogin: (token: string, user?: PortalUser) => void;
   onLogout: () => void;
   onRefresh: () => Promise<void>;
 }
 
-export function AdminTab({ manifest, token, onLogin, onLogout, onRefresh }: Props) {
+export function AdminTab({ manifest, token, user, onLogin, onLogout, onRefresh }: Props) {
   const [email, setEmail] = useState('admin@aljannah.id');
   const [password, setPassword] = useState('');
   const [loginErr, setLoginErr] = useState('');
 
-  const [section, setSection] = useState<'releases' | 'pricing' | 'domain' | 'fleet'>('releases');
+  const [section, setSection] = useState<'releases' | 'access' | 'pricing' | 'domain' | 'fleet'>(
+    'releases',
+  );
   const [toast, setToast] = useState<string>('');
 
-  // Release upload states
-  const [fwVersion, setFwVersion] = useState('v1.4.0');
+  // Release upload & review states
+  const [allFirmwares, setAllFirmwares] = useState<Array<FirmwareRelease & { downloadUrl: string }>>([]);
+  const [fwVersion, setFwVersion] = useState('v1.5.0');
+  const [fwVersionCode, setFwVersionCode] = useState('150');
+  const [fwTier, setFwTier] = useState<LicenseTier>('STD');
   const [fwPcb, setFwPcb] = useState('all');
   const [fwMinApp, setFwMinApp] = useState('1.0.0');
   const [fwLog, setFwLog] = useState('');
@@ -34,9 +57,23 @@ export function AdminTab({ manifest, token, onLogin, onLogout, onRefresh }: Prop
 
   const [apkVerName, setApkVerName] = useState('1.1.0');
   const [apkVerCode, setApkVerCode] = useState('2');
-  const [apkMinFw, setApkMinFw] = useState('v1.3.0');
+  const [apkMinFw, setApkMinFw] = useState('v1.4.0');
   const [apkLog, setApkLog] = useState('');
   const [apkFile, setApkFile] = useState<File | null>(null);
+
+  // Users & Licenses states
+  const [users, setUsers] = useState<PortalUser[]>([]);
+  const [licenses, setLicenses] = useState<DeviceLicense[]>([]);
+  const [newUserName, setNewUserName] = useState('');
+  const [newUserEmail, setNewUserEmail] = useState('');
+  const [newUserPw, setNewUserPw] = useState('');
+  const [newUserRole, setNewUserRole] = useState<PortalRole>('PROGRAMMER');
+  const [newUserQuota, setNewUserQuota] = useState('10');
+
+  const [ovDevId, setOvDevId] = useState('');
+  const [ovDevName, setOvDevName] = useState('');
+  const [ovOwnerEmail, setOvOwnerEmail] = useState('');
+  const [ovTier, setOvTier] = useState<LicenseTier>('PRO');
 
   // Pricing states
   const [packages, setPackages] = useState<JwsPackageItem[]>(manifest.catalog.packages);
@@ -56,28 +93,39 @@ export function AdminTab({ manifest, token, onLogin, onLogout, onRefresh }: Prop
     setModules(manifest.catalog.modules);
   }, [manifest]);
 
+  const loadAdminData = useCallback(async () => {
+    if (!token || user?.role !== 'SUPER_ADMIN') return;
+    try {
+      const [d, dev, ord, fws, usrs, lics] = await Promise.all([
+        portalApi.getDomain(token),
+        portalApi.getDevices(token),
+        portalApi.getOrders(token),
+        portalApi.getProgrammerFirmwares(token),
+        portalApi.getUsers(token),
+        portalApi.getLicenses(token),
+      ]);
+      setDomainCfg(d.domain);
+      setNginxConfig(d.nginxConfig);
+      setDevices(dev.devices);
+      setOrders(ord.orders);
+      setAllFirmwares(fws.firmwares);
+      setUsers(usrs.users);
+      setLicenses(lics.licenses);
+    } catch {
+      // handled per request
+    }
+  }, [token, user]);
+
   useEffect(() => {
-    if (!token) return;
-    Promise.all([
-      portalApi.getDomain(token),
-      portalApi.getDevices(token),
-      portalApi.getOrders(token),
-    ])
-      .then(([d, dev, ord]) => {
-        setDomainCfg(d.domain);
-        setNginxConfig(d.nginxConfig);
-        setDevices(dev.devices);
-        setOrders(ord.orders);
-      })
-      .catch(() => {});
-  }, [token]);
+    void loadAdminData();
+  }, [loadAdminData]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginErr('');
     try {
       const res = await portalApi.login(email, password);
-      onLogin(res.token);
+      onLogin(res.token, res.user);
       setPassword('');
     } catch (err) {
       setLoginErr(err instanceof Error ? err.message : 'Login gagal');
@@ -86,14 +134,15 @@ export function AdminTab({ manifest, token, onLogin, onLogout, onRefresh }: Prop
 
   if (!token) {
     return (
-      <div className="card" style={{ maxWidth: 420, margin: '24px auto' }}>
-        <h2 style={{ marginTop: 0 }}>Login Admin Portal</h2>
+      <div className="card" style={{ maxWidth: 440, margin: '24px auto' }}>
+        <h2 style={{ marginTop: 0 }}>Login Super Admin Studio</h2>
         <p className="muted" style={{ fontSize: '0.88rem' }}>
-          Masuk untuk unggah firmware OTA, rilis APK, atur pricing, Cloudflare DNS, dan Nginx UI.
+          Khusus Super Admin untuk menyetujui rilis DRAFT menjadi PUBLISHED, kelola user &amp; kuota
+          lisensi, pricing, Cloudflare DNS, dan Nginx UI.
         </p>
         <form onSubmit={handleLogin}>
           <div className="field">
-            <label>Email Admin</label>
+            <label>Email Super Admin</label>
             <input
               className="input"
               type="email"
@@ -118,10 +167,30 @@ export function AdminTab({ manifest, token, onLogin, onLogout, onRefresh }: Prop
               {loginErr}
             </div>
           )}
-          <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>
-            Masuk Admin
+          <button type="submit" className="btn btn-primary" style={{ width: '100%', marginTop: 8 }}>
+            Masuk Super Admin
           </button>
         </form>
+      </div>
+    );
+  }
+
+  if (user && user.role !== 'SUPER_ADMIN') {
+    return (
+      <div className="card stack" style={{ maxWidth: 540, margin: '24px auto' }}>
+        <div className="row">
+          <ShieldAlert size={22} color="var(--warning)" />
+          <h3 style={{ margin: 0 }}>Akses Terbatas (Super Admin Only)</h3>
+        </div>
+        <p className="muted" style={{ margin: 0 }}>
+          Anda sedang masuk sebagai <strong>{user.email}</strong> (role:{' '}
+          <span className="pill pill-info">{user.role}</span>). Silakan gunakan tab{' '}
+          <strong>Update &amp; OTA</strong> untuk dashboard sesuai role Anda, atau keluar untuk login
+          sebagai Super Admin.
+        </p>
+        <button type="button" className="btn btn-danger" onClick={onLogout}>
+          <LogOut size={16} /> Keluar Akun
+        </button>
       </div>
     );
   }
@@ -131,13 +200,16 @@ export function AdminTab({ manifest, token, onLogin, onLogout, onRefresh }: Prop
     if (!fwFile) return;
     const fd = new FormData();
     fd.append('version', fwVersion);
+    fd.append('versionCode', fwVersionCode);
+    fd.append('minLicensedTier', fwTier);
     fd.append('pcbType', fwPcb);
     fd.append('minAppVersion', fwMinApp);
     fd.append('changelog', fwLog);
     fd.append('file', fwFile);
     await portalApi.uploadFirmware(token, fd);
     setFwFile(null);
-    setToast('Firmware OTA berhasil diunggah');
+    setToast('Firmware OTA diterbitkan (PUBLISHED)');
+    await loadAdminData();
     await onRefresh();
   };
 
@@ -159,34 +231,41 @@ export function AdminTab({ manifest, token, onLogin, onLogout, onRefresh }: Prop
   return (
     <div className="stack">
       <div className="card row between">
-        <div className="nav-tabs">
+        <div className="row">
           <button
             type="button"
             className={`tab-btn ${section === 'releases' ? 'active' : ''}`}
             onClick={() => setSection('releases')}
           >
-            Firmware &amp; APK OTA
+            Rilis &amp; Review ({allFirmwares.filter((f) => f.status === 'DRAFT').length} DRAFT)
+          </button>
+          <button
+            type="button"
+            className={`tab-btn ${section === 'access' ? 'active' : ''}`}
+            onClick={() => setSection('access')}
+          >
+            User &amp; Lisensi ({licenses.length})
           </button>
           <button
             type="button"
             className={`tab-btn ${section === 'pricing' ? 'active' : ''}`}
             onClick={() => setSection('pricing')}
           >
-            Kelola Pricing
+            Pricing
           </button>
           <button
             type="button"
             className={`tab-btn ${section === 'domain' ? 'active' : ''}`}
             onClick={() => setSection('domain')}
           >
-            Domain, Cloudflare &amp; Nginx UI
+            Cloudflare &amp; Nginx
           </button>
           <button
             type="button"
             className={`tab-btn ${section === 'fleet' ? 'active' : ''}`}
             onClick={() => setSection('fleet')}
           >
-            Perangkat &amp; Pesanan ({orders.length})
+            Sync Device &amp; Order ({orders.length})
           </button>
         </div>
         <button type="button" className="btn btn-danger" onClick={onLogout}>
@@ -203,11 +282,24 @@ export function AdminTab({ manifest, token, onLogin, onLogout, onRefresh }: Prop
       {section === 'releases' && (
         <div className="grid-2">
           <div className="card">
-            <h3 style={{ marginTop: 0 }}>Unggah Firmware ESP32 (.bin)</h3>
-            <form onSubmit={uploadFw}>
-              <div className="field">
-                <label>Versi Firmware</label>
-                <input className="input" value={fwVersion} onChange={(e) => setFwVersion(e.target.value)} required />
+            <h3 style={{ marginTop: 0 }}>Unggah &amp; Review Firmware ESP32 (.bin)</h3>
+            <form onSubmit={uploadFw} className="stack">
+              <div className="grid-3">
+                <div className="field">
+                  <label>Versi Semver</label>
+                  <input className="input" value={fwVersion} onChange={(e) => setFwVersion(e.target.value)} required />
+                </div>
+                <div className="field">
+                  <label>Version Code</label>
+                  <input className="input" type="number" value={fwVersionCode} onChange={(e) => setFwVersionCode(e.target.value)} required />
+                </div>
+                <div className="field">
+                  <label>Min. Tier</label>
+                  <select className="select" value={fwTier} onChange={(e) => setFwTier(e.target.value as LicenseTier)}>
+                    <option value="STD">STD</option>
+                    <option value="PRO">PRO</option>
+                  </select>
+                </div>
               </div>
               <div className="grid-2">
                 <div className="field">
@@ -234,29 +326,72 @@ export function AdminTab({ manifest, token, onLogin, onLogout, onRefresh }: Prop
                 <input className="input" type="file" accept=".bin" onChange={(e) => setFwFile(e.target.files?.[0] || null)} required />
               </div>
               <button type="submit" className="btn btn-primary" disabled={!fwFile}>
-                <Upload size={16} /> Terbitkan Firmware OTA
+                <Upload size={16} /> Terbitkan Langsung (PUBLISHED)
               </button>
             </form>
             <hr style={{ margin: '18px 0', borderColor: 'var(--border)' }} />
             <div className="stack">
-              {manifest.firmwares.map((fw) => (
-                <div key={fw.id} className="row between">
-                  <div>
-                    <strong>{fw.version}</strong> ({formatBytes(fw.sizeBytes)})
-                    <div className="muted mono" style={{ fontSize: '0.75rem' }}>
-                      SHA256: {fw.sha256.slice(0, 16)}...
-                    </div>
+              {allFirmwares.map((fw) => (
+                <div key={fw.id} className="stat-chip stack" style={{ gap: 6 }}>
+                  <div className="row between">
+                    <strong>
+                      {fw.version} (code {fw.versionCode}) • {formatBytes(fw.sizeBytes)}
+                    </strong>
+                    <span
+                      className={`pill ${
+                        fw.status === 'PUBLISHED'
+                          ? 'pill-success'
+                          : fw.status === 'DRAFT'
+                            ? 'pill-warn'
+                            : 'pill-danger'
+                      }`}
+                    >
+                      {fw.status}
+                    </span>
                   </div>
-                  <button
-                    type="button"
-                    className="btn btn-danger"
-                    onClick={async () => {
-                      await portalApi.deleteFirmware(token, fw.id);
-                      await onRefresh();
-                    }}
-                  >
-                    <Trash2 size={15} />
-                  </button>
+                  <div className="muted mono" style={{ fontSize: '0.75rem' }}>
+                    Uploader: {fw.uploadedBy} • Tier {fw.minLicensedTier} • SHA256: {fw.sha256.slice(0, 16)}...
+                  </div>
+                  <div className="row">
+                    {fw.status !== 'PUBLISHED' && (
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        onClick={async () => {
+                          await portalApi.updateFirmwareStatus(token, fw.id, 'PUBLISHED');
+                          setToast(`${fw.version} disetujui menjadi PUBLISHED`);
+                          await loadAdminData();
+                          await onRefresh();
+                        }}
+                      >
+                        <CheckCircle2 size={15} /> Approve &amp; Publish
+                      </button>
+                    )}
+                    {fw.status === 'PUBLISHED' && (
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={async () => {
+                          await portalApi.updateFirmwareStatus(token, fw.id, 'DEPRECATED');
+                          await loadAdminData();
+                          await onRefresh();
+                        }}
+                      >
+                        Arsipkan (DEPRECATED)
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn-danger"
+                      onClick={async () => {
+                        await portalApi.deleteFirmware(token, fw.id);
+                        await loadAdminData();
+                        await onRefresh();
+                      }}
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -310,6 +445,203 @@ export function AdminTab({ manifest, token, onLogin, onLogout, onRefresh }: Prop
                     }}
                   >
                     <Trash2 size={15} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {section === 'access' && (
+        <div className="grid-2">
+          <div className="card stack">
+            <h3 style={{ margin: 0 }}>Manajemen Akun &amp; Kuota Lisensi ({users.length})</h3>
+            <form
+              className="stack"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                await portalApi.createUser(token, {
+                  name: newUserName,
+                  email: newUserEmail,
+                  password: newUserPw,
+                  role: newUserRole,
+                  licenseQuota: Number.parseInt(newUserQuota, 10) || 3,
+                });
+                setNewUserName('');
+                setNewUserEmail('');
+                setNewUserPw('');
+                setToast('Akun baru berhasil dibuat');
+                await loadAdminData();
+              }}
+            >
+              <div className="grid-2">
+                <div className="field">
+                  <label>Nama</label>
+                  <input
+                    className="input"
+                    value={newUserName}
+                    onChange={(e) => setNewUserName(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="field">
+                  <label>Email</label>
+                  <input
+                    className="input"
+                    type="email"
+                    value={newUserEmail}
+                    onChange={(e) => setNewUserEmail(e.target.value)}
+                    required
+                  />
+                </div>
+              </div>
+              <div className="grid-3">
+                <div className="field">
+                  <label>Password</label>
+                  <input
+                    className="input"
+                    type="password"
+                    minLength={6}
+                    value={newUserPw}
+                    onChange={(e) => setNewUserPw(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="field">
+                  <label>Role</label>
+                  <select
+                    className="select"
+                    value={newUserRole}
+                    onChange={(e) => setNewUserRole(e.target.value as PortalRole)}
+                  >
+                    <option value="CUSTOMER">CUSTOMER</option>
+                    <option value="PROGRAMMER">PROGRAMMER</option>
+                    <option value="SUPER_ADMIN">SUPER_ADMIN</option>
+                  </select>
+                </div>
+                <div className="field">
+                  <label>Kuota Lisensi</label>
+                  <input
+                    className="input"
+                    type="number"
+                    min={0}
+                    value={newUserQuota}
+                    onChange={(e) => setNewUserQuota(e.target.value)}
+                  />
+                </div>
+              </div>
+              <button type="submit" className="btn btn-primary">
+                <Plus size={16} /> Tambah User
+              </button>
+            </form>
+            <hr style={{ borderColor: 'var(--border)', width: '100%' }} />
+            <div className="stack">
+              {users.map((u) => (
+                <div key={u.id} className="stat-chip row between">
+                  <div>
+                    <strong>{u.name}</strong>
+                    <div className="muted mono" style={{ fontSize: '0.8rem' }}>
+                      {u.email} • Kuota {u.licenseQuota}
+                    </div>
+                  </div>
+                  <span className="pill pill-info">{u.role}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="card stack">
+            <div className="row">
+              <KeyRound size={20} color="var(--primary)" />
+              <h3 style={{ margin: 0 }}>Override &amp; Revoke Lisensi HMAC ({licenses.length})</h3>
+            </div>
+            <form
+              className="stack"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const res = await portalApi.overrideLicense(token, {
+                  deviceId: ovDevId,
+                  deviceName: ovDevName || `JWS ${ovDevId}`,
+                  tier: ovTier,
+                  ownerEmail: ovOwnerEmail || undefined,
+                });
+                setOvDevId('');
+                setOvDevName('');
+                setToast(`Kode aktivasi ${res.license.deviceId}: ${res.license.activationCode}`);
+                await loadAdminData();
+              }}
+            >
+              <div className="grid-2">
+                <div className="field">
+                  <label>Device_ID</label>
+                  <input
+                    className="input mono"
+                    value={ovDevId}
+                    onChange={(e) => setOvDevId(e.target.value.toUpperCase())}
+                    placeholder="JWS-A4CF12-89B0"
+                    required
+                  />
+                </div>
+                <div className="field">
+                  <label>Tier Lisensi</label>
+                  <select
+                    className="select"
+                    value={ovTier}
+                    onChange={(e) => setOvTier(e.target.value as LicenseTier)}
+                  >
+                    <option value="PRO">PRO</option>
+                    <option value="STD">STD</option>
+                  </select>
+                </div>
+              </div>
+              <div className="grid-2">
+                <div className="field">
+                  <label>Nama Perangkat</label>
+                  <input
+                    className="input"
+                    value={ovDevName}
+                    onChange={(e) => setOvDevName(e.target.value)}
+                    placeholder="Masjid Agung"
+                  />
+                </div>
+                <div className="field">
+                  <label>Email Pemilik (opsional)</label>
+                  <input
+                    className="input"
+                    type="email"
+                    value={ovOwnerEmail}
+                    onChange={(e) => setOvOwnerEmail(e.target.value)}
+                  />
+                </div>
+              </div>
+              <button type="submit" className="btn btn-primary">
+                <KeyRound size={16} /> Generate Kode Aktivasi (Admin Override)
+              </button>
+            </form>
+            <hr style={{ borderColor: 'var(--border)', width: '100%' }} />
+            <div className="stack">
+              {licenses.map((lic) => (
+                <div key={lic.deviceId} className="stat-chip stack" style={{ gap: 6 }}>
+                  <div className="row between">
+                    <strong className="mono">{lic.deviceId}</strong>
+                    <span className={`pill ${lic.revoked ? 'pill-danger' : 'pill-success'}`}>
+                      {lic.revoked ? 'REVOKED' : `ACTIVE (${lic.tier})`}
+                    </span>
+                  </div>
+                  <div className="muted" style={{ fontSize: '0.82rem' }}>
+                    Pemilik: {lic.ownerEmail} • {lic.deviceName}
+                  </div>
+                  <div className="code-box mono">{lic.activationCode}</div>
+                  <button
+                    type="button"
+                    className={`btn ${lic.revoked ? 'btn-primary' : 'btn-danger'}`}
+                    onClick={async () => {
+                      await portalApi.revokeLicense(token, lic.deviceId, !lic.revoked);
+                      await loadAdminData();
+                    }}
+                  >
+                    {lic.revoked ? 'Aktifkan Kembali' : 'Cabut Lisensi (Revoke)'}
                   </button>
                 </div>
               ))}

@@ -18,6 +18,7 @@ class FirmwarePage extends StatefulWidget {
 
 class _FirmwarePageState extends State<FirmwarePage> {
   late final TextEditingController _portalUrlCtrl;
+  late final TextEditingController _licenseCtrl;
   bool _autoOta = false;
   bool _autoOtaInitialized = false;
 
@@ -30,11 +31,13 @@ class _FirmwarePageState extends State<FirmwarePage> {
   void initState() {
     super.initState();
     _portalUrlCtrl = TextEditingController(text: widget.jws.portalUrl);
+    _licenseCtrl = TextEditingController();
   }
 
   @override
   void dispose() {
     _portalUrlCtrl.dispose();
+    _licenseCtrl.dispose();
     super.dispose();
   }
 
@@ -157,10 +160,57 @@ class _FirmwarePageState extends State<FirmwarePage> {
                 children: [
                   _InfoRow('Versi Firmware', info.version),
                   _InfoRow('Device ID', info.deviceId.isNotEmpty ? info.deviceId : '-'),
+                  _InfoRow('Mode Saklar', '${info.mode} (GPIO ${info.switchPin})'),
+                  _InfoRow(
+                    'Lisensi HMAC',
+                    info.isLicensed ? 'Aktif (${info.licenseTier})' : 'Terkunci (UNLICENSED)',
+                  ),
                   _InfoRow('Uptime', info.formattedUptime),
                   _InfoRow('Free Heap', '${(info.freeHeapBytes / 1024).toStringAsFixed(1)} KB'),
                   _InfoRow('Flash Size', '${(info.flashSizeBytes / (1024 * 1024)).toStringAsFixed(1)} MB'),
-                  _InfoRow('WiFi Internet (STA)', info.staConnected ? 'Terhubung' : 'Offline AP'),
+                  _InfoRow('WiFi Internet (STA)', info.staConnected ? 'Terhubung' : 'Offline'),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            SectionCard(
+              title: 'Aktivasi Lisensi Offline (HMAC-SHA256)',
+              subtitle: 'Kirim kode aktivasi ke POST /api/activate saat terhubung di Mode AP',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextField(
+                    controller: _licenseCtrl,
+                    textCapitalization: TextCapitalization.characters,
+                    decoration: const InputDecoration(
+                      labelText: 'Activation Code (XXXX-XXXX-XXXX-XXXX)',
+                      hintText: '9F3A-8C12-7E4B-D091',
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  FilledButton.icon(
+                    onPressed: (widget.jws.canSync && !widget.jws.isBusy)
+                        ? () async {
+                            try {
+                              await widget.jws.activateDeviceLicense(_licenseCtrl.text);
+                              if (builderCtx.mounted) {
+                                _licenseCtrl.clear();
+                                showAppSnackBar(
+                                  builderCtx,
+                                  'Lisensi ESP32 berhasil diaktifkan',
+                                  isSuccess: true,
+                                );
+                              }
+                            } catch (e) {
+                              if (builderCtx.mounted) {
+                                showAppSnackBar(builderCtx, 'Aktivasi gagal: $e', isError: true);
+                              }
+                            }
+                          }
+                        : null,
+                    icon: const Icon(Icons.key_rounded),
+                    label: const Text('Kirim Kode Aktivasi ke ESP32'),
+                  ),
                 ],
               ),
             ),

@@ -1,0 +1,404 @@
+#include "web_sync.h"
+#include "Bagian_Remot_Wifi.h"
+#include "Definition.h"
+#include "WebHandler.h"
+#include "config.h"
+#include "jws_display.h"
+#include "license_manager.h"
+#include <ArduinoJson.h>
+#include <ESPmDNS.h>
+#include <HTTPClient.h>
+#include <Update.h>
+#include <WiFi.h>
+#include <WiFiClientSecure.h>
+#include <mbedtls/md.h>
+
+static StaConnState gStaState = STA_DISABLED_NO_CREDS;
+static uint32_t gStaStartedAt = 0;
+static uint32_t gLastSyncAt = 0;
+static uint32_t gLastRetryAt = 0;
+static bool gInitialSyncDone = false;
+static uint32_t gAppliedConfigVer = 0;
+static WifiCreds gStaCreds;
+
+static bool beginHttpWithUrl(HTTPClient &http, WiFiClient &plain, WiFiClientSecure &tls, const String &url) {
+  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+  http.setTimeout(15000);
+  if (url.startsWith("https://")) {
+    tls.setInsecure();
+    return http.begin(tls, url);
+  }
+  return http.begin(plain, url);
+}
+
+static bool streamOtaWithSha256(HTTPClient &http, int expectedSize, const String &expectedSha256, String &statusOut) {
+  int contentLen = http.getSize();
+  if (contentLen <= 0) contentLen = expectedSize;
+  if (!Update.begin(contentLen > 0 ? (size_t)contentLen : UPDATE_SIZE_UNKNOWN)) {
+    statusOut = "Memori OTA tidak cukup";
+    return false;
+  }
+
+  mbedtls_md_context_t shaCtx;
+  mbedtls_md_init(&shaCtx);
+  const bool checkSha = expectedSha256.length() == 64;
+  if (checkSha) {
+    mbedtls_md_setup(&shaCtx, mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), 0);
+    mbedtls_md_starts(&shaCtx);
+  }
+
+  WiFiClient *stream = http.getStreamPtr();
+  uint8_t buf[1024];
+  size_t totalWritten = 0;
+  uint32_t lastDataMs = millis();
+
+  while (http.connected() && (contentLen <= 0 || (int)totalWritten < contentLen)) {
+    size_t avail = stream->available();
+    if (avail > 0) {
+      size_t toRead = avail < sizeof(buf) ? avail : sizeof(buf);
+      int readBytes = stream->readBytes(buf, toRead);
+      if (readBytes > 0) {
+        if (Update.write(buf, (size_t)readBytes) != (size_t)readBytes) {
+          Update.abort();
+          if (checkSha) mbedtls_md_free(&shaCtx);
+          statusOut = "Gagal tulis blok OTA";
+          return false;
+        }
+        if (checkSha) {
+          mbedtls_md_update(&shaCtx, buf, (size_t)readBytes);
+        }
+        totalWritten += (size_t)readBytes;
+        lastDataMs = millis();
+      }
+    } else {
+      if ((millis() - lastDataMs) > 15000UL) break;
+      delay(2);
+    }
+  }
+
+  if (checkSha) {
+    uint8_t digest[32];
+    mbedtls_md_finish(&shaCtx, digest);
+    mbedtls_md_free(&shaCtx);
+    char hex[65];
+    for (int i = 0; i < 32; ++i) snprintf(hex + i * 2, 3, "%02x", digest[i]);
+    hex[64] = '\0';
+    if (!expectedSha256.equalsIgnoreCase(String(hex))) {
+      Update.abort();
+      statusOut = "SHA-256 firmware tidak cocok";
+      return false;
+    }
+  }
+
+  if ((contentLen > 0 && totalWritten != (size_t)contentLen) || !Update.end(true)) {
+    statusOut = "Penulisan flash OTA gagal: " + String(Update.getError());
+    return false;
+  }
+  return true;
+}
+
+bool performCloudOta(String &statusOut) {
+  if (WiFi.status() != WL_CONNECTED) {
+    statusOut = "WiFi STA belum terhubung ke router internet";
+    return false;
+  }
+  String cloudUrl;
+  bool autoOta = false;
+  loadCloudConfig(cloudUrl, autoOta);
+  if (cloudUrl.length() == 0) {
+    statusOut = "URL Portal Web belum diatur";
+    return false;
+  }
+
+  const String devId = licenseManager.getDeviceId();
+  uint8_t pcb = EEPROMReadint(950);
+  if (pcb < 1 || pcb > 4) pcb = 1;
+
+  // Coba endpoint /api/firmware/check (sesuai Blueprint Lisensi/RBAC), fallback ke /api/public/firmware/latest
+  String checkUrl = cloudUrl + "/api/firmware/check?device_id=" + devId +
+                    "&current_version=" + String(FIRMWARE_VERSION_CODE) +
+                    "&pcb=" + String(pcb);
+
+  WiFiClient plain;
+  WiFiClientSecure tls;
+  HTTPClient http;
+  int code = -1;
+  String body;
+
+  if (beginHttpWithUrl(http, plain, tls, checkUrl)) {
+    code = http.GET();
+    if (code == 200) {
+      body = http.getString();
+    }
+    http.end();
+  }
+
+  if (code != 200) {
+    String fallbackUrl = cloudUrl + "/api/public/firmware/latest?pcb=" + String(pcb);
+    if (!beginHttpWithUrl(http, plain, tls, fallbackUrl)) {
+      statusOut = "Gagal koneksi ke URL portal";
+      return false;
+    }
+    code = http.GET();
+    if (code != 200) {
+      statusOut = "Gagal cek versi (HTTP " + String(code) + ")";
+      http.end();
+      return false;
+    }
+    body = http.getString();
+    http.end();
+  }
+
+  StaticJsonDocument<768> doc;
+  if (deserializeJson(doc, body)) {
+    statusOut = "Respons manifest tidak valid";
+    return false;
+  }
+
+  String remoteVer = doc["version"].as<String>();
+  String binUrl = doc["url"].as<String>();
+  String expectedSha = doc["sha256"].as<String>();
+  int expectedSize = doc["size"] | 0;
+
+  if (remoteVer == FIRMWARE_VERSION || binUrl.length() == 0) {
+    statusOut = "Firmware sudah versi terbaru (" + String(FIRMWARE_VERSION) + ")";
+    return false;
+  }
+
+  WiFiClient dlPlain;
+  WiFiClientSecure dlTls;
+  HTTPClient dlHttp;
+  if (!beginHttpWithUrl(dlHttp, dlPlain, dlTls, binUrl)) {
+    statusOut = "Gagal membuka URL download .bin";
+    return false;
+  }
+  int dlCode = dlHttp.GET();
+  if (dlCode != 200) {
+    statusOut = "Download gagal (HTTP " + String(dlCode) + ")";
+    dlHttp.end();
+    return false;
+  }
+
+  drawImmediateStatusScreen("CLOUD OTA...", remoteVer);
+  const bool ok = streamOtaWithSha256(dlHttp, expectedSize, expectedSha, statusOut);
+  dlHttp.end();
+  if (!ok) return false;
+
+  if (ACTIVE_PIN.BUZZ != -1) {
+    digitalWrite(ACTIVE_PIN.BUZZ, ACTIVE_PIN.BUZZ_ON);
+    delay(200);
+    digitalWrite(ACTIVE_PIN.BUZZ, ACTIVE_PIN.BUZZ_OFF);
+  }
+  statusOut = "Update ke " + remoteVer + " berhasil, restart...";
+  return true;
+}
+
+static void checkZeroTouchLicense(const String &cloudUrl) {
+  if (WiFi.status() != WL_CONNECTED || cloudUrl.length() == 0) return;
+
+  WiFiClient plain;
+  WiFiClientSecure tls;
+  HTTPClient http;
+  const String url = cloudUrl + "/api/device/status?id=" + licenseManager.getDeviceId();
+  if (!beginHttpWithUrl(http, plain, tls, url)) return;
+
+  int code = http.GET();
+  if (code == 200) {
+    StaticJsonDocument<512> doc;
+    if (!deserializeJson(doc, http.getString())) {
+      bool revoked = doc["revoked"] | false;
+      bool licensed = doc["licensed"] | false;
+      String actCode = doc["activationCode"].as<String>();
+      if (revoked) {
+        if (licenseManager.isActivated()) {
+          licenseManager.revoke();
+        }
+      } else if (licensed && actCode.length() > 0 && !licenseManager.isActivated()) {
+        if (licenseManager.activateWithCode(actCode)) {
+          setLedStatusBanner("LISENSI AKTIF - TERIMA KASIH", 4000, false);
+        }
+      }
+    }
+  }
+  http.end();
+}
+
+bool syncWithCloudPortal(String &statusOut) {
+  if (WiFi.status() != WL_CONNECTED) {
+    statusOut = "STA offline";
+    return false;
+  }
+  String cloudUrl;
+  bool autoOta = false;
+  loadCloudConfig(cloudUrl, autoOta);
+  if (cloudUrl.length() == 0) {
+    statusOut = "Cloud URL kosong";
+    return false;
+  }
+
+  checkZeroTouchLicense(cloudUrl);
+
+  WiFiClient plain;
+  WiFiClientSecure tls;
+  HTTPClient http;
+  if (!beginHttpWithUrl(http, plain, tls, cloudUrl + "/api/public/device/sync")) {
+    statusOut = "Gagal koneksi sync";
+    return false;
+  }
+  http.addHeader("Content-Type", "application/json");
+
+  DynamicJsonDocument payload(1024);
+  payload["deviceId"] = licenseManager.getDeviceId();
+  String masjid = bacaEEPROMString(550, 69);
+  payload["name"] = masjid.length() > 0 ? masjid : "JWS Al-JANNAH";
+  payload["firmwareVersion"] = FIRMWARE_VERSION;
+  payload["firmwareVersionCode"] = FIRMWARE_VERSION_CODE;
+  payload["hardwareVariant"] = HARDWARE_VARIANT;
+  uint8_t pcb = EEPROMReadint(950);
+  payload["pcbType"] = (pcb >= 1 && pcb <= 4) ? pcb : 1;
+  payload["ipAddress"] = WiFi.localIP().toString();
+  payload["mode"] = "STA";
+  payload["isLicensed"] = licenseManager.isActivated();
+  payload["licenseTier"] = licenseManager.getTier();
+  payload["updatedBy"] = "esp32";
+  payload["ackConfigVersion"] = gAppliedConfigVer;
+
+  JsonObject snap = payload.createNestedObject("settingsSnapshot");
+  snap["kecerahan"] = Prm.kecerahan;
+  snap["iqom1"] = Iqomah[1];
+  snap["iqom4"] = Iqomah[4];
+  snap["iqom5"] = Iqomah[5];
+  snap["iqom6"] = Iqomah[6];
+  snap["iqom7"] = Iqomah[7];
+  snap["latitude"] = Prm.latitude;
+  snap["longitude"] = Prm.longitude;
+  snap["zonawaktu"] = Prm.zonawaktu;
+  snap["n_masjid"] = masjid;
+
+  String body;
+  serializeJson(payload, body);
+  int code = http.POST(body);
+  if (code != 200) {
+    statusOut = "Sync HTTP " + String(code);
+    http.end();
+    return false;
+  }
+
+  DynamicJsonDocument resp(2560);
+  DeserializationError err = deserializeJson(resp, http.getString());
+  http.end();
+  if (err) {
+    statusOut = "Payload sync tidak valid";
+    return false;
+  }
+
+  // Terapkan konfigurasi dari Web Server jika ada & valid (Blueprint Tahap 5)
+  if (resp.containsKey("pendingConfig") && resp["pendingConfig"].is<JsonObject>()) {
+    JsonObjectConst pending = resp["pendingConfig"].as<JsonObjectConst>();
+    uint32_t incomingVer = pending["configVersion"] | 0;
+    if (pending.size() > 0 && (incomingVer == 0 || incomingVer != gAppliedConfigVer)) {
+      bool ignoredRestart = false;
+      if (applyJsonSettingsPatch(pending, false, true, ignoredRestart)) {
+        if (incomingVer > 0) gAppliedConfigVer = incomingVer;
+        if (licenseManager.isActivated()) {
+          setLedStatusBanner("CONFIG UPDATED", 3500, false);
+        }
+        Serial.println("Applied pendingConfig from Web Portal -> /jws_config.json");
+      }
+    }
+  }
+
+  const bool shouldUpdate = resp["shouldUpdateFirmware"] | false;
+  statusOut = "Tersinkron ke cloud";
+
+  if (shouldUpdate && autoOta) {
+    String otaMsg;
+    if (performCloudOta(otaMsg)) {
+      delay(400);
+      ESP.restart();
+    }
+  }
+  return true;
+}
+
+void initWifiStaMode(const WifiCreds &creds) {
+  gStaCreds = creds;
+  WiFi.disconnect(true, true);
+
+  if (!creds.hasStaCreds || creds.staSsid.length() == 0) {
+    WiFi.mode(WIFI_OFF);
+    gStaState = STA_DISABLED_NO_CREDS;
+    Serial.println("STA Mode aborted: NO WIFI CREDS");
+    setLedStatusBanner("NO WIFI CREDS", 6000, false);
+    return;
+  }
+
+  WiFi.mode(WIFI_STA);
+  WiFi.begin(creds.staSsid.c_str(), creds.staPassword.c_str());
+  gStaState = STA_CONNECTING;
+  gStaStartedAt = millis();
+  gInitialSyncDone = false;
+  Serial.printf("STA Mode connecting to: %s\n", creds.staSsid.c_str());
+  setLedStatusBanner("CONNECTING WIFI...", 0, true);
+}
+
+StaConnState getStaConnState() {
+  return gStaState;
+}
+
+void handleWebSyncLoop() {
+  if (gStaState == STA_DISABLED_NO_CREDS) return;
+
+  const uint32_t nowMs = millis();
+
+  if (gStaState == STA_CONNECTING) {
+    if (WiFi.status() == WL_CONNECTED) {
+      gStaState = STA_ONLINE;
+      Serial.println("STA Connected! IP: " + WiFi.localIP().toString());
+      if (MDNS.begin("jws")) {
+        MDNS.addService("http", "tcp", 80);
+      }
+      server.begin();
+      setupWebServer();
+      setLedStatusBanner("ONLINE - READY " + WiFi.localIP().toString(), 4000, false);
+      gLastSyncAt = nowMs;
+      String msg;
+      syncWithCloudPortal(msg);
+      gInitialSyncDone = true;
+      return;
+    }
+
+    if ((nowMs - gStaStartedAt) >= STA_CONNECT_TIMEOUT_MS) {
+      gStaState = STA_FAILED;
+      gLastRetryAt = nowMs;
+      WiFi.disconnect(true);
+      Serial.println("STA Connection failed (>20s timeout): WIFI FAILED");
+      setLedStatusBanner("WIFI FAILED", 5000, false);
+    }
+    return;
+  }
+
+  if (gStaState == STA_FAILED) {
+    if ((nowMs - gLastRetryAt) >= 60000UL && gStaCreds.staSsid.length() > 0) {
+      WiFi.begin(gStaCreds.staSsid.c_str(), gStaCreds.staPassword.c_str());
+      gStaState = STA_CONNECTING;
+      gStaStartedAt = nowMs;
+    }
+    return;
+  }
+
+  if (gStaState == STA_ONLINE) {
+    if (WiFi.status() != WL_CONNECTED) {
+      gStaState = STA_CONNECTING;
+      gStaStartedAt = nowMs;
+      setLedStatusBanner("CONNECTING WIFI...", 0, true);
+      return;
+    }
+    if (!gInitialSyncDone || (nowMs - gLastSyncAt) >= STA_SYNC_INTERVAL_MS) {
+      gInitialSyncDone = true;
+      gLastSyncAt = nowMs;
+      String msg;
+      syncWithCloudPortal(msg);
+    }
+  }
+}

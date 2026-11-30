@@ -1,0 +1,674 @@
+import { useCallback, useEffect, useState } from 'react';
+import type {
+  DeviceLicense,
+  FirmwareRelease,
+  LicenseTier,
+  PortalUser,
+  SyncedDevice,
+} from '@jws/shared';
+import {
+  CheckCircle2,
+  Cpu,
+  Download,
+  KeyRound,
+  LogIn,
+  LogOut,
+  Plus,
+  Send,
+  ShieldAlert,
+  Smartphone,
+  Upload,
+  UserPlus,
+} from 'lucide-react';
+import { formatBytes, portalApi, type PublicManifest } from '../api';
+
+interface Props {
+  manifest: PublicManifest;
+  token: string | null;
+  user: PortalUser | null;
+  onAuth: (token: string, user: PortalUser) => void;
+  onLogout: () => void;
+  onRefreshManifest: () => Promise<void>;
+}
+
+export function PortalWorkspaceTab({
+  manifest,
+  token,
+  user,
+  onAuth,
+  onLogout,
+  onRefreshManifest,
+}: Props) {
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [authError, setAuthError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const [licenses, setLicenses] = useState<DeviceLicense[]>([]);
+  const [devices, setDevices] = useState<SyncedDevice[]>([]);
+  const [quotaUsed, setQuotaUsed] = useState(0);
+  const [licenseQuota, setLicenseQuota] = useState(0);
+  const [firmwares, setFirmwares] = useState<Array<FirmwareRelease & { downloadUrl: string }>>([]);
+  const [toast, setToast] = useState('');
+  const [errToast, setErrToast] = useState('');
+
+  // Device registration
+  const [newDeviceId, setNewDeviceId] = useState('');
+  const [newDeviceName, setNewDeviceName] = useState('');
+  const [newTier, setNewTier] = useState<LicenseTier>('PRO');
+
+  // Config push to STA
+  const [selectedDevId, setSelectedDevId] = useState('');
+  const [cfgMasjid, setCfgMasjid] = useState('MASJID AL-JANNAH');
+  const [cfgInfo1, setCfgInfo1] = useState('Selamat Datang di Masjid Al-JANNAH');
+  const [cfgIqom1, setCfgIqom1] = useState('12');
+  const [cfgBrightness, setCfgBrightness] = useState('200');
+
+  // Programmer upload
+  const [fwVersion, setFwVersion] = useState('v1.5.0');
+  const [fwVersionCode, setFwVersionCode] = useState('150');
+  const [fwVariant, setFwVariant] = useState('ESP32_HUB75');
+  const [fwTier, setFwTier] = useState<LicenseTier>('STD');
+  const [fwPcb, setFwPcb] = useState('all');
+  const [fwChangelog, setFwChangelog] = useState('');
+  const [fwFile, setFwFile] = useState<File | null>(null);
+
+  const loadWorkspace = useCallback(async () => {
+    if (!token || !user) return;
+    try {
+      const devData = await portalApi.getCustomerDevices(token);
+      setLicenses(devData.licenses);
+      setDevices(devData.devices);
+      setQuotaUsed(devData.quotaUsed);
+      setLicenseQuota(devData.licenseQuota);
+      if (devData.licenses.length > 0 && !selectedDevId) {
+        setSelectedDevId(devData.licenses[0].deviceId);
+      }
+      if (user.role === 'PROGRAMMER' || user.role === 'SUPER_ADMIN') {
+        const fwRes = await portalApi.getProgrammerFirmwares(token);
+        setFirmwares(fwRes.firmwares);
+      } else {
+        const fwRes = await portalApi.getCustomerFirmwares(token);
+        setFirmwares(fwRes.firmwares);
+      }
+    } catch {
+      // handled on action
+    }
+  }, [token, user, selectedDevId]);
+
+  useEffect(() => {
+    void loadWorkspace();
+  }, [loadWorkspace]);
+
+  const submitAuth = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    setBusy(true);
+    try {
+      const res =
+        authMode === 'register'
+          ? await portalApi.register(name, email, password)
+          : await portalApi.login(email, password);
+      onAuth(res.token, res.user);
+      setPassword('');
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Autentikasi gagal');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!token || !user) {
+    return (
+      <div className="grid-2" style={{ alignItems: 'start' }}>
+        <div className="card stack">
+          <div className="row between">
+            <h2 style={{ margin: 0 }}>
+              {authMode === 'login' ? 'Masuk Portal Lisensi & OTA' : 'Daftar Akun Customer'}
+            </h2>
+            <div className="row">
+              <button
+                type="button"
+                className={`tab-btn ${authMode === 'login' ? 'active' : ''}`}
+                onClick={() => setAuthMode('login')}
+              >
+                <LogIn size={15} /> Masuk
+              </button>
+              <button
+                type="button"
+                className={`tab-btn ${authMode === 'register' ? 'active' : ''}`}
+                onClick={() => setAuthMode('register')}
+              >
+                <UserPlus size={15} /> Daftar
+              </button>
+            </div>
+          </div>
+
+          <p className="muted" style={{ margin: 0, fontSize: '0.9rem' }}>
+            Download firmware `.bin`, pendaftaran `Device_ID`, kode aktivasi `HMAC-SHA256`, dan
+            sinkronisasi jarak jauh diproteksi autentikasi peran (`Customer`, `Programmer`, `Super Admin`).
+          </p>
+
+          <form onSubmit={submitAuth} className="stack">
+            {authMode === 'register' && (
+              <div className="field">
+                <label>Nama Lengkap / Masjid</label>
+                <input
+                  className="input"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Takmir Masjid Al-Jannah"
+                  required
+                />
+              </div>
+            )}
+            <div className="field">
+              <label>Email</label>
+              <input
+                className="input"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="email@masjid.id"
+                required
+              />
+            </div>
+            <div className="field">
+              <label>Password (min. 6 karakter)</label>
+              <input
+                className="input"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                minLength={6}
+                required
+              />
+            </div>
+
+            {authError && (
+              <div className="alert" style={{ color: 'var(--danger)' }}>
+                {authError}
+              </div>
+            )}
+
+            <button type="submit" className="btn btn-primary" disabled={busy}>
+              {authMode === 'login' ? 'Masuk Portal' : 'Buat Akun Customer'}
+            </button>
+          </form>
+        </div>
+
+        <div className="card stack">
+          <h3 style={{ margin: 0 }}>Alur Aktivasi &amp; Sinkronisasi JWS Al-JANNAH</h3>
+          <div className="stat-chip">
+            <strong>1. Customer (Pembeli / Takmir Masjid)</strong>
+            <span>
+              Daftarkan <code className="mono">Device_ID</code> yang tampil di panel LED, dapatkan{' '}
+              <code className="mono">Activation_Code</code> HMAC-SHA256, atur jadwal &amp; running
+              text dari web, serta unduh firmware resmi <code className="mono">PUBLISHED</code>.
+            </span>
+          </div>
+          <div className="stat-chip">
+            <strong>2. Programmer (Tim Firmware)</strong>
+            <span>
+              Unggah binary <code className="mono">.bin</code> dengan metadata versi &amp; target PCB.
+              Rilis baru otomatis berstatus <code className="mono">DRAFT</code> sampai disetujui Super Admin.
+            </span>
+          </div>
+          <div className="stat-chip">
+            <strong>3. Aplikasi Android (APK)</strong>
+            <span>
+              {manifest.latestApp ? (
+                <>
+                  Rilis APK terbaru <strong>v{manifest.latestApp.versionName}</strong> (
+                  {formatBytes(manifest.latestApp.sizeBytes)}) tersedia setelah masuk.
+                </>
+              ) : (
+                'APK Android terbaru tersedia di dalam portal terautentikasi.'
+              )}
+            </span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const registerDevice = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setToast('');
+    setErrToast('');
+    try {
+      const res = await portalApi.registerDeviceLicense(token, {
+        deviceId: newDeviceId,
+        deviceName: newDeviceName || `JWS ${newDeviceId}`,
+        tier: newTier,
+      });
+      setSelectedDevId(res.license.deviceId);
+      setNewDeviceId('');
+      setNewDeviceName('');
+      setToast(`Perangkat ${res.license.deviceId} aktif! Kode: ${res.license.activationCode}`);
+      await loadWorkspace();
+    } catch (err) {
+      setErrToast(err instanceof Error ? err.message : 'Gagal mendaftarkan Device_ID');
+    }
+  };
+
+  const pushConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedDevId) return;
+    setToast('');
+    setErrToast('');
+    try {
+      await portalApi.pushDeviceConfig(token, selectedDevId, {
+        n_masjid: cfgMasjid,
+        info1: cfgInfo1,
+        iqom1: Number.parseInt(cfgIqom1, 10) || 12,
+        kecerahan: Number.parseInt(cfgBrightness, 10) || 200,
+      });
+      setToast(
+        `Konfigurasi diantrekan untuk ${selectedDevId}. Pindahkan saklar GPIO 34 ke STA agar ESP32 menarik otomatis.`,
+      );
+      await loadWorkspace();
+    } catch (err) {
+      setErrToast(err instanceof Error ? err.message : 'Gagal mengirim konfigurasi');
+    }
+  };
+
+  const uploadDraftFw = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!fwFile) return;
+    setToast('');
+    setErrToast('');
+    try {
+      const fd = new FormData();
+      fd.append('version', fwVersion);
+      fd.append('versionCode', fwVersionCode);
+      fd.append('hardwareVariant', fwVariant);
+      fd.append('minLicensedTier', fwTier);
+      fd.append('pcbType', fwPcb);
+      fd.append('changelog', fwChangelog);
+      fd.append('file', fwFile);
+      await portalApi.uploadDraftFirmware(token, fd);
+      setFwFile(null);
+      setToast('Firmware diunggah sebagai DRAFT menunggu review Super Admin.');
+      await loadWorkspace();
+      await onRefreshManifest();
+    } catch (err) {
+      setErrToast(err instanceof Error ? err.message : 'Upload gagal');
+    }
+  };
+
+  const canUpload = user.role === 'PROGRAMMER' || user.role === 'SUPER_ADMIN';
+
+  return (
+    <div className="stack">
+      <div className="card row between">
+        <div className="stack" style={{ gap: 4 }}>
+          <div className="row">
+            <strong>{user.name}</strong>
+            <span className="pill pill-info">{user.role}</span>
+            <span className="pill pill-warn">
+              Kuota Lisensi: {quotaUsed}/{licenseQuota}
+            </span>
+          </div>
+          <span className="muted mono" style={{ fontSize: '0.82rem' }}>
+            {user.email}
+          </span>
+        </div>
+        <button type="button" className="btn btn-danger" onClick={onLogout}>
+          <LogOut size={16} /> Keluar
+        </button>
+      </div>
+
+      {toast && (
+        <div className="alert" style={{ color: 'var(--success)' }}>
+          {toast}
+        </div>
+      )}
+      {errToast && (
+        <div className="alert" style={{ color: 'var(--danger)' }}>
+          {errToast}
+        </div>
+      )}
+
+      {/* Programmer Draft Upload Section */}
+      {canUpload && (
+        <div className="card stack">
+          <div className="row between">
+            <h3 style={{ margin: 0 }}>Programmer Studio — Upload Rilis Firmware (.bin)</h3>
+            <span className="pill pill-warn">Status Awal: DRAFT</span>
+          </div>
+          <form onSubmit={uploadDraftFw} className="stack">
+            <div className="grid-3">
+              <div className="field">
+                <label>Versi Semver</label>
+                <input
+                  className="input"
+                  value={fwVersion}
+                  onChange={(e) => setFwVersion(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="field">
+                <label>Version Code</label>
+                <input
+                  className="input"
+                  type="number"
+                  value={fwVersionCode}
+                  onChange={(e) => setFwVersionCode(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="field">
+                <label>Min. Tier Lisensi</label>
+                <select
+                  className="select"
+                  value={fwTier}
+                  onChange={(e) => setFwTier(e.target.value as LicenseTier)}
+                >
+                  <option value="STD">STANDARD (STD)</option>
+                  <option value="PRO">PRO (STD + PRO)</option>
+                </select>
+              </div>
+            </div>
+            <div className="grid-3">
+              <div className="field">
+                <label>Varian Hardware</label>
+                <input
+                  className="input"
+                  value={fwVariant}
+                  onChange={(e) => setFwVariant(e.target.value)}
+                />
+              </div>
+              <div className="field">
+                <label>Target PCB</label>
+                <select className="select" value={fwPcb} onChange={(e) => setFwPcb(e.target.value)}>
+                  <option value="all">Semua PCB (A–D)</option>
+                  <option value="1">PCB Tipe A</option>
+                  <option value="2">PCB Tipe B</option>
+                  <option value="3">PCB Tipe C</option>
+                  <option value="4">PCB Tipe D</option>
+                </select>
+              </div>
+              <div className="field">
+                <label>File Firmware (.bin)</label>
+                <input
+                  className="input"
+                  type="file"
+                  accept=".bin"
+                  onChange={(e) => setFwFile(e.target.files?.[0] || null)}
+                  required
+                />
+              </div>
+            </div>
+            <div className="field">
+              <label>Changelog</label>
+              <input
+                className="input"
+                value={fwChangelog}
+                onChange={(e) => setFwChangelog(e.target.value)}
+                placeholder="Catatan perubahan firmware..."
+              />
+            </div>
+            <button type="submit" className="btn btn-primary" disabled={!fwFile}>
+              <Upload size={16} /> Kirim ke Review Super Admin (DRAFT)
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* Customer Device Registration & Remote STA Config */}
+      <div className="grid-2">
+        <div className="card stack">
+          <div className="row">
+            <KeyRound size={20} color="var(--primary)" />
+            <h3 style={{ margin: 0 }}>Registrasi &amp; Aktivasi Device_ID (HMAC)</h3>
+          </div>
+          <form onSubmit={registerDevice} className="stack">
+            <div className="field">
+              <label>Device_ID (tampil di panel LED saat terkunci)</label>
+              <input
+                className="input mono"
+                value={newDeviceId}
+                onChange={(e) => setNewDeviceId(e.target.value.toUpperCase())}
+                placeholder="JWS-A4CF12-89B0"
+                required
+              />
+            </div>
+            <div className="grid-2">
+              <div className="field">
+                <label>Nama Masjid / Lokasi</label>
+                <input
+                  className="input"
+                  value={newDeviceName}
+                  onChange={(e) => setNewDeviceName(e.target.value)}
+                  placeholder="Masjid Al-Jannah"
+                />
+              </div>
+              <div className="field">
+                <label>Tier Lisensi</label>
+                <select
+                  className="select"
+                  value={newTier}
+                  onChange={(e) => setNewTier(e.target.value as LicenseTier)}
+                >
+                  <option value="PRO">PRO</option>
+                  <option value="STD">STD</option>
+                </select>
+              </div>
+            </div>
+            <button type="submit" className="btn btn-primary">
+              <Plus size={16} /> Daftarkan &amp; Buat Kode Aktivasi
+            </button>
+          </form>
+
+          <hr style={{ borderColor: 'var(--border)', width: '100%' }} />
+
+          {licenses.length === 0 ? (
+            <p className="muted" style={{ margin: 0 }}>
+              Belum ada perangkat terdaftar pada akun ini.
+            </p>
+          ) : (
+            <div className="stack">
+              {licenses.map((lic) => {
+                const synced = devices.find(
+                  (d) => d.deviceId.toUpperCase() === lic.deviceId.toUpperCase(),
+                );
+                return (
+                  <div key={lic.deviceId} className="stat-chip stack" style={{ gap: 6 }}>
+                    <div className="row between">
+                      <strong className="mono">{lic.deviceId}</strong>
+                      <span className={`pill ${lic.revoked ? 'pill-danger' : 'pill-success'}`}>
+                        {lic.revoked ? (
+                          <>
+                            <ShieldAlert size={13} /> Dicabut
+                          </>
+                        ) : (
+                          <>
+                            <CheckCircle2 size={13} /> Aktif ({lic.tier})
+                          </>
+                        )}
+                      </span>
+                    </div>
+                    <div className="muted" style={{ fontSize: '0.84rem' }}>
+                      {lic.deviceName}
+                      {synced ? ` • FW ${synced.firmwareVersion} • Mode ${synced.mode || 'STA'}` : ''}
+                    </div>
+                    <div className="code-box mono">Activation Code: {lic.activationCode}</div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="card stack">
+          <div className="row">
+            <Send size={20} color="var(--info)" />
+            <h3 style={{ margin: 0 }}>Kirim Konfigurasi ke ESP32 (Mode STA)</h3>
+          </div>
+          <form onSubmit={pushConfig} className="stack">
+            <div className="field">
+              <label>Pilih Perangkat Terdaftar</label>
+              <select
+                className="select"
+                value={selectedDevId}
+                onChange={(e) => setSelectedDevId(e.target.value)}
+                required
+              >
+                <option value="">-- Pilih Device_ID --</option>
+                {licenses.map((l) => (
+                  <option key={l.deviceId} value={l.deviceId}>
+                    {l.deviceId} — {l.deviceName}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label>Nama Masjid Utama</label>
+              <input
+                className="input"
+                maxLength={69}
+                value={cfgMasjid}
+                onChange={(e) => setCfgMasjid(e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label>Pesan Running Text Info 1</label>
+              <input
+                className="input"
+                maxLength={139}
+                value={cfgInfo1}
+                onChange={(e) => setCfgInfo1(e.target.value)}
+              />
+            </div>
+            <div className="grid-2">
+              <div className="field">
+                <label>Iqomah Subuh (menit)</label>
+                <input
+                  className="input"
+                  type="number"
+                  min={0}
+                  max={30}
+                  value={cfgIqom1}
+                  onChange={(e) => setCfgIqom1(e.target.value)}
+                />
+              </div>
+              <div className="field">
+                <label>Kecerahan Panel (5–255)</label>
+                <input
+                  className="input"
+                  type="number"
+                  min={5}
+                  max={255}
+                  value={cfgBrightness}
+                  onChange={(e) => setCfgBrightness(e.target.value)}
+                />
+              </div>
+            </div>
+            <button type="submit" className="btn btn-primary" disabled={!selectedDevId}>
+              <Send size={16} /> Antrekan Sinkronisasi Web -&gt; STA
+            </button>
+          </form>
+        </div>
+      </div>
+
+      {/* Downloads Gated by Auth + License */}
+      <div className="grid-2">
+        <div className="card stack">
+          <div className="row between">
+            <div className="row">
+              <Cpu size={20} />
+              <h3 style={{ margin: 0 }}>Firmware ESP32 Tersedia</h3>
+            </div>
+            <span className="pill pill-info">{firmwares.length} Rilis</span>
+          </div>
+          {firmwares.length === 0 ? (
+            <p className="muted" style={{ margin: 0 }}>
+              Belum ada rilis firmware PUBLISHED yang disetujui Super Admin.
+            </p>
+          ) : (
+            <div className="stack">
+              {firmwares.map((fw) => (
+                <div key={fw.id} className="stat-chip stack" style={{ gap: 6 }}>
+                  <div className="row between">
+                    <strong>
+                      {fw.version} (code {fw.versionCode}) • Tier {fw.minLicensedTier}
+                    </strong>
+                    <span
+                      className={`pill ${
+                        fw.status === 'PUBLISHED'
+                          ? 'pill-success'
+                          : fw.status === 'DRAFT'
+                            ? 'pill-warn'
+                            : 'pill-danger'
+                      }`}
+                    >
+                      {fw.status}
+                    </span>
+                  </div>
+                  <div className="muted" style={{ fontSize: '0.84rem' }}>
+                    {fw.changelog} • {formatBytes(fw.sizeBytes)}
+                  </div>
+                  <div className="muted mono" style={{ fontSize: '0.74rem' }}>
+                    SHA256: {fw.sha256}
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={!selectedDevId && user.role === 'CUSTOMER'}
+                    onClick={async () => {
+                      setErrToast('');
+                      try {
+                        await portalApi.downloadLicensedFirmware(
+                          token,
+                          fw.id,
+                          selectedDevId,
+                          fw.fileName,
+                        );
+                      } catch (err) {
+                        setErrToast(err instanceof Error ? err.message : 'Download ditolak');
+                      }
+                    }}
+                  >
+                    <Download size={16} /> Download `.bin`
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="card stack">
+          <div className="row between">
+            <div className="row">
+              <Smartphone size={20} />
+              <h3 style={{ margin: 0 }}>Aplikasi Android JWS Al-JANNAH</h3>
+            </div>
+            <span className="pill pill-success">
+              {manifest.latestApp ? `v${manifest.latestApp.versionName}` : 'Siap rilis'}
+            </span>
+          </div>
+          {manifest.latestApp ? (
+            <>
+              <p style={{ margin: 0 }}>{manifest.latestApp.changelog}</p>
+              <div className="muted mono">
+                File: {manifest.latestApp.fileName} • {formatBytes(manifest.latestApp.sizeBytes)} • Min FW{' '}
+                {manifest.latestApp.minFirmwareVersion}
+              </div>
+              <div className="muted mono">SHA256: {manifest.latestApp.sha256}</div>
+              <a className="btn btn-primary" href={manifest.latestApp.downloadUrl} download>
+                <Download size={16} /> Download Aplikasi (.apk)
+              </a>
+            </>
+          ) : (
+            <p className="muted" style={{ margin: 0 }}>
+              Belum ada APK diterbitkan. Unggah dari Admin Studio atau CI.
+            </p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

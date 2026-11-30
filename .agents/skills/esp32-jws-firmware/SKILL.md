@@ -12,7 +12,7 @@ description: >-
 3. **Hardware & Non-Blocking Rules**:
    - Use `ACTIVE_PIN.*`; guard `if (ACTIVE_PIN.RELAY != -1)` before pin operations.
    - Keep `loop()`, `Tampilan.cpp`, and `handleCloudTasks()` non-blocking (use `millis()` timers).
-   - Bump `FIRMWARE_VERSION` in `lib/Jws_Masjid/WebHandler.cpp` when preparing an OTA release.
+   - Bump `FIRMWARE_VERSION` & `FIRMWARE_VERSION_CODE` in `lib/Jws_Masjid/config.h` when preparing an OTA release.
 4. **Build & Verify**:
    ```powershell
    pio run

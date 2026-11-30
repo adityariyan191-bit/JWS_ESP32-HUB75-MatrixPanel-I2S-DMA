@@ -569,11 +569,19 @@ class JwsSettings {
 
 class JwsDeviceInfo {
   final String version;
+  final int versionCode;
   final int uptimeSeconds;
   final int freeHeapBytes;
   final int flashSizeBytes;
   final String ssid;
+  final String staSsid;
+  final bool hasWifiCreds;
+  final String mode;
+  final int switchPin;
+  final int bootCount;
   final String deviceId;
+  final bool isLicensed;
+  final String licenseTier;
   final String cloudUrl;
   final bool autoOta;
   final bool staConnected;
@@ -581,12 +589,20 @@ class JwsDeviceInfo {
   final String jawaStr;
 
   const JwsDeviceInfo({
-    this.version = 'v1.4.0',
+    this.version = 'v1.5.0',
+    this.versionCode = 150,
     this.uptimeSeconds = 0,
     this.freeHeapBytes = 0,
     this.flashSizeBytes = 0,
     this.ssid = 'AL_JANNAH_JWS',
+    this.staSsid = '',
+    this.hasWifiCreds = false,
+    this.mode = 'AP',
+    this.switchPin = 34,
+    this.bootCount = 0,
     this.deviceId = '',
+    this.isLicensed = true,
+    this.licenseTier = 'PRO',
     this.cloudUrl = '',
     this.autoOta = false,
     this.staConnected = false,
@@ -604,12 +620,20 @@ class JwsDeviceInfo {
   }
 
   factory JwsDeviceInfo.fromJson(Map<String, dynamic> json) => JwsDeviceInfo(
-        version: json['version']?.toString() ?? 'v1.4.0',
+        version: json['version']?.toString() ?? 'v1.5.0',
+        versionCode: (json['version_code'] as num?)?.toInt() ?? 150,
         uptimeSeconds: (json['uptime'] as num?)?.toInt() ?? 0,
         freeHeapBytes: (json['free_heap'] as num?)?.toInt() ?? 0,
         flashSizeBytes: (json['flash_size'] as num?)?.toInt() ?? 0,
         ssid: json['ssid']?.toString() ?? 'AL_JANNAH_JWS',
+        staSsid: json['sta_ssid']?.toString() ?? '',
+        hasWifiCreds: json['has_wifi_creds'] == true,
+        mode: json['mode']?.toString() ?? 'AP',
+        switchPin: (json['switch_pin'] as num?)?.toInt() ?? 34,
+        bootCount: (json['boot_count'] as num?)?.toInt() ?? 0,
         deviceId: json['device_id']?.toString() ?? '',
+        isLicensed: json['is_licensed'] == null ? true : json['is_licensed'] == true,
+        licenseTier: json['license_tier']?.toString() ?? 'STD',
         cloudUrl: json['cloud_url']?.toString() ?? '',
         autoOta: ((json['auto_ota'] as num?)?.toInt() ?? 0) == 1,
         staConnected: json['sta_connected'] == true,

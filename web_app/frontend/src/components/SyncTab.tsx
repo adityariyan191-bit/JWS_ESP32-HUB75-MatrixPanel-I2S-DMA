@@ -1,4 +1,4 @@
-import { Cpu, RefreshCw, Smartphone, Wifi } from 'lucide-react';
+import { Cpu, RefreshCw, ShieldCheck, Smartphone, Wifi } from 'lucide-react';
 import type { PublicManifest } from '../api';
 
 interface Props {
@@ -13,9 +13,10 @@ export function SyncTab({ manifest }: Props) {
       <div className="card">
         <div className="row between">
           <div>
-            <h2 style={{ margin: 0 }}>Sinkronisasi Embedded ESP32 &amp; Aplikasi Android</h2>
+            <h2 style={{ margin: 0 }}>Sinkronisasi Single-Mode AP/STA, Lisensi &amp; OTA</h2>
             <p className="muted" style={{ margin: '4px 0 0' }}>
-              Kontrak protokol tunggal v{protocolVersion} menjamin firmware, aplikasi Flutter, dan web portal tetap serasi.
+              Kontrak protokol v{protocolVersion} menyatukan controller ESP32 (Saklar GPIO 34), Android
+              Flutter, dan Portal Web berlisensi HMAC-SHA256.
             </p>
           </div>
           <span className={`pill ${compatibility.compatible ? 'pill-success' : 'pill-danger'}`}>
@@ -25,51 +26,67 @@ export function SyncTab({ manifest }: Props) {
         <p style={{ marginTop: 10, marginBottom: 0 }}>{compatibility.reason}</p>
       </div>
 
-      <div className="grid-3">
-        <div className="card">
+      <div className="grid-2">
+        <div className="card stack">
+          <div className="row">
+            <Wifi size={20} />
+            <strong>1. Mode AP Lokal (Saklar GPIO 34 = HIGH)</strong>
+          </div>
+          <p className="muted" style={{ fontSize: '0.88rem', margin: 0 }}>
+            ESP32 menyalakan hotspot lokal <code className="mono">AL_JANNAH_JWS</code> tanpa{' '}
+            <code className="mono">WIFI_AP_STA</code> agar RAM stabil. Menyimpan Wi-Fi ke NVS lewat{' '}
+            <code className="mono">POST /api/wifi</code> tidak memicu restart paksa.
+          </p>
+          <pre className="code-box mono">{`GET  http://11.11.11.11/api/scan
+POST http://11.11.11.11/api/wifi
+GET  http://11.11.11.11/api/config
+POST http://11.11.11.11/api/activate`}</pre>
+        </div>
+
+        <div className="card stack">
           <div className="row">
             <Cpu size={20} />
-            <strong>1. Firmware ESP32 (STA + AP)</strong>
+            <strong>2. Mode STA Online (Saklar GPIO 34 = LOW)</strong>
           </div>
-          <p className="muted" style={{ fontSize: '0.88rem' }}>
-            Saat mode jembatan (STA) terhubung internet, ESP32 mengecek endpoint ringan di bawah secara otomatis atau lewat tombol Cloud OTA.
+          <p className="muted" style={{ fontSize: '0.88rem', margin: 0 }}>
+            Saat saklar dipindah ke GND (debounce 150ms &rarr; clean restart), ESP32 menghubungkan ke router,
+            mengecek aktivasi Zero-Touch, menarik antrean config LittleFS, dan memeriksa rilis OTA.
           </p>
-          <pre className="code-box mono">{`GET ${baseUrl}/api/public/firmware/latest
-POST ${baseUrl}/api/public/device/sync`}</pre>
-          <div style={{ marginTop: 8, fontSize: '0.86rem' }}>
-            Versi aktif portal: <strong>{latestFirmware?.version || 'Belum diunggah'}</strong>
+          <pre className="code-box mono">{`GET  ${baseUrl}/api/device/status?id=JWS-...
+POST ${baseUrl}/api/public/device/sync
+GET  ${baseUrl}/api/firmware/check?device_id=...`}</pre>
+          <div style={{ fontSize: '0.86rem' }}>
+            Versi terbit portal: <strong>{latestFirmware?.version || 'Belum ada'}</strong>
           </div>
         </div>
 
-        <div className="card">
+        <div className="card stack">
           <div className="row">
             <Smartphone size={20} />
-            <strong>2. Aplikasi Android Flutter</strong>
+            <strong>3. Aplikasi Android &amp; Aktivasi HMAC</strong>
           </div>
-          <p className="muted" style={{ fontSize: '0.88rem' }}>
-            Saat ponsel online, aplikasi mengunduh APK terbaru atau cache file <code className="mono">.bin</code> beserta SHA-256 dari portal.
+          <p className="muted" style={{ fontSize: '0.88rem', margin: 0 }}>
+            Aplikasi Android mengunduh `.bin` terverifikasi SHA-256 saat online dan dapat mengaktifkan
+            perangkat secara offline di Mode AP dengan kode `XXXX-XXXX-XXXX-XXXX`.
           </p>
-          <pre className="code-box mono">{`GET ${baseUrl}/api/public/manifest
-GET ${baseUrl}/api/public/download/app/latest.apk`}</pre>
-          <div style={{ marginTop: 8, fontSize: '0.86rem' }}>
+          <div style={{ fontSize: '0.86rem' }}>
             Versi APK portal: <strong>{latestApp?.versionName || 'Belum diunggah'}</strong>
           </div>
         </div>
 
-        <div className="card">
+        <div className="card stack">
           <div className="row">
-            <Wifi size={20} />
-            <strong>3. Push Offline via AP Lokal</strong>
+            <ShieldCheck size={20} color="var(--success)" />
+            <strong>4. Workflow Rilis RBAC 3 Role</strong>
           </div>
-          <p className="muted" style={{ fontSize: '0.88rem' }}>
-            Jika ESP32 tidak tersambung internet, aplikasi Android menyambung ke WiFi <code className="mono">AL_JANNAH_JWS</code> lalu flash <code className="mono">.bin</code> &amp; backup konfigurasi.
+          <p className="muted" style={{ fontSize: '0.88rem', margin: 0 }}>
+            Programmer mengunggah `.bin` berstatus <code className="mono">DRAFT</code>. Hanya Super Admin
+            yang dapat menyetujui menjadi <code className="mono">PUBLISHED</code> agar tersedia untuk
+            Customer berlisensi aktif.
           </p>
-          <pre className="code-box mono">{`POST http://11.11.11.11/api/ota
-POST http://11.11.11.11/api/settings
-POST http://11.11.11.11/api/audio`}</pre>
-          <div className="row" style={{ marginTop: 8, fontSize: '0.85rem', color: 'var(--success)' }}>
+          <div className="row" style={{ fontSize: '0.85rem', color: 'var(--success)' }}>
             <RefreshCw size={15} />
-            <span>Sinkron dua arah otomatis</span>
+            <span>Sinkronisasi dua arah + NVS &amp; LittleFS /jws_config.json</span>
           </div>
         </div>
       </div>

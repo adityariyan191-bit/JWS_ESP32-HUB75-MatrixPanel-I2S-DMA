@@ -1,6 +1,8 @@
 #include "Arduino.h"
 #include <Bagian_Remot_Wifi.h>
 #include <Definition.h>
+#include "license_manager.h"
+#include "storage_manager.h"
 
 // Koneksi Remot
 
@@ -18,6 +20,11 @@ void SerialWifi() {
   String cmd = client.readStringUntil('\n');
   cmd.trim();
   if (cmd.length() == 0) return;
+
+  if (!licenseManager.isActivated()) {
+    client.println("ERR:UNLICENSED");
+    return;
+  }
 
   // Debug output
   Serial.print("Socket Cmd: ");
@@ -124,18 +131,19 @@ void SerialWifi() {
             else if (trk == "TARKHIM") myDFPlayer.play(2);
             else if (trk == "ADZAN1") myDFPlayer.play(3);
             else myDFPlayer.play(trk.toInt());
-            digitalWrite(ACTIVE_PIN.RELAY, HIGH);
+            if (ACTIVE_PIN.RELAY != -1) digitalWrite(ACTIVE_PIN.RELAY, HIGH);
         }
     }
     else if (action == "STOP") {
         myDFPlayer.stop();
-        digitalWrite(ACTIVE_PIN.RELAY, LOW);
+        if (ACTIVE_PIN.RELAY != -1) digitalWrite(ACTIVE_PIN.RELAY, LOW);
     }
 
     EEPROM.put(0, Prm);
     EEPROM.put(1100, PrmAudio);
     EEPROM.commit();
     SavePrm();
+    saveJwsConfigToLittleFs();
     
     if (Prm.buzzer != 0) {
       digitalWrite(ACTIVE_PIN.BUZZ, ACTIVE_PIN.BUZZ_ON); delay(80);

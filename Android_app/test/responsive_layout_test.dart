@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:jws_al_barokah/main.dart';
+import 'package:jws_al_barokah/models/jws_models.dart';
 import 'package:jws_al_barokah/state/auth_controller.dart';
 import 'package:jws_al_barokah/state/jws_controller.dart';
 
@@ -81,6 +82,27 @@ Future<void> _auditViewport(WidgetTester tester, Size size) async {
 }
 
 void main() {
+  test('JwsDeviceInfo mem-parsing mode saklar GPIO 34 dan status lisensi', () {
+    final info = JwsDeviceInfo.fromJson({
+      'version': 'v1.5.0',
+      'version_code': 150,
+      'mode': 'STA',
+      'switch_pin': 34,
+      'device_id': 'JWS-A4CF12-89B0',
+      'is_licensed': false,
+      'license_tier': 'PRO',
+      'has_wifi_creds': true,
+      'sta_ssid': 'Masjid_Router',
+    });
+    expect(info.mode, 'STA');
+    expect(info.switchPin, 34);
+    expect(info.deviceId, 'JWS-A4CF12-89B0');
+    expect(info.isLicensed, isFalse);
+    expect(info.licenseTier, 'PRO');
+    expect(info.hasWifiCreds, isTrue);
+    expect(info.staSsid, 'Masjid_Router');
+  });
+
   testWidgets('Seluruh halaman bebas overflow di HP kecil 360x780', (tester) async {
     await _auditViewport(tester, const Size(360, 780));
   });

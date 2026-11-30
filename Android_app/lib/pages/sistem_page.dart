@@ -134,7 +134,7 @@ class _SistemPageState extends State<SistemPage> {
       return;
     }
     try {
-      await widget.jws.client.saveWifiConfig(
+      final res = await widget.jws.client.saveWifiConfig(
         apSsid: apSsid,
         apPassword: apPw,
         staSsid: _selectedStaSsid,
@@ -144,7 +144,14 @@ class _SistemPageState extends State<SistemPage> {
         await widget.jws.client.saveSystem({'hide_ssid': _hideSsid ? 1 : 0});
       }
       if (mounted) {
-        showAppSnackBar(context, 'Konfigurasi WiFi disimpan, ESP32 restart...', isSuccess: true);
+        final switchHint = res['restart_via_switch'] == true;
+        showAppSnackBar(
+          context,
+          switchHint
+              ? 'WiFi disimpan ke NVS (tetap di Mode AP). Pindahkan saklar GPIO ${widget.jws.deviceInfo.switchPin} ke STA (GND) untuk terhubung ke router.'
+              : 'Konfigurasi WiFi disimpan.',
+          isSuccess: true,
+        );
       }
     } catch (e) {
       if (mounted) showAppSnackBar(context, 'Gagal simpan WiFi: $e', isError: true);
@@ -228,8 +235,9 @@ class _SistemPageState extends State<SistemPage> {
             ),
             const SizedBox(height: 14),
             SectionCard(
-              title: 'Hotspot AP & Mode Jembatan (STA)',
-              subtitle: 'Menyimpan konfigurasi WiFi akan me-restart ESP32',
+              title: 'Hotspot AP & Router STA (Single-Mode NVS)',
+              subtitle:
+                  'Mode aktif: ${widget.jws.deviceInfo.mode} (Saklar GPIO ${widget.jws.deviceInfo.switchPin}) • Simpan WiFi ke NVS tanpa restart otomatis',
               child: Column(
                 children: [
                   TextField(
@@ -300,8 +308,8 @@ class _SistemPageState extends State<SistemPage> {
                     width: double.infinity,
                     child: FilledButton.icon(
                       onPressed: (widget.jws.canSync && !widget.jws.isBusy) ? _saveWifiConfig : null,
-                      icon: const Icon(Icons.wifi_protected_setup_rounded),
-                      label: const Text('Hubungkan & Restart'),
+                      icon: const Icon(Icons.save_rounded),
+                      label: const Text('Simpan Kredensial WiFi ke NVS'),
                     ),
                   ),
                 ],

@@ -1,10 +1,60 @@
 export const PROTOCOL_VERSION = '2026.11';
 
+export type PortalRole = 'CUSTOMER' | 'PROGRAMMER' | 'SUPER_ADMIN';
+export type FirmwareReleaseStatus = 'DRAFT' | 'PUBLISHED' | 'DEPRECATED';
+export type LicenseTier = 'STD' | 'PRO';
+
+export interface PortalUser {
+  id: string;
+  name: string;
+  email: string;
+  role: PortalRole;
+  licenseQuota: number;
+  createdAt: string;
+}
+
+export interface DeviceLicense {
+  deviceId: string;
+  ownerUserId: string;
+  ownerEmail: string;
+  deviceName: string;
+  tier: LicenseTier;
+  activationCode: string;
+  revoked: boolean;
+  hardwareVariant: string;
+  createdAt: string;
+}
+
+export interface PendingJwsConfig {
+  n_masjid?: string;
+  info1?: string;
+  info2?: string;
+  info3?: string;
+  teks_sholat?: string;
+  teks_jumat?: string;
+  iqom1?: number;
+  iqom4?: number;
+  iqom5?: number;
+  iqom6?: number;
+  iqom7?: number;
+  kecerahan?: number;
+  latitude?: number;
+  longitude?: number;
+  zonawaktu?: number;
+  configVersion: number;
+  updatedAt: string;
+}
+
 export interface FirmwareRelease {
   id: string;
   version: string;
+  versionCode: number;
+  hardwareVariant: string;
   pcbType: string; // 'all' | '1' | '2' | '3' | '4'
   minAppVersion: string;
+  minLicensedTier: LicenseTier;
+  status: FirmwareReleaseStatus;
+  uploadedBy: string;
   changelog: string;
   fileName: string;
   storedName: string;
@@ -68,12 +118,19 @@ export interface SyncedDevice {
   deviceId: string;
   name: string;
   firmwareVersion: string;
+  firmwareVersionCode?: number;
+  hardwareVariant?: string;
   appVersion: string;
   pcbType: number;
   ipAddress: string;
+  mode?: 'AP' | 'STA';
+  isLicensed?: boolean;
+  licenseTier?: string;
   pendingOtaVersion: string | null;
   settingsSnapshot: Record<string, unknown> | null;
   audioSnapshot: Record<string, unknown> | null;
+  pendingConfig?: PendingJwsConfig | null;
+  ackConfigVersion?: number;
   lastSeenAt: string;
   updatedBy: 'esp32' | 'android' | 'web';
 }
@@ -141,9 +198,9 @@ export const DEFAULT_PACKAGES: JwsPackageItem[] = [
     defaultPanelCount: 2,
     pricePerExtraPanelIdr: 225000,
     features: [
-      'Controller ESP32 WiFi AP/STA + RTC DS3231',
+      'Controller ESP32 Saklar AP/STA + RTC DS3231',
       'Kontrol via Aplikasi Android & Web Portal',
-      'Update Firmware OTA Jarak Jauh',
+      'Update Firmware OTA Jarak Jauh & Lisensi Device-Bound',
     ],
     active: true,
   },
@@ -225,7 +282,7 @@ export const DEFAULT_MODULES: JwsModuleAddon[] = [
     id: 'mod-install',
     name: 'Jasa Kalibrasi & Pemasangan Lokasi',
     category: 'service',
-    description: 'Pemasangan di masjid, kalibrasi koordinat GPS, WiFi bridge, dan pelatihan takmir.',
+    description: 'Pemasangan di masjid, kalibrasi koordinat GPS, WiFi STA, dan pelatihan takmir.',
     priceIdr: 350000,
     active: true,
   },

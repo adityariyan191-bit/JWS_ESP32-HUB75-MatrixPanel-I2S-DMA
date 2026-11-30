@@ -171,7 +171,11 @@ class JwsClient {
     return items;
   }
 
-  Future<void> saveWifiConfig({
+  Future<Map<String, dynamic>> activateDevice(String code) async {
+    return _postJson('/api/activate', {'code': code.trim()}, timeoutMs: 5000);
+  }
+
+  Future<Map<String, dynamic>> saveWifiConfig({
     required String apSsid,
     required String apPassword,
     String? staSsid,
@@ -185,7 +189,7 @@ class JwsClient {
       payload['sta_ssid'] = staSsid.trim();
       payload['sta_pw'] = staPassword ?? '';
     }
-    await _postJson('/api/wifi/config', payload, timeoutMs: 5000);
+    return _postJson('/api/wifi/config', payload, timeoutMs: 5000);
   }
 
   Future<JwsAudioSettings> fetchAudio() async {
