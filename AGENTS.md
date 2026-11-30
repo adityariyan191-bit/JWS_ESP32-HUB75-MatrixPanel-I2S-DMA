@@ -9,8 +9,10 @@ Aturan ini berlaku untuk seluruh monorepo **JWS Al-Barokah** (Embedded ESP32 + A
 | Area | Lokasi | Peran |
 | :--- | :--- | :--- |
 | **Firmware Entry** | `src/main.cpp`, `platformio.ini` | Bootstrap PCB (`PCB_A..D`), WiFi AP/STA, mDNS `jws.local`, loop state machine |
-| **Modul JWS ESP32** | `lib/Jws_Masjid/` | `WebHandler.cpp` (HTTP:80 & OTA), `Bagian_Remot_Wifi.cpp` (TCP:137 & EEPROM), `PRayer.cpp` (hisab), `Tampilan.cpp` (HUB75), `Common.h`, `Definition.h`, `WebPage.h` |
+| **Modul JWS ESP32** | `lib/Jws_Masjid/` | `WebHandler.cpp` (HTTP:80, OTA lokal & Cloud OTA), `Bagian_Remot_Wifi.cpp` (TCP:137 & EEPROM), `PRayer.cpp` (hisab), `Tampilan.cpp` (HUB75), `Common.h`, `Definition.h`, `WebPage.h` |
 | **Aplikasi Android** | `Android_app/` | Aplikasi Flutter (`lib/`), native Android bridge (`MainActivity.kt`), tes (`test/`), spesifikasi (`PRD.md`, `THEME_IMPLEMENTATION_SUMMARY.md`) |
+| **Portal Web & Sync** | `web_app/` | Monorepo npm workspaces (`shared`, `backend`, `frontend`), PM2 (`ecosystem.config.cjs`), Nginx UI (`nginx/`), build-only bundler (`scripts/`) |
+| **CI/CD GitHub Actions** | `.github/workflows/ci-cd.yml` | Cek sinkronisasi kontrak, build ESP32 + APK + Web bundle, deploy build-only ke Proxmox (PM2) |
 
 ---
 
@@ -19,7 +21,7 @@ Aturan ini berlaku untuk seluruh monorepo **JWS Al-Barokah** (Embedded ESP32 + A
 1. **Locate Before Read**: Cari simbol/endpoint dengan `Select-String` (atau `rg`) sebelum membuka file. Baca hanya rentang baris yang relevan; hindari membaca penuh `WebPage.h`, file font `lib/Adafruit-GFX-Library-master/Fonts/`, atau file hasil generate kecuali memang mengeditnya.
 2. **Batch Paralel**: Gabungkan pencarian/pembacaan/edit file yang saling independen dalam satu giliran untuk meminimalkan latensi.
 3. **YAGNI & Zero Bloat**: Jangan menambah library pihak ketiga jika stdlib (`dart:io`, Arduino/ESP32 SDK) atau native platform bridge sudah mencukupi. Jangan membuat abstraksi/interface untuk satu implementasi saja.
-4. **Satu Kontrak Lintas-Target**: Setiap perubahan endpoint HTTP, perintah TCP, field JSON, atau alamat EEPROM di firmware WAJIB langsung disinkronkan ke `Android_app/lib/models/jws_models.dart`, `jws_protocol.dart`, dan `jws_client.dart` pada sesi yang sama.
+4. **Satu Kontrak Lintas-Target**: Setiap perubahan endpoint HTTP, perintah TCP, field JSON, atau alamat EEPROM di firmware WAJIB langsung disinkronkan ke `Android_app/lib/models/jws_models.dart`, `jws_protocol.dart`, `jws_client.dart`, dan `web_app/shared/`/`scripts/check-sync.mjs` pada sesi yang sama.
 5. **Verifikasi Faktual**: Dilarang mengklaim build/test lulus tanpa menjalankannya setelah edit terakhir.
 
 ---
@@ -29,8 +31,8 @@ Aturan ini berlaku untuk seluruh monorepo **JWS Al-Barokah** (Embedded ESP32 + A
 ### 3.1 Arsitektur Embedded (ESP32)
 - **Dual Network Channel**:
   - **TCP Port `137`** (`Bagian_Remot_Wifi.cpp`): perintah baris (`\n`) untuk kontrol real-time & sinkronisasi cepat (`ZDTddMMyyHHmmss`, `ZPO`, `ZRB`, `ZBB<n>`, `YBL<0..255>`, `YBZ<0|1>`, `YI1/4/5/6/7`, `YMP<1..20>`, `YMS`, `VOL|<0..30>`).
-  - **HTTP Port `80`** (`WebHandler.cpp`): konfigurasi terstruktur & OTA (`GET/POST /api/settings`, `GET /api/info`, `POST /api/system`, `GET /api/wifi/scan`, `POST /api/wifi/config`, `GET/POST /api/audio`, `POST /api/play`, `POST /api/stop`, `POST /api/volume`, `POST /api/ota`).
-- **Peta EEPROM (Kritis — Jangan Tumpang Tindih)**:
+  - **HTTP Port `80`** (`WebHandler.cpp`): konfigurasi terstruktur, OTA lokal & Cloud OTA/Sync (`GET/POST /api/settings`, `GET /api/info`, `POST /api/system`, `GET /api/wifi/scan`, `POST /api/wifi/config`, `GET/POST /api/audio`, `POST /api/play`, `POST /api/stop`, `POST /api/volume`, `POST /api/ota`, `GET/POST /api/cloud`, `POST /api/cloud/ota`, `POST /api/cloud/sync`).
+- **Peta EEPROM (Kritis — `EEPROM.begin(2048)` — Jangan Tumpang Tindih)**:
   - `0..35`: `struct_prm` + `Iqomah[1,4,5,6,7]` + koreksi `k1,k4,k5,k6,k7`.
   - `100..239` + `240`: `info1` + `MessageStyle` (`i1`).
   - `250..389` + `390`: `info2` + `MessageStyle` (`i2`).
@@ -41,7 +43,12 @@ Aturan ini berlaku untuk seluruh monorepo **JWS Al-Barokah** (Embedded ESP32 + A
   - `800..830` (`ap_ssid`), `850..912` (`ap_pw`), `920` (`hide_ssid`), `940` (`default_pcb`), `950` (`active_pcb`), `960..964` (panel width/height/count/scan/driver).
   - `1100`: `AudioConfig PrmAudio` (`q/t/a/i`, `al_*`, `sc_*`, `vol`).
   - `1200..1303`: `sta_ssid` & `sta_pw`.
-  - **Catatan**: Jangan menambah blok EEPROM baru di atas `1024` sebelum menaikkan ukuran `EEPROM.begin(...)` agar aman di seluruh ESP32 partition. Gunakan `POST /api/settings` untuk pesan (hindari perintah legacy `XNM`/`XN1..4` yang offset-nya bertabrakan).
+  - `1350..1512`: `cloud_url` (128 B), `device_id` (32 B), `auto_ota` (1 B).
+  - **Catatan**: Gunakan `POST /api/settings` untuk pesan (hindari perintah legacy `XNM`/`XN1..4` yang offset-nya bertabrakan).
+
+### 3.3 Arsitektur Web Portal (`web_app/`)
+- Monorepo npm workspaces (`shared`, `backend`, `frontend`): backend Express TypeScript -> `dist/` (zero native C++ addons, persistensi atomik di `DATA_DIR/db.json` + `uploads/`), frontend React + Vite -> `frontend/dist/`.
+- Server Proxmox hanya menerima hasil build (`web_app/deploy-bundle` via `npm run bundle`) dan dijalankan native dengan PM2 (`ecosystem.config.cjs`) di belakang Nginx UI + Cloudflare.
 
 ### 3.2 Arsitektur Android App (Flutter)
 - **Dependency Direction Ketat**:
@@ -85,7 +92,7 @@ Aturan ini berlaku untuk seluruh monorepo **JWS Al-Barokah** (Embedded ESP32 + A
 2. **Embedded C++ (`src/`, `lib/Jws_Masjid/`)**:
    - Deklarasi di `.h`, implementasi di `.cpp`. Hindari duplikasi definisi global.
    - Minimalkan penggunaan `String` dinamis di jalur berulang `loop()`; utamakan `snprintf`/buffer tetap dan `StaticJsonDocument` berukuran terukur.
-   - Jaga pemakaian **Flash <= 85%** (app partition ~1.3 MB) agar update OTA tetap aman.
+   - Jaga pemakaian **Flash <= 90%** (app partition ~1.3 MB, sudah termasuk TLS `WiFiClientSecure` untuk Cloud OTA HTTPS) agar update OTA tetap aman.
 3. **Flutter/Dart & Kotlin (`Android_app/`)**:
    - Nol issue pada `flutter analyze --no-pub`.
    - Selalu cek `mounted` / `context.mounted` sebelum memakai `BuildContext` sesudah `await`.
@@ -116,7 +123,11 @@ Aturan ini berlaku untuk seluruh monorepo **JWS Al-Barokah** (Embedded ESP32 + A
   ```
 - **Jalankan di Device**: `flutter run`
 
-> **Aturan Keras**: Jangan menyatakan tugas selesai sebelum seluruh gate yang relevan dengan file yang diubah (`pio run` untuk C++, dan `flutter analyze` + `flutter test` + `flutter build apk` untuk Android) benar-benar lulus.
+### 6.3 Web Portal Monorepo (CWD: `web_app/`)
+- **Install & Build Gate**: `npm ci` (atau `npm install`), `npm run build`, `npm test`, `npm run check:sync`, `npm run bundle`
+- **Deploy Native PM2 di Server**: hanya kirim folder `deploy-bundle/`, lalu jalankan `npm install --omit=dev && pm2 startOrReload ecosystem.config.cjs --env production`
+
+> **Aturan Keras**: Jangan menyatakan tugas selesai sebelum seluruh gate yang relevan dengan file yang diubah (`pio run` untuk C++, `flutter analyze` + `flutter test` + `flutter build apk` untuk Android, dan `npm run build` + `npm test` + `npm run check:sync` + `npm run bundle` untuk Web) benar-benar lulus.
 
 ---
 
