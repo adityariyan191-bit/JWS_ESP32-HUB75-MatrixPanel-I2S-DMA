@@ -232,7 +232,7 @@ export const DEFAULT_MODULES: JwsModuleAddon[] = [
 ];
 
 export const DEFAULT_DOMAIN_SETTINGS: DomainCloudflareSettings = {
-  domain: 'jws.albarokah.my.id',
+  domain: 'jws.aljannah.my.id',
   cloudflareProxied: true,
   sslMode: 'full_strict',
   backendPort: 4000,

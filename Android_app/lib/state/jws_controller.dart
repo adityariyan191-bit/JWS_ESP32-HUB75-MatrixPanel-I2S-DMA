@@ -24,7 +24,7 @@ class JwsController extends ChangeNotifier {
 
   String _ipAddress = JwsProtocol.defaultIp;
   int _port = JwsProtocol.defaultPort;
-  String _portalUrl = 'https://jws.albarokah.my.id';
+  String _portalUrl = 'https://jws.aljannah.my.id';
   String? _cachedFirmwarePath;
   String? _cachedFirmwareVersion;
   PortalManifest? _portalManifest;
@@ -75,7 +75,7 @@ class JwsController extends ChangeNotifier {
   Future<void> init() async {
     _ipAddress = _prefs.getString(_ipKey) ?? JwsProtocol.defaultIp;
     _port = _prefs.getInt(_portKey) ?? JwsProtocol.defaultPort;
-    _portalUrl = _prefs.getString(_portalUrlKey) ?? 'https://jws.albarokah.my.id';
+    _portalUrl = _prefs.getString(_portalUrlKey) ?? 'https://jws.aljannah.my.id';
     _cachedFirmwarePath = _prefs.getString(_cachedFwPathKey);
     _cachedFirmwareVersion = _prefs.getString(_cachedFwVerKey);
     if (_cachedFirmwarePath != null && !File(_cachedFirmwarePath!).existsSync()) {
@@ -602,7 +602,7 @@ class JwsController extends ChangeNotifier {
           'deviceId': _deviceInfo.deviceId.isNotEmpty ? _deviceInfo.deviceId : 'JWS-ANDROID',
           'name': _settings.messages['n_masjid']?.isNotEmpty == true
               ? _settings.messages['n_masjid']
-              : 'JWS Al-Barokah',
+              : 'JWS Al-JANNAH',
           'firmwareVersion': _deviceInfo.version,
           'appVersion': '1.0.0+1',
           'pcbType': _settings.pcbConfig,

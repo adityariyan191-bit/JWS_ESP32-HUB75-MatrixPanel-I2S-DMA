@@ -216,7 +216,7 @@ export function PricingTab({ packages, modules }: Props) {
                 className="input"
                 value={mosqueName}
                 onChange={(e) => setMosqueName(e.target.value)}
-                placeholder="Masjid Al-Barokah"
+                placeholder="Masjid Al-JANNAH"
               />
             </div>
             <div className="field">

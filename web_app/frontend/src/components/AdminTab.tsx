@@ -18,7 +18,7 @@ interface Props {
 }
 
 export function AdminTab({ manifest, token, onLogin, onLogout, onRefresh }: Props) {
-  const [email, setEmail] = useState('admin@albarokah.id');
+  const [email, setEmail] = useState('admin@aljannah.id');
   const [password, setPassword] = useState('');
   const [loginErr, setLoginErr] = useState('');
 

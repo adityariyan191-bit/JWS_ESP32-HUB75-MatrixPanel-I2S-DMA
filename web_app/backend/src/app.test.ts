@@ -23,14 +23,14 @@ test('backend API supports auth, firmware/apk upload, download, sync, pricing, a
     const badLogin = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'admin@albarokah.id', password: 'wrong' }),
+      body: JSON.stringify({ email: 'admin@aljannah.id', password: 'wrong' }),
     });
     assert.equal(badLogin.status, 401);
 
     const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'admin@albarokah.id', password: 'admin1234' }),
+      body: JSON.stringify({ email: 'admin@aljannah.id', password: 'admin1234' }),
     });
     assert.equal(loginRes.status, 200);
     const { token } = (await loginRes.json()) as { token: string };
@@ -95,8 +95,8 @@ test('backend API supports auth, firmware/apk upload, download, sync, pricing, a
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        customerName: 'Takmir Al-Barokah',
-        mosqueName: 'Masjid Al-Barokah',
+        customerName: 'Takmir Al-JANNAH',
+        mosqueName: 'Masjid Al-JANNAH',
         phone: '08123456789',
         packageId: 'pkg-p5-indoor',
         panelCount: 3,

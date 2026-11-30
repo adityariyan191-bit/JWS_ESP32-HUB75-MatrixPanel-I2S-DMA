@@ -62,7 +62,7 @@ GET ${baseUrl}/api/public/download/app/latest.apk`}</pre>
             <strong>3. Push Offline via AP Lokal</strong>
           </div>
           <p className="muted" style={{ fontSize: '0.88rem' }}>
-            Jika ESP32 tidak tersambung internet, aplikasi Android menyambung ke WiFi <code className="mono">AL_BAROKAH_JWS</code> lalu flash <code className="mono">.bin</code> &amp; backup konfigurasi.
+            Jika ESP32 tidak tersambung internet, aplikasi Android menyambung ke WiFi <code className="mono">AL_JANNAH_JWS</code> lalu flash <code className="mono">.bin</code> &amp; backup konfigurasi.
           </p>
           <pre className="code-box mono">{`POST http://11.11.11.11/api/ota
 POST http://11.11.11.11/api/settings

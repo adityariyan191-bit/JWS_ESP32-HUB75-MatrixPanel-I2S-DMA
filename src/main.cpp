@@ -142,7 +142,7 @@ JamDanMenit waktuMagrib;
 
 WiFiServer server(137);
 WiFiClient client;
-String ssid_str = "AL_BAROKAH_JWS";
+String ssid_str = "AL_JANNAH_JWS";
 String pw_str = "123456789";
 bool hide_ssid_val = false;
 IPAddress ip(11, 11, 11, 11);

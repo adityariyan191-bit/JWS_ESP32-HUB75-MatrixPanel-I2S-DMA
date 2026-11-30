@@ -56,7 +56,7 @@ export class PortalStore {
     const salt = crypto.randomBytes(16).toString('hex');
     const initialPass = process.env.ADMIN_INITIAL_PASSWORD || 'admin1234';
     return {
-      adminEmail: process.env.ADMIN_EMAIL || 'admin@albarokah.id',
+      adminEmail: process.env.ADMIN_EMAIL || 'admin@aljannah.id',
       adminSalt: salt,
       adminPasswordHash: hashPassword(initialPass, salt),
       tokenSecret: process.env.JWT_SECRET || crypto.randomBytes(32).toString('hex'),

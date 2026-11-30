@@ -1,6 +1,6 @@
 # Workspace Customizations (`.agents/`)
 
-Direktori ini berisi konfigurasi agen, aturan modular, definisi persona sub-agen, dan skills operasional untuk monorepo **JWS Al-Barokah**.
+Direktori ini berisi konfigurasi agen, aturan modular, definisi persona sub-agen, dan skills operasional untuk monorepo **JWS Al-JANNAH**.
 
 - `rules/` — Aturan domain yang melengkapi `AGENTS.md` di root.
 - `agents/` — Spesifikasi peran agen/subagen spesialis per target (`esp32-embedded`, `flutter-android`, `web-devops`, `jws-orchestrator`).

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   Cpu,
   Download,
+  Home,
   Moon,
   RefreshCw,
   Settings,
@@ -11,14 +12,15 @@ import {
 } from 'lucide-react';
 import { formatBytes, portalApi, type PublicManifest } from './api';
 import { AdminTab } from './components/AdminTab';
+import { LandingTab } from './components/LandingTab';
 import { PricingTab } from './components/PricingTab';
 import { SyncTab } from './components/SyncTab';
 
-type Tab = 'downloads' | 'pricing' | 'sync' | 'admin';
+type Tab = 'landing' | 'downloads' | 'pricing' | 'sync' | 'admin';
 
 export function App() {
   const [dark, setDark] = useState<boolean>(() => localStorage.getItem('jws_theme') === 'dark');
-  const [tab, setTab] = useState<Tab>('downloads');
+  const [tab, setTab] = useState<Tab>('landing');
   const [manifest, setManifest] = useState<PublicManifest | null>(null);
   const [error, setError] = useState('');
   const [token, setToken] = useState<string | null>(() => localStorage.getItem('jws_admin_token'));
@@ -56,12 +58,12 @@ export function App() {
     <div>
       <header className="topbar">
         <div className="topbar-inner">
-          <div className="brand">
+          <div className="brand" onClick={() => setTab('landing')}>
             <div className="brand-badge">
               <Cpu size={20} />
             </div>
             <div>
-              <div>JWS Al-Barokah Portal</div>
+              <div>JWS Al-JANNAH</div>
               <div className="muted" style={{ fontSize: '0.75rem', fontWeight: 500 }}>
                 {manifest?.domain.domain || 'OTA, APK & Pricing Hub'}
               </div>
@@ -69,6 +71,13 @@ export function App() {
           </div>
 
           <nav className="nav-tabs">
+            <button
+              type="button"
+              className={`tab-btn ${tab === 'landing' ? 'active' : ''}`}
+              onClick={() => setTab('landing')}
+            >
+              <Home size={16} /> Beranda
+            </button>
             <button
               type="button"
               className={`tab-btn ${tab === 'downloads' ? 'active' : ''}`}
@@ -117,9 +126,13 @@ export function App() {
         )}
 
         {!manifest ? (
-          <div className="card">Memuat data portal JWS Al-Barokah...</div>
+          <div className="card">Memuat portal JWS Al-JANNAH...</div>
         ) : (
           <>
+            {tab === 'landing' && (
+              <LandingTab manifest={manifest} onNavigate={(next) => setTab(next)} />
+            )}
+
             {tab === 'downloads' && (
               <div className="stack">
                 <div className="grid-2">

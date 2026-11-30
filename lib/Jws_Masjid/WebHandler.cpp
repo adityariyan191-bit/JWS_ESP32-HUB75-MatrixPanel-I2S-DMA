@@ -231,7 +231,7 @@ static bool syncWithCloudPortal(String &statusOut) {
   StaticJsonDocument<512> payload;
   payload["deviceId"] = getDeviceId();
   String masjid = bacaEEPROMString(550, 69);
-  payload["name"] = masjid.length() > 0 ? masjid : "JWS Al-Barokah";
+  payload["name"] = masjid.length() > 0 ? masjid : "JWS Al-JANNAH";
   payload["firmwareVersion"] = FIRMWARE_VERSION;
   uint8_t pcb = EEPROMReadint(950);
   payload["pcbType"] = (pcb >= 1 && pcb <= 4) ? pcb : 1;
@@ -341,7 +341,7 @@ void handleGetSettings() {
   // Network Settings
   String ssid = bacaEEPROMString(800, 31);
   if (ssid == "")
-    ssid = "AL_BAROKAH_JWS";
+    ssid = "AL_JANNAH_JWS";
   doc["ssid"] = ssid;
 
   String pw = bacaEEPROMString(850, 63);
@@ -622,7 +622,7 @@ void handleGetInfo() {
   doc["flash_size"] = ESP.getFlashChipSize();
   
   String ssid = bacaEEPROMString(800, 31);
-  doc["ssid"] = (ssid == "") ? "AL_BAROKAH_JWS" : ssid;
+  doc["ssid"] = (ssid == "") ? "AL_JANNAH_JWS" : ssid;
   doc["device_id"] = getDeviceId();
   doc["cloud_url"] = getCloudUrl();
   doc["auto_ota"] = EEPROMReadint(EE_AUTO_OTA) == 1 ? 1 : 0;

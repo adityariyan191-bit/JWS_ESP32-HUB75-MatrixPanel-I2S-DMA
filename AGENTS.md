@@ -1,6 +1,6 @@
 # AGENTS.md — Aturan Kerja, Arsitektur, Desain, Build & Git
 
-Aturan ini berlaku untuk seluruh monorepo **JWS Al-Barokah** (Embedded ESP32 + Android Flutter).
+Aturan ini berlaku untuk seluruh monorepo **JWS Al-JANNAH** (Embedded ESP32 + Android Flutter + Web Portal).
 
 ---
 

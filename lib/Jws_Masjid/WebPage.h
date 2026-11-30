@@ -8,7 +8,7 @@ const char WEB_PAGE_HTML[] PROGMEM = R"rawliteral(
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>JWS Al-Barokah - Smart Controller</title>
+    <title>JWS Al-JANNAH - Smart Controller</title>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&display=swap" rel="stylesheet">
     <style>
         :root {
@@ -434,8 +434,8 @@ const char WEB_PAGE_HTML[] PROGMEM = R"rawliteral(
 
     <div class="header">
         <div class="status-pill"><span id="conn-dot" style="width:8px;height:8px;background:var(--success);border-radius:50%"></span> Online</div>
-        <h1>JWS Al-Barokah</h1>
-        <p id="system-subtitle">Masjid Al-Barokah Smart Controller</p>
+        <h1>JWS Al-JANNAH</h1>
+        <p id="system-subtitle">Masjid Al-JANNAH Smart Controller</p>
     </div>
 
     <!-- Desktop Nav -->

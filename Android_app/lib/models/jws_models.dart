@@ -437,7 +437,7 @@ class JwsSettings {
     this.kIsya = 0,
     this.messages = const {},
     this.messageStyles = const {},
-    this.apSsid = 'AL_BAROKAH_JWS',
+    this.apSsid = 'AL_JANNAH_JWS',
     this.apPassword = '123456789',
     this.hideSsid = false,
     this.pcbConfig = 1,
@@ -552,7 +552,7 @@ class JwsSettings {
       messageStyles: styles,
       apSsid: (json['ssid']?.toString().isNotEmpty ?? false)
           ? json['ssid'].toString()
-          : 'AL_BAROKAH_JWS',
+          : 'AL_JANNAH_JWS',
       apPassword: (json['password']?.toString().isNotEmpty ?? false)
           ? json['password'].toString()
           : '123456789',
@@ -585,7 +585,7 @@ class JwsDeviceInfo {
     this.uptimeSeconds = 0,
     this.freeHeapBytes = 0,
     this.flashSizeBytes = 0,
-    this.ssid = 'AL_BAROKAH_JWS',
+    this.ssid = 'AL_JANNAH_JWS',
     this.deviceId = '',
     this.cloudUrl = '',
     this.autoOta = false,
@@ -608,7 +608,7 @@ class JwsDeviceInfo {
         uptimeSeconds: (json['uptime'] as num?)?.toInt() ?? 0,
         freeHeapBytes: (json['free_heap'] as num?)?.toInt() ?? 0,
         flashSizeBytes: (json['flash_size'] as num?)?.toInt() ?? 0,
-        ssid: json['ssid']?.toString() ?? 'AL_BAROKAH_JWS',
+        ssid: json['ssid']?.toString() ?? 'AL_JANNAH_JWS',
         deviceId: json['device_id']?.toString() ?? '',
         cloudUrl: json['cloud_url']?.toString() ?? '',
         autoOta: ((json['auto_ota'] as num?)?.toInt() ?? 0) == 1,

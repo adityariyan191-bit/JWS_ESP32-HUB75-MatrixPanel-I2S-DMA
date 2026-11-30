@@ -1,5 +1,5 @@
 class JwsProtocol {
-  static const String defaultSsid = 'AL_BAROKAH_JWS';
+  static const String defaultSsid = 'AL_JANNAH_JWS';
   static const String defaultPassword = '123456789';
   static const String defaultIp = '11.11.11.11';
   static const int defaultPort = 137;

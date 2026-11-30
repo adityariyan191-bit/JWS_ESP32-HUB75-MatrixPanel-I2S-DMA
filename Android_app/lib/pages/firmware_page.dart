@@ -175,7 +175,7 @@ class _FirmwarePageState extends State<FirmwarePage> {
                     controller: _portalUrlCtrl,
                     decoration: const InputDecoration(
                       labelText: 'URL Web Portal (Domain Cloudflare)',
-                      hintText: 'https://jws.albarokah.my.id',
+                      hintText: 'https://jws.aljannah.my.id',
                     ),
                   ),
                   const SizedBox(height: 10),

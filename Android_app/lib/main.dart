@@ -33,7 +33,7 @@ class JwsAlBarokahApp extends StatelessWidget {
       listenable: auth,
       builder: (context, _) {
         return MaterialApp(
-          title: 'JWS Al-Barokah',
+          title: 'JWS Al-JANNAH',
           debugShowCheckedModeBanner: false,
           theme: AppTheme.light(),
           darkTheme: AppTheme.dark(),

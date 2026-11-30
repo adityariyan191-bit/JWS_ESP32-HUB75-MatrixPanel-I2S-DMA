@@ -1,6 +1,6 @@
-# Arsitektur Sistem — Monorepo JWS Al-Barokah
+# Arsitektur Sistem — Monorepo JWS Al-JANNAH
 
-Dokumen ini menjelaskan arsitektur teknis end-to-end ekosistem **JWS Al-Barokah** yang menyatukan tiga komponen utama: **Controller ESP32 (Embedded)**, **Aplikasi Android (Flutter + Kotlin Native)**, dan **Portal Web OTA & Manajemen (`web_app/` Monorepo)**.
+Dokumen ini menjelaskan arsitektur teknis end-to-end ekosistem **JWS Al-JANNAH** yang menyatukan tiga komponen utama: **Controller ESP32 (Embedded)**, **Aplikasi Android (Flutter + Kotlin Native)**, dan **Portal Web OTA & Manajemen (`web_app/` Monorepo)**.
 
 ---
 

@@ -176,7 +176,7 @@ void main() {
     });
 
     await tester.pumpWidget(JwsAlBarokahApp(auth: auth, jws: jws));
-    expect(find.text('JWS Al-Barokah'), findsOneWidget);
+    expect(find.text('JWS Al-JANNAH'), findsOneWidget);
     expect(find.text('Masuk'), findsOneWidget);
 
     await tester.runAsync(() => auth.login('Super@admin', 'admin1234'));

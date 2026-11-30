@@ -1,7 +1,7 @@
 module.exports = {
   apps: [
     {
-      name: 'jws-albarokah-portal',
+      name: 'jws-aljannah-portal',
       cwd: __dirname,
       script: './backend/dist/server.js',
       instances: 1,

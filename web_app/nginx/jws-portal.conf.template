@@ -1,7 +1,7 @@
 # Template Reverse Proxy Nginx UI (Proxmox VM/LXC) + Cloudflare
 server {
     listen 80;
-    server_name jws.albarokah.my.id;
+    server_name jws.aljannah.my.id;
 
     # Diperlukan untuk upload file .bin dan .apk
     client_max_body_size 120M;

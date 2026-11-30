@@ -219,7 +219,7 @@ class _WifiPageState extends State<WifiPage> {
             const SizedBox(height: 14),
             SectionCard(
               title: 'Pemindaian WiFi Sekitar',
-              subtitle: 'Pilih SSID controller (contoh: AL_BAROKAH_JWS)',
+              subtitle: 'Pilih SSID controller (contoh: AL_JANNAH_JWS)',
               trailing: FilledButton.icon(
                 onPressed: _scanning ? null : _scan,
                 icon: _scanning
