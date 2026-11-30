@@ -1,357 +1,401 @@
-#include <ESP32-HUB75-MatrixPanel-I2S-DMA.h>
-#include <RtcDS3231.h>
 #include <Definition.h>
-#include <Tampilan.h>
+#include <ESP32-HUB75-MatrixPanel-I2S-DMA.h>
 #include <PRayer.h>
-#define BUZZ 23
+#include <RtcDS3231.h>
+#include <Tampilan.h>
 
 
+char *sholatN(int number) // get sholat name from EEPROM
+{
+  static char locBuff[8];
+  int locLen = number * 8;
+  memccpy_P(locBuff, sholatN_E + locLen, 0, 8);
+  return locBuff;
+}
 
-char* sholatN(int number) // get sholat name from EEPROM
-    {
-      static char  locBuff[8];
-      int locLen = number*8;
-      memccpy_P(locBuff,sholatN_E+locLen  ,0,8);
-      return locBuff;
+boolean dwDo(int DrawAdd) {
+  if (RunSel == DrawAdd) {
+    return true;
+  } else {
+    return false;
+  }
+}
+
+void dwDone(int DrawAdd) {
+  RunFinish = DrawAdd;
+  RunSel = 0;
+}
+
+void dwCtr(int x, int y, const char *Msg) {
+
+  int16_t x1, y1;
+  uint16_t w = Disp->width(), h = Disp->height();
+  Disp->getTextBounds(Msg, x, y, &x1, &y1, &w, &h);
+  Disp->setCursor(x - w / 2, y);
+  Disp->printf(Msg);
+}
+
+void jadwalSholat() {
+  RtcDateTime now = Rtc.GetDateTime();
+  static uint8_t x;
+  static uint8_t y;
+  static uint8_t jadwal;
+  static uint32_t mJ;
+  uint32_t mL = millis();
+  char jws[50];
+  char wjs[50];
+
+  if ((mL - mJ) > 50) {
+    if (x == 0 and y < 20) {
+      mJ = mL;
+      y++;
     }
+    if (x == 1 and y > 0) {
+      mJ = mL;
+      y--;
+    }
+  }
+  if ((mL - mJ) > 2000 and y == 20) {
+    x = 1;
+  }
+  if (y == 0 and x == 1) {
+    jadwal++;
+    x = 0;
+  }
+  if (jadwal >= 8) {
+    jadwal = 0;
+  }
 
+  if (jadwal == 0) {
+    Disp->setFont(&Digital4x78pt7b);
+    Disp->setTextColor(HIJAU);
+    drawText(35, y - 9, "IMSAK");
+    Disp->setFont(&Font5x78pt7b);
+    Disp->setTextColor(KUNING);
+    drawText(33, y - 6, imsak);
+  }
 
+  if (jadwal == 1) {
+    Disp->setFont(&Digital4x78pt7b);
+    Disp->setTextColor(HIJAU);
+    drawText(33, y - 9, "SHUBUH");
+    Disp->setFont(&Font5x78pt7b);
+    Disp->setTextColor(KUNING);
+    drawText(33, y - 6, subuh);
+  }
+  if (jadwal == 2) {
 
-boolean dwDo(int DrawAdd)
-      {
-        if (RunSel == DrawAdd){return true;} 
-        else {  return false;}
-      }
+    Disp->setFont(&Digital4x78pt7b);
+    Disp->setTextColor(HIJAU);
+    drawText(33, y - 9, "TERBIT");
+    Disp->setFont(&Font5x78pt7b);
+    Disp->setTextColor(KUNING);
+    drawText(33, y - 6, terbit);
+  }
 
-void dwDone(int DrawAdd)
-    { RunFinish = DrawAdd;RunSel = 0;}
-    
-void dwCtr(int x, int y, const char*Msg)
-      { 
-        
-        int16_t x1, y1;
-        uint16_t w = Disp->width(), h = Disp->height();    
-        Disp->getTextBounds(Msg, x, y, &x1, &y1, &w, &h);
-        Disp->setCursor(x-w/ 2, y);
-        Disp->printf(Msg);
-        
-      }
+  if (jadwal == 3) {
+    Disp->setFont(&Digital4x78pt7b);
+    Disp->setTextColor(HIJAU);
+    drawText(37, y - 9, "DUHA");
+    Disp->setFont(&Font5x78pt7b);
+    Disp->setTextColor(KUNING);
+    drawText(33, y - 6, duha);
+  }
 
-      void jadwalSholat()
-    {
-      RtcDateTime now = Rtc.GetDateTime();
-      static uint8_t x;
-      static uint8_t y;
-      static uint8_t jadwal;
-      static uint32_t mJ;
-      uint32_t  mL = millis();
-      char jws[50];
-      char wjs[50];
+  if (jadwal == 4) {
+    Disp->setFont(&Digital4x78pt7b);
+    Disp->setTextColor(HIJAU);
+    drawText(33, y - 9, "DZUHUR");
+    Disp->setFont(&Font5x78pt7b);
+    Disp->setTextColor(KUNING);
+    drawText(33, y - 6, duhur);
+  }
 
+  if (jadwal == 5) {
+    Disp->setFont(&Digital4x78pt7b);
+    Disp->setTextColor(HIJAU);
+    drawText(33, y - 9, "ASHAR");
+    Disp->setFont(&Font5x78pt7b);
+    Disp->setTextColor(KUNING);
+    drawText(33, y - 5, asar);
+  }
 
-      if ((mL - mJ)> 50){
-        if(x == 0 and y < 20){mJ = mL;y++;}
-        if(x == 1 and y > 0 ){mJ = mL;y--;}
-      }
-      if ((mL - mJ)> 2000 and y == 20) {x=1;}
-      if (y==0 and x == 1){jadwal++;x=0;}
-      if (jadwal >=8){jadwal=0;}
-     
-      if (jadwal == 0){
-        Disp->setFont(&Digital4x78pt7b);
-        Disp->setTextColor(HIJAU);drawText(35,y-9,"IMSAK");
-        Disp->setFont(&Font5x78pt7b);
-        Disp->setTextColor(KUNING); 
-        drawText(33, y-6,imsak); 
- }
+  if (jadwal == 6) {
+    Disp->setFont(&Digital4x78pt7b);
+    Disp->setTextColor(HIJAU);
+    drawText(33, y - 9, "MAGRIB");
+    Disp->setFont(&Font5x78pt7b);
+    Disp->setTextColor(KUNING);
+    drawText(33, y - 6, magrib);
+  }
 
-      if (jadwal == 1){
-        Disp->setFont(&Digital4x78pt7b);
-        Disp->setTextColor(HIJAU);drawText(33, y-9,"SHUBUH");
-        Disp->setFont(&Font5x78pt7b);
-        Disp->setTextColor(KUNING);   
-        drawText(33, y-6,subuh);      
-      }
-      if (jadwal == 2){
-        
-          Disp->setFont(&Digital4x78pt7b);
-          Disp->setTextColor(HIJAU);   drawText(33, y-9,"TERBIT");       
-           Disp->setFont(&Font5x78pt7b);
-         Disp->setTextColor(KUNING); drawText(33, y-6,terbit);
-        } 
+  if (jadwal == 7) {
+    Disp->setFont(&Digital4x78pt7b);
+    Disp->setTextColor(HIJAU);
+    drawText(33, y - 9, "ISYA'");
+    Disp->setFont(&Font5x78pt7b);
+    Disp->setTextColor(KUNING);
+    drawText(33, y - 6, isya);
+  }
+}
 
-        if (jadwal == 3){
-           Disp->setFont(&Digital4x78pt7b);
-           Disp->setTextColor(HIJAU); drawText(37, y-9,"DUHA");
-           Disp->setFont(&Font5x78pt7b);
-           Disp->setTextColor(KUNING);  
-           drawText(33, y-6,duha);
-       
-        }
-        
-      if (jadwal == 4){
-        Disp->setFont(&Digital4x78pt7b);
-        Disp->setTextColor(HIJAU);drawText(33, y-9,"DZUHUR");
-         Disp->setFont(&Font5x78pt7b);
-        Disp->setTextColor(KUNING);
-        drawText(33, y-6,duhur); 
- 
-      }
-      
-       if (jadwal == 5){
-          Disp->setFont(&Digital4x78pt7b);
-          Disp->setTextColor(HIJAU);drawText(33,y- 9,"ASHAR");
-          Disp->setFont(&Font5x78pt7b);
-          Disp->setTextColor(KUNING);
-          drawText(33,y- 5,asar); 
-         }
-       
-      if (jadwal == 6 ){
-         Disp->setFont(&Digital4x78pt7b);
-         Disp->setTextColor(HIJAU);drawText(33, y-9,"MAGRIB"); 
-          Disp->setFont(&Font5x78pt7b);
-         Disp->setTextColor(KUNING);
-         drawText(33, y-6,magrib); 
-     
-       }
-       
-      if (jadwal == 7){
-         Disp->setFont(&Digital4x78pt7b);
-         Disp->setTextColor(HIJAU); drawText(33,y-9,"ISYA'");
-          Disp->setFont(&Font5x78pt7b);
-         Disp->setTextColor(KUNING);
-         drawText(33, y-6,isya);
-      }
+void drawText(uint16_t x, uint16_t y, const char *msg) {
+  Disp->setCursor(x, y);
+  // Disp->setTextColor(color);
+  Disp->print(msg);
+}
 
+void informasi(int address, int style_addr, int DrawAdd) {
+  if (!dwDo(DrawAdd)) return;
   
-     
- }
+  static uint32_t x;
+  if (reset_x != 0) { x = 0; reset_x = 0; }
 
- 
-void drawText(uint16_t x, uint16_t y,const char *msg)
-      {
-        Disp->setCursor(x,y);
-       // Disp->setTextColor(color);
-        Disp->print(msg);
-      }
-
- void informasi(int address,int speed,void menu(), int DrawAdd) {
-  
-   if (!dwDo(DrawAdd))return;
-    static uint32_t x;  
-    if (reset_x != 0) {x = 0; reset_x =0;}
   char data[255];
   for (int i = 0; i < 255; i++) {
     data[i] = EEPROM.read(address + i);
+    if (data[i] == '\0') break; 
   }
   String text = String(data);
-  static uint32_t y;
-  int full = ((text.length()*8)+Disp->width());
-  if((millis()-y)>speed){
-    if(x<full){
-    y=millis();
-    ++x;
-    }else{
-      dwDone(DrawAdd);
-      x=0;
+  if (text.length() == 0) { dwDone(DrawAdd); return; }
+
+  MessageStyle style;
+  EEPROM.get(style_addr, style);
+  if (style.color == 0xFFFF && style.font == 0xFF) { // Default
+    style.color = KUNING; style.font = 3; style.effect = 0; style.speed = 50;
+  }
+
+  // Set Font
+  if (style.font == 0) Disp->setFont(&Tahoma5pt7b);
+  else if (style.font == 1) Disp->setFont(&Tahoma8pt7b);
+  else if (style.font == 2) Disp->setFont(&Digital4x78pt7b);
+  else Disp->setFont(&Font5x78pt7b);
+  
+  Disp->setTextSize(style.size > 0 ? style.size : 1);
+  Disp->setTextColor(style.color);
+
+  // Calculate coordinates and animation
+  static uint32_t lastAnim;
+  int16_t x1, y1; uint16_t w, h;
+  Disp->getTextBounds(text.c_str(), 0, 0, &x1, &y1, &w, &h);
+  
+  if (style.effect == 0) { // SCROLL
+    int fullWidth = w + Disp->width();
+    if ((millis() - lastAnim) > style.speed) {
+      if (x < fullWidth) { lastAnim = millis(); ++x; }
+      else { dwDone(DrawAdd); x = 0; }
+    }
+    Disp->setCursor(Disp->width() - x, Disp->height() - 1);
+  } else if (style.effect == 1) { // STATIC
+    if (x == 0) x = millis(); // Reuse x as start time
+    if (millis() - x > 5000) { dwDone(DrawAdd); x = 0; }
+    Disp->setCursor((Disp->width() - w) / 2, Disp->height() - 1);
+  } else if (style.effect == 2) { // BLINK
+    if (x == 0) x = millis();
+    if (millis() - x > 5000) { dwDone(DrawAdd); x = 0; }
+    if ((millis() / 500) % 2 == 0) {
+       Disp->setCursor((Disp->width() - w) / 2, Disp->height() - 1);
+    } else {
+       Disp->setTextColor(HITAM);
     }
   }
-   Animasi_tanggal();
-   Disp->fillRect(0,0,64,16,HITAM);
-   Disp->fillRect(0,24,64,9,HITAM);
-   JamBesar();
-  
-   Disp->setFont(&Font5x78pt7b);
-   Disp->setTextColor(KUNING);
-   Disp->setCursor(Disp->width() - x,31);
-   Disp->print(text.c_str());
-  
-   jadwalSholat();
-    
+
+  Animasi_tanggal();
+  Disp->fillRect(0, 0, Disp->width(), 16, HITAM);
+  // Disp->fillRect(0, 24, Disp->width(), 9, HITAM); // Removing clearing that cuts text
+  JamBesar();
+
+  Disp->print(text.c_str());
+  if (style.flags & 1) { // Bold (pseudo-bold)
+      Disp->setCursor(Disp->getCursorX() - w - 1, Disp->getCursorY());
+      Disp->print(text.c_str());
+  }
+  jadwalSholat();
 }
 
+void blinkBlock(int DrawAdd) {
+  RtcDateTime now = Rtc.GetDateTime();
 
+  if (!dwDo(DrawAdd))
+    return;
 
+  static uint32_t lsRn;
+  static uint16_t ct, ct_l;
+  int mnt, scd;
+  uint32_t Tmr = millis();
+  char locBuff[6];
 
-
-
- void blinkBlock(int DrawAdd)
-  {
-    RtcDateTime now = Rtc.GetDateTime();
-  
-    if(!dwDo(DrawAdd)) return;
-
-    static uint32_t   lsRn;
-    static uint16_t   ct, ct_l;
-    int               mnt, scd;
-    uint32_t          Tmr = millis();
-    char              locBuff[6];
-
-    if(jumat)       {ct_l = Prm.JM * 60;}
-    else            {ct_l = Prm.SO * 60;}
-
-     
-    if((Tmr-lsRn)> 1000)
-      {   lsRn=Tmr;
-       
-        ct++;
-        }
-        
-   
-    if (ct> ct_l) 
-      { dwDone(DrawAdd);
-        azzan = false;
-        jumat = false;
-        ct = 0;
-      }
-
-
-      
+  if (jumat) {
+    ct_l = Prm.JM * 60;
+  } else {
+    ct_l = Prm.SO * 60;
   }
 
+  if ((Tmr - lsRn) > 1000) {
+    lsRn = Tmr;
 
-void drawAzzan(int DrawAdd)
-{
+    ct++;
+  }
+
+  if (ct > ct_l) {
+    dwDone(DrawAdd);
+    azzan = false;
+    jumat = false;
+    ct = 0;
+  }
+}
+
+void drawAzzan(int DrawAdd) {
   RtcDateTime now = Rtc.GetDateTime();
   // check RunSelector
-  if (!dwDo(DrawAdd)) return;
-  uint16_t           ct_limit = 390; ///390 //harus angka genap
-  static uint8_t    ct;
-  static uint32_t   lsRn;
-  uint32_t          Tmr = millis();
+  if (!dwDo(DrawAdd))
+    return;
+  uint16_t ct_limit = 390; /// 390 //harus angka genap
+  static uint8_t ct;
+  static uint32_t lsRn;
+  uint32_t Tmr = millis();
 
   if ((Tmr - lsRn) > 1000 and ct <= ct_limit)
 
   {
     lsRn = Tmr;
-    //DoSwap = true;
+    // DoSwap = true;
     ct++;
   }
-  if ((ct % 2) == 0)
-  {
+  if ((ct % 2) == 0) {
     Disp->setTextColor(PUTIH);
     Disp->setFont(&Tahoma5pt7b);
-    Disp->setCursor(0,25);
+    Disp->setCursor(0, 25);
     Disp->print(sholatN(SholatNow));
-    
-    if (ct <= 20)
-    {
-     digitalWrite(32, HIGH);
+
+    if (ct <= 20) {
+      digitalWrite(32, HIGH);
     }
+  } else {
+    digitalWrite(32, LOW);
   }
-  else
-  {
-   digitalWrite(32, LOW);
-  }
-  
+
   Disp->setFont(&Tahoma8pt7b);
-  Disp->setCursor(0,12);
+  Disp->setCursor(0, 12);
   Disp->setTextColor(MERAH);
   Disp->print("ADZAN");
 
+  // Handle Adzan Audio trigger (once per Adzan display cycle start)
+  if (ct == 1) {
+    int pIdx = -1;
+    if (SholatNow == 1)
+      pIdx = 0;
+    else if (SholatNow == 4)
+      pIdx = 1;
+    else if (SholatNow == 5)
+      pIdx = 2;
+    else if (SholatNow == 6)
+      pIdx = 3;
+    else if (SholatNow == 7)
+      pIdx = 4;
 
-
-  if ((Tmr - lsRn) > 500 and (ct > ct_limit))
-  { dwDone(DrawAdd);
-    ct = 0;
-   digitalWrite(32, LOW);
+    if (pIdx != -1 && PrmAudio.prayers[pIdx].a_en == 1 &&
+        PrmAudio.prayers[pIdx].a_trk > 0) {
+      myDFPlayer.play(PrmAudio.prayers[pIdx].a_trk);
+      digitalWrite(ACTIVE_PIN.RELAY, HIGH);
+    }
   }
 
+  if ((Tmr - lsRn) > 500 and (ct > ct_limit)) {
+    dwDone(DrawAdd);
+    ct = 0;
+    digitalWrite(32, LOW);
+  }
 }
 
+void drawIqomah1(int DrawAdd) // Countdown Iqomah (9 menit)
+{
+  // check RunSelector
+  RtcDateTime now = Rtc.GetDateTime();
+  if (!dwDo(DrawAdd))
+    return;
 
+  static uint32_t lsRn;
+  static uint32_t pMKedip;
+  uint32_t Tmr = millis();
+  static int ct;
+  int mnt, scd, cn_l;
+  char locBuff[6];
 
+  cn_l = (Iqomah[SholatNow] * 60);
 
-
-
-
-
-
-void drawIqomah1(int DrawAdd)  // Countdown Iqomah (9 menit)
-  {  
-    // check RunSelector
-     RtcDateTime now = Rtc.GetDateTime();
-    if(!dwDo(DrawAdd)) return;
-
-    static uint32_t   lsRn;
-     static uint32_t pMKedip;
-    uint32_t          Tmr = millis();
-    static int        ct;
-    int               mnt, scd,cn_l ;
-    char              locBuff[6];           
-    
-       
- 
-
-    
-    cn_l  = (Iqomah[SholatNow]*60);
-    
-    if((Tmr-lsRn) > 1000 and ct <=cn_l)
-      {
-          lsRn = Tmr;        
-          if (ct> (cn_l-2)) digitalWrite(BUZZ,HIGH);   // Buzzer on 2 seccon before Iqomah
-          ct++;
-          // DoSwap = true;   
-      }
-          
-          mnt = floor((cn_l-ct)/60); 
-          scd = (cn_l-ct)%60;
-          if(mnt>0) {
-          Disp->setFont(&Tahoma5pt7b);sprintf(locBuff,"%02d:%02d",mnt,scd);Disp->setTextColor(HIJAU);drawText(15, 22,locBuff);}
-          else {
-          Disp->setFont(&Tahoma5pt7b);sprintf(locBuff,"%02d",scd);Disp->setTextColor(HIJAU);drawText(30, 22,locBuff);}    
-          
-    
-               Disp->setFont(&Tahoma5pt7b);
-               Disp->setTextColor(MERAH);
-               drawText(9, 10,"IQOMAH");
-            
-    
-    if (ct > cn_l)
-      {
-       
-       dwDone(DrawAdd);
-       ct = 0;
-      digitalWrite(BUZZ,LOW);
-       
-      }
-      
- 
-   
+  if ((Tmr - lsRn) > 1000 and ct <= cn_l) {
+    lsRn = Tmr;
+    if (ct > (cn_l - 2))
+      digitalWrite(ACTIVE_PIN.BUZZ, ACTIVE_PIN.BUZZ_ON); // Buzzer on 2 seccon before Iqomah
+    ct++;
+    // DoSwap = true;
   }
 
-void JamBesar(){
+  mnt = floor((cn_l - ct) / 60);
+  scd = (cn_l - ct) % 60;
+  if (mnt > 0) {
+    Disp->setFont(&Tahoma5pt7b);
+    sprintf(locBuff, "%02d:%02d", mnt, scd);
+    Disp->setTextColor(HIJAU);
+    drawText(15, 22, locBuff);
+  } else {
+    Disp->setFont(&Tahoma5pt7b);
+    sprintf(locBuff, "%02d", scd);
+    Disp->setTextColor(HIJAU);
+    drawText(30, 22, locBuff);
+  }
+
+  Disp->setFont(&Tahoma5pt7b);
+  Disp->setTextColor(MERAH);
+  drawText(9, 10, "IQOMAH");
+
+  if (ct > cn_l) {
+
+    dwDone(DrawAdd);
+    ct = 0;
+    digitalWrite(ACTIVE_PIN.BUZZ, ACTIVE_PIN.BUZZ_OFF);
+  }
+}
+
+void JamBesar() {
   RtcDateTime now = Rtc.GetDateTime();
   islam();
   static uint32_t mKedip;
-  static boolean  kedip;
- 
-  char jam[3]; char menit[3]; char detik[3];
-  char tanggaL[3];char tahuN[10];
-  char out[20];char tgl[6];char tglh[3];
-  
-  
-  sprintf(jam,"%02d",now.Hour());
-  sprintf(menit,"%02d",now.Minute());
-  sprintf(detik,"%02d",now.Second());
-  
-  if(now.Second()%2==0){
-    Disp->drawCircle(16,4,1, HITAM);
-    Disp->drawCircle(16,10,1,HITAM);
-   
+  static boolean kedip;
+
+  char jam[3];
+  char menit[3];
+  char detik[3];
+  char tanggaL[3];
+  char tahuN[10];
+  char out[20];
+  char tgl[6];
+  char tglh[3];
+
+  sprintf(jam, "%02d", now.Hour());
+  sprintf(menit, "%02d", now.Minute());
+  sprintf(detik, "%02d", now.Second());
+
+  if (now.Second() % 2 == 0) {
+    Disp->drawCircle(16, 4, 1, HITAM);
+    Disp->drawCircle(16, 10, 1, HITAM);
+
   } else {
-    
-    Disp->drawCircle(16,4,1, PINK);
-    Disp->drawCircle(16,10,1,PINK);
+
+    Disp->drawCircle(16, 4, 1, PINK);
+    Disp->drawCircle(16, 10, 1, PINK);
   }
-  Disp->setCursor(1,16);
-  Disp->setFont(&Angka_6x15 ); 
-  Disp->setTextColor(MERAH); Disp->print(jam);
-  Disp->setCursor(19,16);
-  Disp->setTextColor(MERAH);Disp->print(menit);
+  Disp->setCursor(1, 16);
+  Disp->setFont(&Angka_6x15);
+  Disp->setTextColor(MERAH);
+  Disp->print(jam);
+  Disp->setCursor(19, 16);
+  Disp->setTextColor(MERAH);
+  Disp->print(menit);
 }
 
-void Animasi_tanggal(){
+void Animasi_tanggal() {
   RtcDateTime now = Rtc.GetDateTime();
   islam();
   static uint32_t x;
@@ -360,119 +404,166 @@ void Animasi_tanggal(){
   static uint32_t mT;
   char out[15];
   char thnH[6];
-  sprintf(out, "%02d %s",tanggalHijriah.tanggal,namaBulanHijriah[tanggalHijriah.bulan - 1]); 
-  sprintf(thnH, "%04dH", tanggalHijriah.tahun); 
+  sprintf(out, "%02d %s", tanggalHijriah.tanggal,
+          namaBulanHijriah[tanggalHijriah.bulan - 1]);
+  sprintf(thnH, "%04dH", tanggalHijriah.tahun);
   int width = Disp->width();
-  //sprintf(hari,"%s %s %02d - %02d - %04d ",weekDay[now.DayOfWeek()],namaHariPasaran[tanggalJawa.pasaran],now.Day(),now.Month(),now.Year());
- // String Hari = hari;
- if ((millis()-mT)>30)
-    {
-      if(x == 0 and y <8)
-        {
-          mT = millis();
-          y++;
-        }    
-    }
- if((millis()-mT)> 3000 and y == 8){x=1;}
- if( x == 1 and y >= 8)
-    {mT=millis();
+  // sprintf(hari,"%s %s %02d - %02d - %04d
+  // ",weekDay[now.DayOfWeek()],namaHariPasaran[tanggalJawa.pasaran],now.Day(),now.Month(),now.Year());
+  // String Hari = hari;
+  if ((millis() - mT) > 30) {
+    if (x == 0 and y < 8) {
+      mT = millis();
       y++;
-      }
- if((millis()- mT )< 5000 and x == 1 and y == 32){
-  j++;
-  y=0;
- }
- if(y == 0 and x == 1){x=0;}
+    }
+  }
+  if ((millis() - mT) > 3000 and y == 8) {
+    x = 1;
+  }
+  if (x == 1 and y >= 8) {
+    mT = millis();
+    y++;
+  }
+  if ((millis() - mT) < 5000 and x == 1 and y == 32) {
+    j++;
+    y = 0;
+  }
+  if (y == 0 and x == 1) {
+    x = 0;
+  }
   Disp->setFont(&Font5x78pt7b);
- 
- if(j>=4){j=0;}
 
- 
- if(j==0){
-  Disp->setCursor(0,30-y);
-  Disp->setTextColor(CIAN); 
-  Disp->print(weekDay[now.DayOfWeek()]);Disp->print(".");Disp->print(namaHariPasaran[tanggalJawa.pasaran]);
- }
-  if(j==1){
-    Disp->setCursor(3,30-y);
-    Disp->setTextColor(PINK); 
+  if (j >= 4) {
+    j = 0;
+  }
+
+  if (j == 0) {
+    Disp->setCursor(0, 30 - y);
+    Disp->setTextColor(CIAN);
+    Disp->print(weekDay[now.DayOfWeek()]);
+    Disp->print(".");
+    Disp->print(namaHariPasaran[tanggalJawa.pasaran]);
+  }
+  if (j == 1) {
+    Disp->setCursor(3, 30 - y);
+    Disp->setTextColor(PINK);
     Disp->print(now.Day());
     Disp->print("-");
     Disp->print(now.Month());
     Disp->print("-");
     Disp->print(now.Year());
- }
+  }
 
- if(j == 2){
-   Disp->setCursor(0,30-y);
-   Disp->setTextColor(HIJAU); 
-   Disp->print(out);
- }
+  if (j == 2) {
+    Disp->setCursor(0, 30 - y);
+    Disp->setTextColor(HIJAU);
+    Disp->print(out);
+  }
 
-  if(j == 3){
-   Disp->setCursor(16,30-y);
-   Disp->setTextColor(BIRU); 
-   Disp->print(thnH);
- }
-
+  if (j == 3) {
+    Disp->setCursor(16, 30 - y);
+    Disp->setTextColor(BIRU);
+    Disp->print(thnH);
+  }
 }
 
-void drawQori(int DrawAdd)
-{
-  if (!dwDo(DrawAdd)) return;
+void drawQori(int DrawAdd) {
+  if (!dwDo(DrawAdd))
+    return;
   static bool started = false;
+
+  // Get config for current prayer
+  if (SholatNow < 0 || SholatNow > 7) {
+    dwDone(DrawAdd);
+    return;
+  }
+  int pIdx = -1;
+  // Map SholatNow (1:Subuh, 4:Dzuhur, 5:Ashar, 6:Maghrib, 7:Isya) to 0..4
+  if (SholatNow == 1)
+    pIdx = 0;
+  else if (SholatNow == 4)
+    pIdx = 1;
+  else if (SholatNow == 5)
+    pIdx = 2;
+  else if (SholatNow == 6)
+    pIdx = 3;
+  else if (SholatNow == 7)
+    pIdx = 4;
+
+  if (pIdx == -1 || PrmAudio.prayers[pIdx].q_en == 0 ||
+      PrmAudio.prayers[pIdx].q_trk == 0) {
+    dwDone(DrawAdd);
+    return;
+  }
+
   if (!started) {
-    myDFPlayer.play(1); // Play Qori track 1
-    digitalWrite(ACTIVE_PIN.RELAY, HIGH); // Activate relay
+    myDFPlayer.play(PrmAudio.prayers[pIdx].q_trk);
+    digitalWrite(ACTIVE_PIN.RELAY, HIGH);
     started = true;
   }
   if (myDFPlayer.available()) {
     if (myDFPlayer.readType() == DFPlayerPlayFinished) {
-      digitalWrite(ACTIVE_PIN.RELAY, LOW); // Deactivate relay
+      digitalWrite(ACTIVE_PIN.RELAY, LOW);
       started = false;
       dwDone(DrawAdd);
     }
   }
 }
 
-void drawTarkhim(int DrawAdd)
-{
-  if (!dwDo(DrawAdd)) return;
+void drawTarkhim(int DrawAdd) {
+  if (!dwDo(DrawAdd))
+    return;
   static bool started = false;
+
+  int pIdx = -1;
+  if (SholatNow == 1)
+    pIdx = 0;
+  else if (SholatNow == 4)
+    pIdx = 1;
+  else if (SholatNow == 5)
+    pIdx = 2;
+  else if (SholatNow == 6)
+    pIdx = 3;
+  else if (SholatNow == 7)
+    pIdx = 4;
+
+  if (pIdx == -1 || PrmAudio.prayers[pIdx].t_en == 0 ||
+      PrmAudio.prayers[pIdx].t_trk == 0) {
+    dwDone(DrawAdd);
+    return;
+  }
+
   if (!started) {
-    myDFPlayer.play(2); // Play Tarkhim track 2
-    digitalWrite(ACTIVE_PIN.RELAY, HIGH); // Activate relay
+    myDFPlayer.play(PrmAudio.prayers[pIdx].t_trk);
+    digitalWrite(ACTIVE_PIN.RELAY, HIGH);
     started = true;
   }
   if (myDFPlayer.available()) {
     if (myDFPlayer.readType() == DFPlayerPlayFinished) {
-      digitalWrite(ACTIVE_PIN.RELAY, LOW); // Deactivate relay
+      digitalWrite(ACTIVE_PIN.RELAY, LOW);
       started = false;
       dwDone(DrawAdd);
     }
   }
 }
 
-void check_azzan(){
-  SholatNow  = -1;
-  for (int i = 0; i <= 7; i++)
-  {
+void check_azzan() {
+  SholatNow = -1;
+  for (int i = 0; i <= 7; i++) {
 
     if (i != 0 and i != 2 and i != 3) // bukan terbit dan bukan dhuha
     {
-if (floatnow >= sholatT[i])
-      {
+      if (floatnow >= sholatT[i]) {
         SholatNow = i;
-        if (!azzan and (floatnow > sholatT[i]) and (floatnow < (sholatT[i] + 0.03)))
-        {
-          if (daynow == 6 and SholatNow == 4 and Prm.MT == 1) {jumat = true;}
+        if (!azzan and (floatnow > sholatT[i]) and
+            (floatnow < (sholatT[i] + 0.03))) {
+          if (daynow == 6 and SholatNow == 4 and Prm.MT == 1) {
+            jumat = true;
+          }
           azzan = true;
           RunSel = 105; // Start with Qori
         }
       }
-
     }
   }
-
 }
- 

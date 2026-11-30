@@ -1,7 +1,6 @@
 #pragma once
 #include "Arduino.h"
-struct TanggalDanWaktu
-{
+struct TanggalDanWaktu {
   uint8_t detik;
   uint8_t menit;
   uint8_t jam;
@@ -11,29 +10,25 @@ struct TanggalDanWaktu
   uint8_t tahun;
 };
 
-struct TanggalE
-{
+struct TanggalE {
   uint8_t tanggal;
   uint8_t bulan;
   uint16_t tahun;
 };
 
-struct TanggalJawa
-{
+struct TanggalJawa {
   uint8_t pasaran;
   uint8_t wuku;
   uint8_t tanggal;
   uint8_t bulan;
   uint16_t tahun;
 };
-struct JamDanMenit
-{
+struct JamDanMenit {
   uint8_t jam;
   uint8_t menit;
 };
 
-typedef struct
-{
+typedef struct {
   uint8_t stt;
   float latitude;
   float longitude;
@@ -41,7 +36,7 @@ typedef struct
   float zonawaktu;
   uint8_t kecerahan;
   uint8_t ihyati;
-  uint8_t iqom1; 
+  uint8_t iqom1;
   uint8_t iqom4;
   uint8_t iqom5;
   uint8_t iqom6;
@@ -60,3 +55,35 @@ typedef struct
   uint8_t MT;
   uint8_t jumlah_panel;
 } struct_prm;
+
+struct PrayerAudio {
+  uint8_t q_trk;
+  uint8_t q_en;
+  uint8_t t_trk;
+  uint8_t t_en;
+  uint8_t a_trk;
+  uint8_t a_en;
+  uint8_t i_trk;
+  uint8_t i_en;
+  uint8_t res[2]; // Reserved
+};
+
+struct AudioConfig {
+  PrayerAudio prayers[5]; // 0:Subuh, 1:Dzuhur, 2:Ashar, 3:Maghrib, 4:Isya
+  uint8_t al_h, al_m, al_trk, al_en;
+  uint8_t sc_h, sc_m, sc_trk, sc_en;
+  uint8_t vol;
+  uint8_t res[7]; // Reserved
+};
+
+struct MessageStyle {
+  uint16_t color;  // RGB565
+  uint8_t font;    // 0: Tahoma5, 1: Tahoma8, 2: Digital, 3: Font5x7
+  uint8_t effect;  // 0: Scroll, 1: Static, 2: Blink
+  uint8_t speed;
+  uint8_t flags;   // bit 0: Bold, bit 1: Italic, bit 2: Underline
+  uint8_t size;    // Font size / scale
+  uint8_t res[3];  // Reserved
+};
+
+extern AudioConfig PrmAudio;

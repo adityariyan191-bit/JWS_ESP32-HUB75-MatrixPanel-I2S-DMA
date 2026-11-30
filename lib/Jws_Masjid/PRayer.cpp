@@ -277,8 +277,6 @@ uint8_t hariDariTanggal(TanggalDanWaktu tanggalDanWaktu) {
 void printKonversi(TanggalDanWaktu tanggalMasehi, TanggalE
                    tanggalHijriah, TanggalJawa tanggalJawa)
 {
-
-
-
-  ///end hijir voidku///////////////////////////////////////////////////
+  sprintf(HIJRIAH_STR, "%d %s %d", tanggalHijriah.tanggal, namaBulanHijriah[tanggalHijriah.bulan - 1], tanggalHijriah.tahun);
+  sprintf(JAWA_STR, "%s %s", namaHariPasaran[tanggalJawa.pasaran], namaBulanJawa[tanggalJawa.bulan - 1]);
 }

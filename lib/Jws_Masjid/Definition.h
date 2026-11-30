@@ -46,6 +46,8 @@ struct pin_config_t {
   int CLK;
 
   int BUZZ;
+  int BUZZ_ON;
+  int BUZZ_OFF;
   int SDA;
   int SCL;
 
@@ -63,6 +65,16 @@ extern pin_config_t PCB_A;
 // KONFIGURASI PCB B
 // ===================================
 extern pin_config_t PCB_B;
+
+// ===================================
+// KONFIGURASI PCB C
+// ===================================
+extern pin_config_t PCB_C;
+
+// ===================================
+// KONFIGURASI PCB D
+// ===================================
+extern pin_config_t PCB_D;
 
 
  

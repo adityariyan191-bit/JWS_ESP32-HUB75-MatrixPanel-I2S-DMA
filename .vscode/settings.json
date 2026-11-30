@@ -9,5 +9,9 @@
         "string_view": "cpp",
         "initializer_list": "cpp",
         "regex": "cpp"
-    }
+    },
+    "clangd.arguments": [
+        "--compile-commands-dir=d:/Documents/PlatformIO/Projects/jam p05_Al-Barokah/.cache/clangd",
+        "--query-driver=C:/.platformio/packages/toolchain-*/bin/*,C:/.platformio/packages/tool-*/bin/*"
+    ]
 }
