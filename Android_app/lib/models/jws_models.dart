@@ -573,15 +573,23 @@ class JwsDeviceInfo {
   final int freeHeapBytes;
   final int flashSizeBytes;
   final String ssid;
+  final String deviceId;
+  final String cloudUrl;
+  final bool autoOta;
+  final bool staConnected;
   final String hijriStr;
   final String jawaStr;
 
   const JwsDeviceInfo({
-    this.version = 'v1.3.0',
+    this.version = 'v1.4.0',
     this.uptimeSeconds = 0,
     this.freeHeapBytes = 0,
     this.flashSizeBytes = 0,
     this.ssid = 'AL_BAROKAH_JWS',
+    this.deviceId = '',
+    this.cloudUrl = '',
+    this.autoOta = false,
+    this.staConnected = false,
     this.hijriStr = '',
     this.jawaStr = '',
   });
@@ -596,14 +604,91 @@ class JwsDeviceInfo {
   }
 
   factory JwsDeviceInfo.fromJson(Map<String, dynamic> json) => JwsDeviceInfo(
-        version: json['version']?.toString() ?? 'v1.3.0',
+        version: json['version']?.toString() ?? 'v1.4.0',
         uptimeSeconds: (json['uptime'] as num?)?.toInt() ?? 0,
         freeHeapBytes: (json['free_heap'] as num?)?.toInt() ?? 0,
         flashSizeBytes: (json['flash_size'] as num?)?.toInt() ?? 0,
         ssid: json['ssid']?.toString() ?? 'AL_BAROKAH_JWS',
+        deviceId: json['device_id']?.toString() ?? '',
+        cloudUrl: json['cloud_url']?.toString() ?? '',
+        autoOta: ((json['auto_ota'] as num?)?.toInt() ?? 0) == 1,
+        staConnected: json['sta_connected'] == true,
         hijriStr: json['h_str']?.toString() ?? '',
         jawaStr: json['j_str']?.toString() ?? '',
       );
+}
+
+class PortalReleaseSummary {
+  final String id;
+  final String version;
+  final int versionCode;
+  final String sha256;
+  final int sizeBytes;
+  final String downloadUrl;
+  final String changelog;
+  final String minCompatibleVersion;
+
+  const PortalReleaseSummary({
+    required this.id,
+    required this.version,
+    this.versionCode = 1,
+    required this.sha256,
+    required this.sizeBytes,
+    required this.downloadUrl,
+    required this.changelog,
+    required this.minCompatibleVersion,
+  });
+}
+
+class PortalManifest {
+  final String protocolVersion;
+  final bool compatible;
+  final String compatibilityReason;
+  final PortalReleaseSummary? latestFirmware;
+  final PortalReleaseSummary? latestApp;
+
+  const PortalManifest({
+    required this.protocolVersion,
+    required this.compatible,
+    required this.compatibilityReason,
+    this.latestFirmware,
+    this.latestApp,
+  });
+
+  factory PortalManifest.fromJson(Map<String, dynamic> json) {
+    final fw = json['latestFirmware'] as Map<String, dynamic>?;
+    final app = json['latestApp'] as Map<String, dynamic>?;
+    final compat = json['compatibility'] as Map<String, dynamic>?;
+
+    return PortalManifest(
+      protocolVersion: json['protocolVersion']?.toString() ?? '',
+      compatible: compat?['compatible'] != false,
+      compatibilityReason: compat?['reason']?.toString() ?? 'OK',
+      latestFirmware: fw == null
+          ? null
+          : PortalReleaseSummary(
+              id: fw['id']?.toString() ?? '',
+              version: fw['version']?.toString() ?? '',
+              sha256: fw['sha256']?.toString() ?? '',
+              sizeBytes: (fw['sizeBytes'] as num?)?.toInt() ?? 0,
+              downloadUrl: fw['downloadUrl']?.toString() ?? '',
+              changelog: fw['changelog']?.toString() ?? '',
+              minCompatibleVersion: fw['minAppVersion']?.toString() ?? '1.0.0',
+            ),
+      latestApp: app == null
+          ? null
+          : PortalReleaseSummary(
+              id: app['id']?.toString() ?? '',
+              version: app['versionName']?.toString() ?? '',
+              versionCode: (app['versionCode'] as num?)?.toInt() ?? 1,
+              sha256: app['sha256']?.toString() ?? '',
+              sizeBytes: (app['sizeBytes'] as num?)?.toInt() ?? 0,
+              downloadUrl: app['downloadUrl']?.toString() ?? '',
+              changelog: app['changelog']?.toString() ?? '',
+              minCompatibleVersion: app['minFirmwareVersion']?.toString() ?? 'v1.3.0',
+            ),
+    );
+  }
 }
 
 class WifiNetworkItem {

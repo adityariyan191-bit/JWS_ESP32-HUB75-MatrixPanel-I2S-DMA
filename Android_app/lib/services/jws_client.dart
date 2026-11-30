@@ -266,4 +266,99 @@ class JwsClient {
       client.close(force: true);
     }
   }
+
+  Future<void> saveCloudConfig({
+    required String cloudUrl,
+    required bool autoOta,
+  }) async {
+    await _postJson('/api/cloud', {'cloud_url': cloudUrl, 'auto_ota': autoOta ? 1 : 0}, timeoutMs: 5000);
+  }
+
+  Future<String> triggerCloudOta() async {
+    final json = await _postJson('/api/cloud/ota', {}, timeoutMs: 45000);
+    return json['message']?.toString() ?? 'OK';
+  }
+
+  Future<String> triggerCloudSync() async {
+    final json = await _postJson('/api/cloud/sync', {}, timeoutMs: 12000);
+    return json['message']?.toString() ?? 'Tersinkron';
+  }
+
+  static String _normalizeBaseUrl(String baseUrl) {
+    var clean = baseUrl.trim();
+    while (clean.endsWith('/')) {
+      clean = clean.substring(0, clean.length - 1);
+    }
+    if (!clean.startsWith('http://') && !clean.startsWith('https://')) {
+      clean = 'https://$clean';
+    }
+    return clean;
+  }
+
+  Future<PortalManifest> fetchPortalManifest(String portalUrl) async {
+    final uri = Uri.parse('${_normalizeBaseUrl(portalUrl)}/api/public/manifest');
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+    try {
+      final req = await client.getUrl(uri).timeout(const Duration(seconds: 10));
+      final resp = await req.close().timeout(const Duration(seconds: 10));
+      final body = await resp.transform(utf8.decoder).join();
+      if (resp.statusCode != 200) {
+        throw HttpException('Portal HTTP ${resp.statusCode}: $body');
+      }
+      return PortalManifest.fromJson(jsonDecode(body) as Map<String, dynamic>);
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Future<File> downloadPortalBinary({
+    required String url,
+    required String savePath,
+    required void Function(double progress) onProgress,
+  }) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+    try {
+      final req = await client.getUrl(Uri.parse(url)).timeout(const Duration(seconds: 15));
+      final resp = await req.close().timeout(const Duration(seconds: 60));
+      if (resp.statusCode != 200) {
+        throw HttpException('Download gagal (HTTP ${resp.statusCode})');
+      }
+      final total = resp.contentLength;
+      final outFile = File(savePath);
+      final sink = outFile.openWrite();
+      var received = 0;
+      await for (final chunk in resp) {
+        sink.add(chunk);
+        received += chunk.length;
+        if (total > 0) onProgress((received / total).clamp(0.0, 1.0));
+      }
+      await sink.close();
+      return outFile;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Future<Map<String, dynamic>> syncDeviceWithPortal({
+    required String portalUrl,
+    required Map<String, dynamic> payload,
+  }) async {
+    final uri = Uri.parse('${_normalizeBaseUrl(portalUrl)}/api/public/device/sync');
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+    try {
+      final req = await client.postUrl(uri).timeout(const Duration(seconds: 10));
+      req.headers.contentType = ContentType.json;
+      final bytes = utf8.encode(jsonEncode(payload));
+      req.contentLength = bytes.length;
+      req.add(bytes);
+      final resp = await req.close().timeout(const Duration(seconds: 10));
+      final body = await resp.transform(utf8.decoder).join();
+      if (resp.statusCode != 200) {
+        throw HttpException('Sync gagal (${resp.statusCode}): $body');
+      }
+      return jsonDecode(body) as Map<String, dynamic>;
+    } finally {
+      client.close(force: true);
+    }
+  }
 }

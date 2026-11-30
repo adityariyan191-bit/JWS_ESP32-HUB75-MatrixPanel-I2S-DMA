@@ -79,6 +79,35 @@ void main() {
       expect(parsed.volume, 25);
       expect(parsed.prayers.length, 5);
     });
+
+    test('parses PortalManifest JSON from Web Portal', () {
+      final m = PortalManifest.fromJson({
+        'protocolVersion': '2026.11',
+        'compatibility': {'compatible': true, 'reason': 'OK'},
+        'latestFirmware': {
+          'id': 'fw-1',
+          'version': 'v1.4.0',
+          'sha256': 'abc',
+          'sizeBytes': 1024,
+          'downloadUrl': 'https://jws.test/fw.bin',
+          'changelog': 'Cloud OTA',
+          'minAppVersion': '1.0.0',
+        },
+        'latestApp': {
+          'id': 'apk-1',
+          'versionName': '1.1.0',
+          'versionCode': 2,
+          'sha256': 'def',
+          'sizeBytes': 2048,
+          'downloadUrl': 'https://jws.test/app.apk',
+          'changelog': 'Portal Sync',
+          'minFirmwareVersion': 'v1.4.0',
+        },
+      });
+      expect(m.compatible, true);
+      expect(m.latestFirmware?.version, 'v1.4.0');
+      expect(m.latestApp?.version, '1.1.0');
+    });
   });
 
   group('AuthController RBAC', () {

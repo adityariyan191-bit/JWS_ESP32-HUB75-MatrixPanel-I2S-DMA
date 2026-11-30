@@ -130,6 +130,14 @@ class PlatformBridge {
     );
   }
 
+  Future<bool> openUrl(String url) async {
+    try {
+      return await _method.invokeMethod<bool>('openUrl', {'url': url}) ?? false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
   Stream<double> compassHeadingStream() {
     return _compass.receiveBroadcastStream().map((e) => (e as num).toDouble());
   }

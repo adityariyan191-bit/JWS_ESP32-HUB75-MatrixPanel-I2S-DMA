@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -13,6 +14,9 @@ class JwsController extends ChangeNotifier {
   static const String _ipKey = 'jws_ip_address';
   static const String _portKey = 'jws_tcp_port';
   static const String _wifiPwKey = 'jws_wifi_passwords';
+  static const String _portalUrlKey = 'jws_portal_url';
+  static const String _cachedFwPathKey = 'jws_cached_fw_path';
+  static const String _cachedFwVerKey = 'jws_cached_fw_ver';
 
   final SharedPreferences _prefs;
   final PlatformBridge platform;
@@ -20,6 +24,10 @@ class JwsController extends ChangeNotifier {
 
   String _ipAddress = JwsProtocol.defaultIp;
   int _port = JwsProtocol.defaultPort;
+  String _portalUrl = 'https://jws.albarokah.my.id';
+  String? _cachedFirmwarePath;
+  String? _cachedFirmwareVersion;
+  PortalManifest? _portalManifest;
   Map<String, String> _savedWifiPasswords = {};
 
   bool _isWifiConnected = false;
@@ -45,6 +53,10 @@ class JwsController extends ChangeNotifier {
 
   String get ipAddress => _ipAddress;
   int get port => _port;
+  String get portalUrl => _portalUrl;
+  String? get cachedFirmwarePath => _cachedFirmwarePath;
+  String? get cachedFirmwareVersion => _cachedFirmwareVersion;
+  PortalManifest? get portalManifest => _portalManifest;
   Map<String, String> get savedWifiPasswords => Map.unmodifiable(_savedWifiPasswords);
   bool get isWifiConnected => _isWifiConnected;
   String? get connectedSsid => _connectedSsid;
@@ -63,6 +75,13 @@ class JwsController extends ChangeNotifier {
   Future<void> init() async {
     _ipAddress = _prefs.getString(_ipKey) ?? JwsProtocol.defaultIp;
     _port = _prefs.getInt(_portKey) ?? JwsProtocol.defaultPort;
+    _portalUrl = _prefs.getString(_portalUrlKey) ?? 'https://jws.albarokah.my.id';
+    _cachedFirmwarePath = _prefs.getString(_cachedFwPathKey);
+    _cachedFirmwareVersion = _prefs.getString(_cachedFwVerKey);
+    if (_cachedFirmwarePath != null && !File(_cachedFirmwarePath!).existsSync()) {
+      _cachedFirmwarePath = null;
+      _cachedFirmwareVersion = null;
+    }
     client.ip = _ipAddress;
     client.port = _port;
 
@@ -497,6 +516,108 @@ class JwsController extends ChangeNotifier {
     _setBusy(true);
     try {
       await client.uploadOta(binFile: File(filePath), onProgress: onProgress);
+    } finally {
+      _setBusy(false);
+    }
+  }
+
+  Future<void> setPortalUrl(String url) async {
+    final clean = url.trim();
+    if (clean.isEmpty) return;
+    _portalUrl = clean;
+    await _prefs.setString(_portalUrlKey, clean);
+    notifyListeners();
+  }
+
+  Future<PortalManifest> checkPortalUpdates() async {
+    _setBusy(true);
+    try {
+      await platform.unbindWifi();
+      final manifest = await client.fetchPortalManifest(_portalUrl);
+      _portalManifest = manifest;
+      notifyListeners();
+      return manifest;
+    } finally {
+      _setBusy(false);
+    }
+  }
+
+  Future<void> downloadPortalFirmwareToCache(
+    PortalReleaseSummary fw,
+    void Function(double progress) onProgress,
+  ) async {
+    _setBusy(true);
+    try {
+      final outPath = '${Directory.systemTemp.path}/jws_portal_${fw.version}.bin';
+      final file = await client.downloadPortalBinary(
+        url: fw.downloadUrl,
+        savePath: outPath,
+        onProgress: onProgress,
+      );
+      if (fw.sha256.isNotEmpty) {
+        final digest = sha256.convert(await file.readAsBytes()).toString();
+        if (digest.toLowerCase() != fw.sha256.toLowerCase()) {
+          await file.delete();
+          throw const FormatException('Checksum SHA-256 firmware tidak cocok');
+        }
+      }
+      _cachedFirmwarePath = file.path;
+      _cachedFirmwareVersion = fw.version;
+      await _prefs.setString(_cachedFwPathKey, file.path);
+      await _prefs.setString(_cachedFwVerKey, fw.version);
+      notifyListeners();
+    } finally {
+      _setBusy(false);
+    }
+  }
+
+  Future<void> saveEspCloudConfig({
+    required String cloudUrl,
+    required bool autoOta,
+  }) async {
+    _setBusy(true);
+    try {
+      await client.saveCloudConfig(cloudUrl: cloudUrl, autoOta: autoOta);
+      await syncAll();
+    } finally {
+      _setBusy(false);
+    }
+  }
+
+  Future<String> triggerEspCloudOta() async {
+    _setBusy(true);
+    try {
+      return await client.triggerCloudOta();
+    } finally {
+      _setBusy(false);
+    }
+  }
+
+  Future<void> pushSnapshotToPortal() async {
+    _setBusy(true);
+    try {
+      await client.syncDeviceWithPortal(
+        portalUrl: _portalUrl,
+        payload: {
+          'deviceId': _deviceInfo.deviceId.isNotEmpty ? _deviceInfo.deviceId : 'JWS-ANDROID',
+          'name': _settings.messages['n_masjid']?.isNotEmpty == true
+              ? _settings.messages['n_masjid']
+              : 'JWS Al-Barokah',
+          'firmwareVersion': _deviceInfo.version,
+          'appVersion': '1.0.0+1',
+          'pcbType': _settings.pcbConfig,
+          'ipAddress': _ipAddress,
+          'updatedBy': 'android',
+          'settingsSnapshot': {
+            'kecerahan': _settings.brightness,
+            'iqom1': _settings.iqomSubuh,
+            'iqom4': _settings.iqomDzuhur,
+            'iqom5': _settings.iqomAshar,
+            'iqom6': _settings.iqomMaghrib,
+            'iqom7': _settings.iqomIsya,
+          },
+        },
+      );
     } finally {
       _setBusy(false);
     }

@@ -84,6 +84,16 @@ class MainActivity : FlutterActivity() {
                 "discoverJws" -> discoverJws(result)
                 "getLocation" -> getCurrentLocation(result)
                 "pickBinFile" -> pickBinFile(result)
+                "openUrl" -> {
+                    val url = call.argument<String>("url") ?: ""
+                    if (url.isBlank()) {
+                        result.error("INVALID_URL", "URL kosong", null)
+                    } else {
+                        val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))
+                        startActivity(intent)
+                        result.success(true)
+                    }
+                }
                 else -> result.notImplemented()
             }
         }
