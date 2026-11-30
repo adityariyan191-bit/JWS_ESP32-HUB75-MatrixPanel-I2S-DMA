@@ -1,0 +1,246 @@
+export const PROTOCOL_VERSION = '2026.11';
+
+export interface FirmwareRelease {
+  id: string;
+  version: string;
+  pcbType: string; // 'all' | '1' | '2' | '3' | '4'
+  minAppVersion: string;
+  changelog: string;
+  fileName: string;
+  storedName: string;
+  sizeBytes: number;
+  sha256: string;
+  downloads: number;
+  createdAt: string;
+}
+
+export interface AppRelease {
+  id: string;
+  versionName: string;
+  versionCode: number;
+  minFirmwareVersion: string;
+  changelog: string;
+  fileName: string;
+  storedName: string;
+  sizeBytes: number;
+  sha256: string;
+  downloads: number;
+  createdAt: string;
+}
+
+export interface JwsPackageItem {
+  id: string;
+  name: string;
+  panelSpec: string;
+  description: string;
+  basePriceIdr: number;
+  defaultPanelCount: number;
+  pricePerExtraPanelIdr: number;
+  features: string[];
+  popular?: boolean;
+  active: boolean;
+}
+
+export interface JwsModuleAddon {
+  id: string;
+  name: string;
+  category: 'audio' | 'hardware' | 'sensor' | 'enclosure' | 'service';
+  description: string;
+  priceIdr: number;
+  active: boolean;
+}
+
+export interface DomainCloudflareSettings {
+  domain: string;
+  cloudflareProxied: boolean;
+  sslMode: 'full_strict' | 'full' | 'flexible';
+  backendPort: number;
+  upstreamHost: string;
+  cfZoneId: string;
+  cfRecordType: 'A' | 'CNAME';
+  cfTargetIpOrHost: string;
+  cfApiTokenConfigured: boolean;
+  lastCfSyncAt: string | null;
+  lastCfStatus: string | null;
+}
+
+export interface SyncedDevice {
+  deviceId: string;
+  name: string;
+  firmwareVersion: string;
+  appVersion: string;
+  pcbType: number;
+  ipAddress: string;
+  pendingOtaVersion: string | null;
+  settingsSnapshot: Record<string, unknown> | null;
+  audioSnapshot: Record<string, unknown> | null;
+  lastSeenAt: string;
+  updatedBy: 'esp32' | 'android' | 'web';
+}
+
+export interface JwsOrder {
+  id: string;
+  customerName: string;
+  mosqueName: string;
+  phone: string;
+  packageId: string;
+  packageName: string;
+  panelCount: number;
+  moduleIds: string[];
+  totalPriceIdr: number;
+  notes: string;
+  status: 'Baru' | 'Diproses' | 'Selesai';
+  createdAt: string;
+}
+
+export function normalizeSemver(raw: string): [number, number, number] {
+  const cleaned = raw.trim().replace(/^v/i, '').split('+')[0].split('-')[0];
+  const parts = cleaned.split('.').map((p) => Number.parseInt(p, 10) || 0);
+  return [parts[0] ?? 0, parts[1] ?? 0, parts[2] ?? 0];
+}
+
+export function compareSemver(a: string, b: string): number {
+  const pa = normalizeSemver(a);
+  const pb = normalizeSemver(b);
+  for (let i = 0; i < 3; i++) {
+    if (pa[i] > pb[i]) return 1;
+    if (pa[i] < pb[i]) return -1;
+  }
+  return 0;
+}
+
+export function checkCompatibility(params: {
+  firmwareVersion: string;
+  appVersion: string;
+  minAppVersion?: string;
+  minFirmwareVersion?: string;
+}): { compatible: boolean; reason: string } {
+  const { firmwareVersion, appVersion, minAppVersion, minFirmwareVersion } = params;
+  if (minAppVersion && compareSemver(appVersion, minAppVersion) < 0) {
+    return {
+      compatible: false,
+      reason: `Aplikasi (${appVersion}) lebih lama dari minimum (${minAppVersion})`,
+    };
+  }
+  if (minFirmwareVersion && compareSemver(firmwareVersion, minFirmwareVersion) < 0) {
+    return {
+      compatible: false,
+      reason: `Firmware (${firmwareVersion}) lebih lama dari minimum (${minFirmwareVersion})`,
+    };
+  }
+  return { compatible: true, reason: 'Firmware & Aplikasi tersinkron penuh' };
+}
+
+export const DEFAULT_PACKAGES: JwsPackageItem[] = [
+  {
+    id: 'pkg-p10-compact',
+    name: 'JWS P10 Compact',
+    panelSpec: 'P10 32x16 Single/Dual Color (1/4 Scan)',
+    description: 'Paket ekonomis untuk mushola & surau dengan jam besar, jadwal 5 waktu, dan running text.',
+    basePriceIdr: 1350000,
+    defaultPanelCount: 2,
+    pricePerExtraPanelIdr: 225000,
+    features: [
+      'Controller ESP32 WiFi AP/STA + RTC DS3231',
+      'Kontrol via Aplikasi Android & Web Portal',
+      'Update Firmware OTA Jarak Jauh',
+    ],
+    active: true,
+  },
+  {
+    id: 'pkg-p5-indoor',
+    name: 'JWS P5 Full Color HD',
+    panelSpec: 'P5 RGB 64x32 (1/16 Scan)',
+    description: 'Tampilan penuh warna tajam dengan multi-slot info, kalender Hijriah & Jawa, serta animasi halus.',
+    basePriceIdr: 2450000,
+    defaultPanelCount: 2,
+    pricePerExtraPanelIdr: 450000,
+    features: [
+      'Panel P5 RGB High Brightness Indoor',
+      '6 Slot Pesan Kustom Warna RGB565',
+      'Sinkronisasi Otomatis Aplikasi + Cloud OTA',
+    ],
+    popular: true,
+    active: true,
+  },
+  {
+    id: 'pkg-p5-masjid-raya',
+    name: 'JWS P5 Masjid Raya Pro',
+    panelSpec: 'P5 RGB 64x32 Chain (3–4 Panel)',
+    description: 'Paket lengkap masjid besar beserta modul audio murottal otomatis dan kontrol amplifier.',
+    basePriceIdr: 3650000,
+    defaultPanelCount: 3,
+    pricePerExtraPanelIdr: 450000,
+    features: [
+      '3 Panel P5 RGB Lebar (192x32 px)',
+      'PCB Tipe B/D Siap Relay Amplifier & Buzzer',
+      'Garansi Hardware 1 Tahun & Setup Awal',
+    ],
+    active: true,
+  },
+];
+
+export const DEFAULT_MODULES: JwsModuleAddon[] = [
+  {
+    id: 'mod-dfplayer',
+    name: 'Modul Audio DFPlayer Mini + MicroSD',
+    category: 'audio',
+    description: 'Pemutar MP3 otomatis untuk Qori, Tarkhim, Adzan, dan Alarm Harian (20 track).',
+    priceIdr: 185000,
+    active: true,
+  },
+  {
+    id: 'mod-relay-amp',
+    name: 'Modul Relay Amplifier Otomatis',
+    category: 'hardware',
+    description: 'Menyalakan & mematikan amplifier toa masjid otomatis saat audio sholat berbunyi.',
+    priceIdr: 120000,
+    active: true,
+  },
+  {
+    id: 'mod-rtc-ds3231',
+    name: 'RTC Presisi Tinggi DS3231 + Baterai',
+    category: 'sensor',
+    description: 'Menjaga akurasi jam tetap berjalan saat listrik padam bertahun-tahun.',
+    priceIdr: 75000,
+    active: true,
+  },
+  {
+    id: 'mod-pcb-pro',
+    name: 'Upgrade PCB Multi-Driver Tipe B',
+    category: 'hardware',
+    description: 'Board PCB terintegrasi port HUB75, I2C, DFPlayer UART, buzzer & relay.',
+    priceIdr: 165000,
+    active: true,
+  },
+  {
+    id: 'mod-frame-alu',
+    name: 'Frame Aluminium Hitam + Akrilik Anti-Silau',
+    category: 'enclosure',
+    description: 'Casing kokoh siap gantung dinding masjid dengan filter akrilik gelap.',
+    priceIdr: 420000,
+    active: true,
+  },
+  {
+    id: 'mod-install',
+    name: 'Jasa Kalibrasi & Pemasangan Lokasi',
+    category: 'service',
+    description: 'Pemasangan di masjid, kalibrasi koordinat GPS, WiFi bridge, dan pelatihan takmir.',
+    priceIdr: 350000,
+    active: true,
+  },
+];
+
+export const DEFAULT_DOMAIN_SETTINGS: DomainCloudflareSettings = {
+  domain: 'jws.albarokah.my.id',
+  cloudflareProxied: true,
+  sslMode: 'full_strict',
+  backendPort: 4000,
+  upstreamHost: '127.0.0.1',
+  cfZoneId: '',
+  cfRecordType: 'A',
+  cfTargetIpOrHost: '',
+  cfApiTokenConfigured: false,
+  lastCfSyncAt: null,
+  lastCfStatus: null,
+};
