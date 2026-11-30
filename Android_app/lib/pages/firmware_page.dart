@@ -18,6 +18,8 @@ class FirmwarePage extends StatefulWidget {
 
 class _FirmwarePageState extends State<FirmwarePage> {
   late final TextEditingController _portalUrlCtrl;
+  late final TextEditingController _portalEmailCtrl;
+  late final TextEditingController _portalPwCtrl;
   late final TextEditingController _licenseCtrl;
   bool _autoOta = false;
   bool _autoOtaInitialized = false;
@@ -31,12 +33,16 @@ class _FirmwarePageState extends State<FirmwarePage> {
   void initState() {
     super.initState();
     _portalUrlCtrl = TextEditingController(text: widget.jws.portalUrl);
+    _portalEmailCtrl = TextEditingController(text: widget.jws.portalEmail ?? '');
+    _portalPwCtrl = TextEditingController();
     _licenseCtrl = TextEditingController();
   }
 
   @override
   void dispose() {
     _portalUrlCtrl.dispose();
+    _portalEmailCtrl.dispose();
+    _portalPwCtrl.dispose();
     _licenseCtrl.dispose();
     super.dispose();
   }
@@ -228,6 +234,77 @@ class _FirmwarePageState extends State<FirmwarePage> {
                       hintText: 'https://jws.aljannah.my.id',
                     ),
                   ),
+                  const SizedBox(height: 10),
+                  if (widget.jws.isPortalLoggedIn)
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        Text(
+                          'Portal terautentikasi: ${widget.jws.portalEmail ?? '-'}',
+                          style: TextStyle(
+                            color: context.statusColors.success,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: widget.jws.isBusy
+                              ? null
+                              : () => widget.jws.logoutPortalAccount(),
+                          child: const Text('Keluar Portal'),
+                        ),
+                      ],
+                    )
+                  else ...[
+                    TextField(
+                      controller: _portalEmailCtrl,
+                      keyboardType: TextInputType.emailAddress,
+                      decoration: const InputDecoration(
+                        labelText: 'Email Portal Web (untuk unduh .bin terproteksi)',
+                        hintText: 'customer@masjid.id',
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: _portalPwCtrl,
+                      obscureText: true,
+                      decoration: const InputDecoration(labelText: 'Password Portal Web'),
+                    ),
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      onPressed: widget.jws.isBusy
+                          ? null
+                          : () async {
+                              await widget.jws.setPortalUrl(_portalUrlCtrl.text);
+                              try {
+                                await widget.jws.loginPortalAccount(
+                                  _portalEmailCtrl.text,
+                                  _portalPwCtrl.text,
+                                );
+                                _portalPwCtrl.clear();
+                                if (builderCtx.mounted) {
+                                  showAppSnackBar(
+                                    builderCtx,
+                                    'Login Portal berhasil',
+                                    isSuccess: true,
+                                  );
+                                }
+                              } catch (e) {
+                                if (builderCtx.mounted) {
+                                  showAppSnackBar(
+                                    builderCtx,
+                                    'Login Portal gagal: $e',
+                                    isError: true,
+                                  );
+                                }
+                              }
+                            },
+                      icon: const Icon(Icons.login_rounded, size: 18),
+                      label: const Text('Masuk Akun Portal'),
+                    ),
+                  ],
                   const SizedBox(height: 10),
                   Wrap(
                     spacing: 8,

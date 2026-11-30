@@ -15,6 +15,8 @@ class JwsController extends ChangeNotifier {
   static const String _portKey = 'jws_tcp_port';
   static const String _wifiPwKey = 'jws_wifi_passwords';
   static const String _portalUrlKey = 'jws_portal_url';
+  static const String _portalTokenKey = 'jws_portal_token';
+  static const String _portalEmailKey = 'jws_portal_email';
   static const String _cachedFwPathKey = 'jws_cached_fw_path';
   static const String _cachedFwVerKey = 'jws_cached_fw_ver';
 
@@ -25,6 +27,8 @@ class JwsController extends ChangeNotifier {
   String _ipAddress = JwsProtocol.defaultIp;
   int _port = JwsProtocol.defaultPort;
   String _portalUrl = 'https://jws.aljannah.my.id';
+  String? _portalToken;
+  String? _portalEmail;
   String? _cachedFirmwarePath;
   String? _cachedFirmwareVersion;
   PortalManifest? _portalManifest;
@@ -54,6 +58,9 @@ class JwsController extends ChangeNotifier {
   String get ipAddress => _ipAddress;
   int get port => _port;
   String get portalUrl => _portalUrl;
+  String? get portalToken => _portalToken;
+  String? get portalEmail => _portalEmail;
+  bool get isPortalLoggedIn => _portalToken != null && _portalToken!.isNotEmpty;
   String? get cachedFirmwarePath => _cachedFirmwarePath;
   String? get cachedFirmwareVersion => _cachedFirmwareVersion;
   PortalManifest? get portalManifest => _portalManifest;
@@ -76,6 +83,8 @@ class JwsController extends ChangeNotifier {
     _ipAddress = _prefs.getString(_ipKey) ?? JwsProtocol.defaultIp;
     _port = _prefs.getInt(_portKey) ?? JwsProtocol.defaultPort;
     _portalUrl = _prefs.getString(_portalUrlKey) ?? 'https://jws.aljannah.my.id';
+    _portalToken = _prefs.getString(_portalTokenKey);
+    _portalEmail = _prefs.getString(_portalEmailKey);
     _cachedFirmwarePath = _prefs.getString(_cachedFwPathKey);
     _cachedFirmwareVersion = _prefs.getString(_cachedFwVerKey);
     if (_cachedFirmwarePath != null && !File(_cachedFirmwarePath!).existsSync()) {
@@ -542,6 +551,35 @@ class JwsController extends ChangeNotifier {
     }
   }
 
+  Future<void> loginPortalAccount(String email, String password) async {
+    _setBusy(true);
+    try {
+      await platform.unbindWifi();
+      final res = await client.loginPortal(
+        portalUrl: _portalUrl,
+        email: email,
+        password: password,
+      );
+      _portalToken = res['token']?.toString();
+      _portalEmail = res['email']?.toString() ?? email.trim();
+      if (_portalToken != null) {
+        await _prefs.setString(_portalTokenKey, _portalToken!);
+        await _prefs.setString(_portalEmailKey, _portalEmail!);
+      }
+      notifyListeners();
+    } finally {
+      _setBusy(false);
+    }
+  }
+
+  Future<void> logoutPortalAccount() async {
+    _portalToken = null;
+    _portalEmail = null;
+    await _prefs.remove(_portalTokenKey);
+    await _prefs.remove(_portalEmailKey);
+    notifyListeners();
+  }
+
   Future<void> downloadPortalFirmwareToCache(
     PortalReleaseSummary fw,
     void Function(double progress) onProgress,
@@ -549,10 +587,15 @@ class JwsController extends ChangeNotifier {
     _setBusy(true);
     try {
       final outPath = '${Directory.systemTemp.path}/jws_portal_${fw.version}.bin';
+      final sep = fw.downloadUrl.contains('?') ? '&' : '?';
+      final urlWithDevice = _deviceInfo.deviceId.isNotEmpty
+          ? '${fw.downloadUrl}${sep}deviceId=${Uri.encodeQueryComponent(_deviceInfo.deviceId)}'
+          : fw.downloadUrl;
       final file = await client.downloadPortalBinary(
-        url: fw.downloadUrl,
+        url: urlWithDevice,
         savePath: outPath,
         onProgress: onProgress,
+        bearerToken: _portalToken,
       );
       if (fw.sha256.isNotEmpty) {
         final digest = sha256.convert(await file.readAsBytes()).toString();

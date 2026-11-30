@@ -315,14 +315,43 @@ class JwsClient {
     }
   }
 
+  Future<Map<String, dynamic>> loginPortal({
+    required String portalUrl,
+    required String email,
+    required String password,
+  }) async {
+    final uri = Uri.parse('${_normalizeBaseUrl(portalUrl)}/api/auth/login');
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+    try {
+      final req = await client.postUrl(uri).timeout(const Duration(seconds: 10));
+      req.headers.contentType = ContentType.json;
+      final bytes = utf8.encode(jsonEncode({'email': email.trim(), 'password': password}));
+      req.contentLength = bytes.length;
+      req.add(bytes);
+      final resp = await req.close().timeout(const Duration(seconds: 10));
+      final body = await resp.transform(utf8.decoder).join();
+      final decoded = jsonDecode(body) as Map<String, dynamic>;
+      if (resp.statusCode < 200 || resp.statusCode >= 300) {
+        throw HttpException(decoded['error']?.toString() ?? 'Login portal HTTP ${resp.statusCode}');
+      }
+      return decoded;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
   Future<File> downloadPortalBinary({
     required String url,
     required String savePath,
     required void Function(double progress) onProgress,
+    String? bearerToken,
   }) async {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
     try {
       final req = await client.getUrl(Uri.parse(url)).timeout(const Duration(seconds: 15));
+      if (bearerToken != null && bearerToken.isNotEmpty) {
+        req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $bearerToken');
+      }
       final resp = await req.close().timeout(const Duration(seconds: 60));
       if (resp.statusCode != 200) {
         throw HttpException('Download gagal (HTTP ${resp.statusCode})');

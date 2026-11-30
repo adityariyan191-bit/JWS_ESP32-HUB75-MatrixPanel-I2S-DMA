@@ -127,6 +127,23 @@ test('backend API supports RBAC 3 role, HMAC licensing, DRAFT->PUBLISHED workflo
     assert.equal(statusJson.licensed, true);
     assert.equal(statusJson.activationCode, license.activationCode);
 
+    // Download firmware publik anonim ditolak 401
+    const anonDl = await fetch(`${baseUrl}/api/public/download/firmware/${draftFw.id}`);
+    assert.equal(anonDl.status, 401);
+
+    // Perangkat tak berlisensi ditolak 403 di /api/firmware/check
+    const unregCheck = await fetch(`${baseUrl}/api/firmware/check?device_id=JWS-UNKNOWN-0001`);
+    assert.equal(unregCheck.status, 403);
+
+    // Perangkat berlisensi aktif mendapat signed OTA URL & bisa mengunduh
+    const licCheck = await fetch(`${baseUrl}/api/firmware/check?device_id=JWS-A4CF12-89B0&current_version=140`);
+    assert.equal(licCheck.status, 200);
+    const licCheckJson = (await licCheck.json()) as { updateAvailable: boolean; url: string };
+    assert.equal(licCheckJson.updateAvailable, true);
+    const signedDl = await fetch(licCheckJson.url);
+    assert.equal(signedDl.status, 200);
+    assert.equal(Buffer.from(await signedDl.arrayBuffer()).toString(), 'ESP32-DRAFT-FIRMWARE-BYTES');
+
     // Customer dapat mengunduh firmware PUBLISHED untuk perangkat berlisensinya
     const dlBin = await fetch(
       `${baseUrl}/api/customer/firmware/${draftFw.id}/download?deviceId=JWS-A4CF12-89B0`,
@@ -134,6 +151,28 @@ test('backend API supports RBAC 3 role, HMAC licensing, DRAFT->PUBLISHED workflo
     );
     assert.equal(dlBin.status, 200);
     assert.equal(Buffer.from(await dlBin.arrayBuffer()).toString(), 'ESP32-DRAFT-FIRMWARE-BYTES');
+
+    // Revoke lisensi memblokir status Zero-Touch & firmware download
+    const revRes = await fetch(`${baseUrl}/api/admin/licenses/JWS-A4CF12-89B0/revoke`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ revoked: true }),
+    });
+    assert.equal(revRes.status, 200);
+    const revStatus = await (await fetch(`${baseUrl}/api/device/status?id=JWS-A4CF12-89B0`)).json() as {
+      licensed: boolean;
+      activationCode: string | null;
+    };
+    assert.equal(revStatus.licensed, false);
+    assert.equal(revStatus.activationCode, null);
+    assert.equal((await fetch(licCheckJson.url)).status, 403);
+
+    // Pulihkan kembali sebelum uji push config Customer
+    await fetch(`${baseUrl}/api/admin/licenses/JWS-A4CF12-89B0/revoke`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ revoked: false }),
+    });
 
     // 5. Customer push config JWS ke STA queue -> ESP32 sync menerimanya & ack
     const cfgPush = await fetch(`${baseUrl}/api/customer/devices/JWS-A4CF12-89B0/config`, {

@@ -134,7 +134,8 @@ bool performCloudOta(String &statusOut) {
   }
 
   if (code != 200) {
-    String fallbackUrl = cloudUrl + "/api/public/firmware/latest?pcb=" + String(pcb);
+    String fallbackUrl = cloudUrl + "/api/public/firmware/latest?pcb=" + String(pcb) +
+                         "&device_id=" + devId;
     if (!beginHttpWithUrl(http, plain, tls, fallbackUrl)) {
       statusOut = "Gagal koneksi ke URL portal";
       return false;
@@ -394,7 +395,8 @@ void handleWebSyncLoop() {
       setLedStatusBanner("CONNECTING WIFI...", 0, true);
       return;
     }
-    if (!gInitialSyncDone || (nowMs - gLastSyncAt) >= STA_SYNC_INTERVAL_MS) {
+    const uint32_t interval = licenseManager.isActivated() ? STA_SYNC_INTERVAL_MS : STA_UNLICENSED_POLL_MS;
+    if (!gInitialSyncDone || (nowMs - gLastSyncAt) >= interval) {
       gInitialSyncDone = true;
       gLastSyncAt = nowMs;
       String msg;

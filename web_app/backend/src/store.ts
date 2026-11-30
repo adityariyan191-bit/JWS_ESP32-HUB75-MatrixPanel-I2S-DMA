@@ -177,6 +177,7 @@ export class PortalStore {
           versionCode: f.versionCode ?? Math.max(100, 140 - idx),
           hardwareVariant: f.hardwareVariant || 'ESP32_HUB75',
           minLicensedTier: f.minLicensedTier || 'STD',
+          channel: f.channel || 'Stable',
           status: f.status || 'PUBLISHED',
           uploadedBy: f.uploadedBy || 'admin@aljannah.id',
         }));
@@ -284,6 +285,20 @@ export class PortalStore {
       .toUpperCase()
       .slice(0, 16);
     return `${rawHex.slice(0, 4)}-${rawHex.slice(4, 8)}-${rawHex.slice(8, 12)}-${rawHex.slice(12, 16)}`;
+  }
+
+  signDeviceDownload(deviceId: string, firmwareId: string): string {
+    return crypto
+      .createHmac('sha256', this.db.licenseSecret)
+      .update(`dl:${deviceId.trim().toUpperCase()}:${firmwareId}`)
+      .digest('hex')
+      .slice(0, 24);
+  }
+
+  verifyDeviceDownload(deviceId: string, firmwareId: string, sig: string): boolean {
+    const expected = this.signDeviceDownload(deviceId, firmwareId);
+    if (!sig || sig.length !== expected.length) return false;
+    return crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected));
   }
 
   signToken(user: Pick<StoredPortalUser, 'id' | 'email' | 'role'>): string {

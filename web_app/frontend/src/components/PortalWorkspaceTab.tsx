@@ -71,6 +71,7 @@ export function PortalWorkspaceTab({
   const [fwVersionCode, setFwVersionCode] = useState('150');
   const [fwVariant, setFwVariant] = useState('ESP32_HUB75');
   const [fwTier, setFwTier] = useState<LicenseTier>('STD');
+  const [fwChannel, setFwChannel] = useState<'Stable' | 'Beta' | 'VIP'>('Stable');
   const [fwPcb, setFwPcb] = useState('all');
   const [fwChangelog, setFwChangelog] = useState('');
   const [fwFile, setFwFile] = useState<File | null>(null);
@@ -286,6 +287,7 @@ export function PortalWorkspaceTab({
       fd.append('versionCode', fwVersionCode);
       fd.append('hardwareVariant', fwVariant);
       fd.append('minLicensedTier', fwTier);
+      fd.append('channel', fwChannel);
       fd.append('pcbType', fwPcb);
       fd.append('changelog', fwChangelog);
       fd.append('file', fwFile);
@@ -402,14 +404,28 @@ export function PortalWorkspaceTab({
                 />
               </div>
             </div>
-            <div className="field">
-              <label>Changelog</label>
-              <input
-                className="input"
-                value={fwChangelog}
-                onChange={(e) => setFwChangelog(e.target.value)}
-                placeholder="Catatan perubahan firmware..."
-              />
+            <div className="grid-2">
+              <div className="field">
+                <label>Release Channel</label>
+                <select
+                  className="select"
+                  value={fwChannel}
+                  onChange={(e) => setFwChannel(e.target.value as 'Stable' | 'Beta' | 'VIP')}
+                >
+                  <option value="Stable">Stable</option>
+                  <option value="Beta">Beta</option>
+                  <option value="VIP">Customer VIP</option>
+                </select>
+              </div>
+              <div className="field">
+                <label>Changelog</label>
+                <input
+                  className="input"
+                  value={fwChangelog}
+                  onChange={(e) => setFwChangelog(e.target.value)}
+                  placeholder="Catatan perubahan firmware..."
+                />
+              </div>
             </div>
             <button type="submit" className="btn btn-primary" disabled={!fwFile}>
               <Upload size={16} /> Kirim ke Review Super Admin (DRAFT)
@@ -506,7 +522,25 @@ export function PortalWorkspaceTab({
         <div className="card stack">
           <div className="row">
             <Send size={20} color="var(--info)" />
-            <h3 style={{ margin: 0 }}>Kirim Konfigurasi ke ESP32 (Mode STA)</h3>
+            <h3 style={{ margin: 0 }}>Simulasi &amp; Push Config ke ESP32 (Mode STA)</h3>
+          </div>
+          <div className="led-bezel" aria-label="Simulasi Panel LED Customer">
+            <div className="led-matrix-grid stack" style={{ gap: 10 }}>
+              <div className="row between" style={{ fontSize: '0.78rem', color: '#94a3b8' }}>
+                <span className="mono">{cfgMasjid || 'JWS AL-JANNAH'}</span>
+                <span className="mono">
+                  IQOMAH {cfgIqom1}m • BRIGHT {cfgBrightness}/255
+                </span>
+              </div>
+              <div className="led-clock" style={{ fontSize: 'clamp(1.35rem, 3vw, 2rem)' }}>
+                {cfgMasjid || 'MASJID AL-JANNAH'}
+              </div>
+              <div className="led-marquee-wrap">
+                <span className="led-marquee-text">
+                  {cfgInfo1 || 'Selamat Datang di Masjid Al-JANNAH'}
+                </span>
+              </div>
+            </div>
           </div>
           <form onSubmit={pushConfig} className="stack">
             <div className="field">

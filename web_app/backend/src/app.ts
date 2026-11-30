@@ -143,6 +143,8 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
         return;
       }
 
+      const rawChan = parsed.fields.channel;
+      const channel = rawChan === 'Beta' || rawChan === 'VIP' ? rawChan : 'Stable';
       const rel: FirmwareRelease = {
         id: `fw-${crypto.randomBytes(5).toString('hex')}`,
         version,
@@ -151,6 +153,7 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
         pcbType: parsed.fields.pcbType || 'all',
         minAppVersion: parsed.fields.minAppVersion || '1.0.0',
         minLicensedTier: parsed.fields.minLicensedTier === 'PRO' ? 'PRO' : 'STD',
+        channel,
         status: forcedStatus,
         uploadedBy: actorEmail,
         changelog: parsed.fields.changelog || 'Pembaruan firmware JWS',
@@ -232,6 +235,10 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
   // Compact endpoint for ESP32 StaticJsonDocument<512>
   app.get('/api/public/firmware/latest', (req, res) => {
     const pcb = req.query.pcb?.toString() || 'all';
+    const devId = (req.query.device_id?.toString() || '').trim().toUpperCase();
+    const lic = devId
+      ? store.snapshot.licenses.find((l) => l.deviceId.toUpperCase() === devId && !l.revoked)
+      : undefined;
     const published = store.snapshot.firmwares.filter((f) => f.status === 'PUBLISHED');
     const fw = published.find((f) => f.pcbType === pcb || f.pcbType === 'all') ?? published[0];
     if (!fw) {
@@ -239,13 +246,16 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
       return;
     }
     const baseUrl = `${req.protocol}://${req.get('host')}`;
+    const signedUrl = lic
+      ? `${baseUrl}/api/public/download/firmware/${fw.id}?device_id=${encodeURIComponent(lic.deviceId)}&sig=${store.signDeviceDownload(lic.deviceId, fw.id)}`
+      : null;
     res.json({
       version: fw.version,
       versionCode: fw.versionCode,
       size: fw.sizeBytes,
       sha256: fw.sha256,
       minApp: fw.minAppVersion,
-      url: `${baseUrl}/api/public/download/firmware/${fw.id}`,
+      url: signedUrl,
     });
   });
 
@@ -286,11 +296,11 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
     const lic = devId
       ? store.snapshot.licenses.find((l) => l.deviceId.toUpperCase() === devId)
       : undefined;
-    if (lic?.revoked) {
-      res.status(403).json({ error: 'Lisensi perangkat dicabut' });
+    if (!lic || lic.revoked) {
+      res.status(403).json({ error: 'Device Not Licensed' });
       return;
     }
-    const devTierRank = tierRank(lic?.tier ?? 'STD');
+    const devTierRank = tierRank(lic.tier);
     const published = store.snapshot.firmwares.filter(
       (f) => f.status === 'PUBLISHED' && tierRank(f.minLicensedTier) <= devTierRank,
     );
@@ -304,6 +314,7 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
     const updateAvailable =
       Boolean(devRecord?.pendingOtaVersion && devRecord.pendingOtaVersion === fw.version) ||
       fw.versionCode > curVer;
+    const sig = store.signDeviceDownload(lic.deviceId, fw.id);
 
     res.json({
       updateAvailable,
@@ -311,11 +322,11 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
       versionCode: fw.versionCode,
       size: fw.sizeBytes,
       sha256: fw.sha256,
-      url: `${baseUrl}/api/public/download/firmware/${fw.id}`,
+      url: `${baseUrl}/api/public/download/firmware/${fw.id}?device_id=${encodeURIComponent(lic.deviceId)}&sig=${sig}`,
     });
   });
 
-  // --- Downloads ---
+  // --- Downloads (Diproteksi JWT/Lisensi atau Signature Perangkat STA) ---
   app.get('/api/public/download/firmware/:id', async (req, res) => {
     const db = store.snapshot;
     const published = db.firmwares.filter((f) => f.status === 'PUBLISHED');
@@ -327,6 +338,42 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
       res.status(404).json({ error: 'Firmware PUBLISHED tidak ditemukan' });
       return;
     }
+
+    const actor = resolveActor(req);
+    const qDevId = (req.query.device_id?.toString() || req.query.deviceId?.toString() || '').trim().toUpperCase();
+    const qSig = (req.query.sig?.toString() || '').trim();
+
+    if (qDevId && qSig) {
+      const lic = db.licenses.find((l) => l.deviceId.toUpperCase() === qDevId);
+      if (
+        !lic ||
+        lic.revoked ||
+        !store.verifyDeviceDownload(qDevId, target.id, qSig) ||
+        tierRank(lic.tier) < tierRank(target.minLicensedTier)
+      ) {
+        res.status(403).json({ error: 'Signature atau lisensi perangkat tidak valid' });
+        return;
+      }
+    } else if (actor) {
+      if (actor.role === 'CUSTOMER') {
+        const lic = db.licenses.find(
+          (l) =>
+            l.ownerUserId === actor.userId &&
+            (!qDevId || l.deviceId.toUpperCase() === qDevId) &&
+            !l.revoked,
+        );
+        if (!lic || tierRank(lic.tier) < tierRank(target.minLicensedTier)) {
+          res.status(403).json({ error: 'Diperlukan perangkat berlisensi aktif yang sesuai' });
+          return;
+        }
+      }
+    } else {
+      res.status(401).json({
+        error: 'Unduhan firmware diproteksi. Silakan login atau sertakan kredensial perangkat berlisensi.',
+      });
+      return;
+    }
+
     const filePath = path.join(store.firmwareDir, path.basename(target.storedName));
     if (!fs.existsSync(filePath)) {
       res.status(404).json({ error: 'File biner firmware hilang di server' });

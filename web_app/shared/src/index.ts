@@ -2,6 +2,7 @@ export const PROTOCOL_VERSION = '2026.11';
 
 export type PortalRole = 'CUSTOMER' | 'PROGRAMMER' | 'SUPER_ADMIN';
 export type FirmwareReleaseStatus = 'DRAFT' | 'PUBLISHED' | 'DEPRECATED';
+export type ReleaseChannel = 'Stable' | 'Beta' | 'VIP';
 export type LicenseTier = 'STD' | 'PRO';
 
 export interface PortalUser {
@@ -53,6 +54,7 @@ export interface FirmwareRelease {
   pcbType: string; // 'all' | '1' | '2' | '3' | '4'
   minAppVersion: string;
   minLicensedTier: LicenseTier;
+  channel?: ReleaseChannel;
   status: FirmwareReleaseStatus;
   uploadedBy: string;
   changelog: string;

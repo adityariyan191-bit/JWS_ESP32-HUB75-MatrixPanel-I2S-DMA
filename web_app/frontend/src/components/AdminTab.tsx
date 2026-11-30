@@ -50,6 +50,7 @@ export function AdminTab({ manifest, token, user, onLogin, onLogout, onRefresh }
   const [fwVersion, setFwVersion] = useState('v1.5.0');
   const [fwVersionCode, setFwVersionCode] = useState('150');
   const [fwTier, setFwTier] = useState<LicenseTier>('STD');
+  const [fwChannel, setFwChannel] = useState<'Stable' | 'Beta' | 'VIP'>('Stable');
   const [fwPcb, setFwPcb] = useState('all');
   const [fwMinApp, setFwMinApp] = useState('1.0.0');
   const [fwLog, setFwLog] = useState('');
@@ -202,6 +203,7 @@ export function AdminTab({ manifest, token, user, onLogin, onLogout, onRefresh }
     fd.append('version', fwVersion);
     fd.append('versionCode', fwVersionCode);
     fd.append('minLicensedTier', fwTier);
+    fd.append('channel', fwChannel);
     fd.append('pcbType', fwPcb);
     fd.append('minAppVersion', fwMinApp);
     fd.append('changelog', fwLog);
@@ -301,7 +303,7 @@ export function AdminTab({ manifest, token, user, onLogin, onLogout, onRefresh }
                   </select>
                 </div>
               </div>
-              <div className="grid-2">
+              <div className="grid-3">
                 <div className="field">
                   <label>Target PCB</label>
                   <select className="select" value={fwPcb} onChange={(e) => setFwPcb(e.target.value)}>
@@ -310,6 +312,18 @@ export function AdminTab({ manifest, token, user, onLogin, onLogout, onRefresh }
                     <option value="2">PCB Tipe B</option>
                     <option value="3">PCB Tipe C</option>
                     <option value="4">PCB Tipe D</option>
+                  </select>
+                </div>
+                <div className="field">
+                  <label>Channel</label>
+                  <select
+                    className="select"
+                    value={fwChannel}
+                    onChange={(e) => setFwChannel(e.target.value as 'Stable' | 'Beta' | 'VIP')}
+                  >
+                    <option value="Stable">Stable</option>
+                    <option value="Beta">Beta</option>
+                    <option value="VIP">VIP</option>
                   </select>
                 </div>
                 <div className="field">
@@ -538,14 +552,48 @@ export function AdminTab({ manifest, token, user, onLogin, onLogout, onRefresh }
             <hr style={{ borderColor: 'var(--border)', width: '100%' }} />
             <div className="stack">
               {users.map((u) => (
-                <div key={u.id} className="stat-chip row between">
-                  <div>
-                    <strong>{u.name}</strong>
-                    <div className="muted mono" style={{ fontSize: '0.8rem' }}>
-                      {u.email} • Kuota {u.licenseQuota}
+                <div key={u.id} className="stat-chip stack" style={{ gap: 8 }}>
+                  <div className="row between">
+                    <div>
+                      <strong>{u.name}</strong>
+                      <div className="muted mono" style={{ fontSize: '0.8rem' }}>
+                        {u.email}
+                      </div>
+                    </div>
+                    <span className="pill pill-info">{u.role}</span>
+                  </div>
+                  <div className="row between">
+                    <span className="muted" style={{ fontSize: '0.82rem' }}>
+                      Kuota Lisensi: <strong>{u.licenseQuota}</strong>
+                    </span>
+                    <div className="row">
+                      <button
+                        type="button"
+                        className="btn"
+                        disabled={u.licenseQuota <= 0}
+                        onClick={async () => {
+                          await portalApi.updateUser(token, u.id, {
+                            licenseQuota: Math.max(0, u.licenseQuota - 1),
+                          });
+                          await loadAdminData();
+                        }}
+                      >
+                        -1 Kuota
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        onClick={async () => {
+                          await portalApi.updateUser(token, u.id, {
+                            licenseQuota: u.licenseQuota + 1,
+                          });
+                          await loadAdminData();
+                        }}
+                      >
+                        +1 Kuota
+                      </button>
                     </div>
                   </div>
-                  <span className="pill pill-info">{u.role}</span>
                 </div>
               ))}
             </div>
