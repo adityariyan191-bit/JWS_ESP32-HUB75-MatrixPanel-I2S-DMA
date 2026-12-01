@@ -422,26 +422,26 @@ class JwsPinoutConfig {
     this.lat = 26,
     this.oe = 25,
     this.clk = 22,
-    this.buzz = 12,
-    this.buzzOn = 0,
-    this.buzzOff = 1,
+    this.buzz = 23,
+    this.buzzOn = 1,
+    this.buzzOff = 0,
     this.sda = 33,
     this.scl = 32,
-    this.rxd2 = 14,
-    this.txd2 = 13,
-    this.relay = -1,
+    this.rxd2 = 13,
+    this.txd2 = 14,
+    this.relay = 12,
     this.switchPin = 34,
   });
 
   factory JwsPinoutConfig.preset(int pcbType) {
     return switch (pcbType) {
-      2 => const JwsPinoutConfig(
-          buzz: 23,
-          buzzOn: 1,
-          buzzOff: 0,
-          rxd2: 13,
-          txd2: 14,
-          relay: 12,
+      1 => const JwsPinoutConfig(
+          buzz: 12,
+          buzzOn: 0,
+          buzzOff: 1,
+          rxd2: 14,
+          txd2: 13,
+          relay: -1,
         ),
       3 => const JwsPinoutConfig(
           buzz: 12,
@@ -451,6 +451,7 @@ class JwsPinoutConfig {
           scl: 13,
           rxd2: 14,
           txd2: 27,
+          relay: -1,
         ),
       4 => const JwsPinoutConfig(
           buzz: 23,
@@ -460,8 +461,9 @@ class JwsPinoutConfig {
           scl: 33,
           rxd2: 1,
           txd2: -1,
+          relay: -1,
         ),
-      _ => const JwsPinoutConfig(),
+      _ => const JwsPinoutConfig(), // Default: PCB Tipe B (PCB Hijau)
     };
   }
 
@@ -517,7 +519,7 @@ class JwsPinoutConfig {
     );
   }
 
-  factory JwsPinoutConfig.fromJson(Map<String, dynamic>? json, {int fallbackPcb = 1}) {
+  factory JwsPinoutConfig.fromJson(Map<String, dynamic>? json, {int fallbackPcb = 2}) {
     final base = JwsPinoutConfig.preset(fallbackPcb);
     if (json == null) return base;
     int p(String key, int def) => (json[key] as num?)?.toInt() ?? def;
@@ -696,7 +698,7 @@ class JwsSettings {
     this.apSsid = 'AL_JANNAH_JWS',
     this.apPassword = '123456789',
     this.hideSsid = false,
-    this.pcbConfig = 1,
+    this.pcbConfig = 2,
     this.pins = const JwsPinoutConfig(),
     this.panelWidth = 64,
     this.panelHeight = 32,
@@ -785,7 +787,7 @@ class JwsSettings {
     final lat = (json['latitude'] as num?)?.toDouble();
     final lon = (json['longitude'] as num?)?.toDouble();
     final tz = (json['zonawaktu'] as num?)?.toDouble();
-    final pcb = ((json['pcb_config'] as num?)?.toInt() ?? 1).clamp(1, 5);
+    final pcb = ((json['pcb_config'] as num?)?.toInt() ?? 2).clamp(1, 5);
 
     return JwsSettings(
       latitude: (lat != null && lat != 0.0) ? lat : -6.1751,
@@ -923,7 +925,7 @@ class JwsDeviceInfo {
     this.hasWifiCreds = false,
     this.mode = 'AP',
     this.switchPin = 34,
-    this.pcbConfig = 1,
+    this.pcbConfig = 2,
     this.bootCount = 0,
     this.deviceId = '',
     this.isLicensed = true,
@@ -955,7 +957,7 @@ class JwsDeviceInfo {
         hasWifiCreds: json['has_wifi_creds'] == true,
         mode: json['mode']?.toString() ?? 'AP',
         switchPin: (json['switch_pin'] as num?)?.toInt() ?? 34,
-        pcbConfig: ((json['pcb_config'] as num?)?.toInt() ?? 1).clamp(1, 5),
+        pcbConfig: ((json['pcb_config'] as num?)?.toInt() ?? 2).clamp(1, 5),
         bootCount: (json['boot_count'] as num?)?.toInt() ?? 0,
         deviceId: json['device_id']?.toString() ?? '',
         isLicensed: json['is_licensed'] == null ? true : json['is_licensed'] == true,

@@ -69,8 +69,8 @@ export function PortalWorkspaceTab({
   const [cfgBundleExtra, setCfgBundleExtra] = useState<Partial<PendingJwsConfig> | null>(null);
 
   // State unggah rilis Programmer
-  const [fwVersion, setFwVersion] = useState('v1.5.0');
-  const [fwVersionCode, setFwVersionCode] = useState('150');
+  const [fwVersion, setFwVersion] = useState('v1.6.1');
+  const [fwVersionCode, setFwVersionCode] = useState('161');
   const [fwVariant, setFwVariant] = useState('ESP32_HUB75');
   const [fwTier, setFwTier] = useState<LicenseTier>('STD');
   const [fwChannel, setFwChannel] = useState<'Stable' | 'Beta' | 'VIP'>('Stable');
@@ -368,7 +368,7 @@ export function PortalWorkspaceTab({
       info1: cfgInfo1,
       iqom1: Number.parseInt(cfgIqom1, 10) || 12,
       kecerahan: Number.parseInt(cfgBrightness, 10) || 200,
-      pcb_config: cfgBundleExtra?.pcb_config ?? 1,
+      pcb_config: cfgBundleExtra?.pcb_config ?? 2,
       panel_width: cfgBundleExtra?.panel_width ?? 64,
       panel_height: cfgBundleExtra?.panel_height ?? 32,
       panel_count: cfgBundleExtra?.panel_count ?? 2,
@@ -494,8 +494,8 @@ export function PortalWorkspaceTab({
                 <label>Target PCB</label>
                 <select className="select" value={fwPcb} onChange={(e) => setFwPcb(e.target.value)}>
                   <option value="all">Semua PCB (A–D)</option>
-                  <option value="1">PCB Tipe A</option>
-                  <option value="2">PCB Tipe B</option>
+                  <option value="1">PCB Tipe A (Microten)</option>
+                  <option value="2">PCB Tipe B (PCB Hijau)</option>
                   <option value="3">PCB Tipe C</option>
                   <option value="4">PCB Tipe D</option>
                 </select>

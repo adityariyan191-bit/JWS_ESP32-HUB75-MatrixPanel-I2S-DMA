@@ -112,6 +112,14 @@ void main() {
     });
 
     test('memvalidasi pinout GPIO anti-brick dan menghasilkan jws_config.json lengkap', () {
+      // Bawaan default adalah PCB Tipe B (PCB Hijau): Buzzer 23, Relay 12, RXD2 13, TXD2 14
+      const defSettings = JwsSettings();
+      expect(defSettings.pcbConfig, 2);
+      expect(defSettings.pins.buzz, 23);
+      expect(defSettings.pins.relay, 12);
+      expect(defSettings.pins.rxd2, 13);
+      expect(defSettings.pins.txd2, 14);
+
       for (int pcb = 1; pcb <= 4; pcb++) {
         expect(JwsPinoutConfig.preset(pcb).validate(strictConflict: false), isNull);
       }

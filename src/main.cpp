@@ -34,10 +34,12 @@ RtcDS3231<TwoWire> Rtc(Wire);
 // ===================================
 // KONFIGURASI PCB BAWAAN
 // Pengaturan awal untuk board yang baru di-flash pertama kali.
-// 1 = PCB Tipe A (Bawaan lama)
-// 2 = PCB Tipe B
+// 1 = PCB Tipe A (Microten)
+// 2 = PCB Tipe B (PCB Hijau - Bawaan)
 // ===================================
-#define DEFAULT_PCB 1
+#ifndef DEFAULT_PCB
+#define DEFAULT_PCB 2
+#endif
 
 // ===================================
 // KONFIGURASI PCB A

@@ -11,14 +11,14 @@ module.exports = {
       max_memory_restart: '300M',
       env: {
         NODE_ENV: 'production',
-        HOST: '127.0.0.1',
+        HOST: '0.0.0.0',
         PORT: 4000,
         DATA_DIR: '/opt/jws-portal-data',
         FRONTEND_DIST: `${__dirname}/frontend/dist`,
       },
       env_production: {
         NODE_ENV: 'production',
-        HOST: '127.0.0.1',
+        HOST: '0.0.0.0',
         PORT: 4000,
         DATA_DIR: '/opt/jws-portal-data',
         FRONTEND_DIST: `${__dirname}/frontend/dist`,

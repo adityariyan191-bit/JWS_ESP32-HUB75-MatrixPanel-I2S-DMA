@@ -36,7 +36,7 @@ const spawnBg = (label, cmd, args, extraEnv = {}) => {
   return child;
 };
 
-console.log('Starting JWS Backend (http://127.0.0.1:4000) & React Frontend (http://localhost:5173)...');
+console.log('Starting JWS Backend (http://0.0.0.0:4000) & React Frontend (http://0.0.0.0:5173)...');
 const [tscCmd, tscArgs] = npmExecArgs([
   'exec',
   '--workspace=backend',
@@ -47,8 +47,8 @@ const [tscCmd, tscArgs] = npmExecArgs([
 ]);
 spawnBg('backend-tsc', tscCmd, tscArgs);
 spawnBg('backend', process.execPath, ['--watch', 'backend/dist/server.js'], {
-  HOST: '127.0.0.1',
-  PORT: '4000',
+  HOST: process.env.HOST || '0.0.0.0',
+  PORT: process.env.PORT || '4000',
 });
 const [feCmd, feArgs] = npmExecArgs(['run', 'dev', '--workspace=frontend']);
 spawnBg('frontend', feCmd, feArgs);

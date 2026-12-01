@@ -33,7 +33,7 @@ class _SistemPageState extends State<SistemPage> {
   bool _scanningEsp = false;
 
   bool _buzzer = true;
-  int _pcbType = 1;
+  int _pcbType = 2;
   JwsPinoutConfig _customPins = const JwsPinoutConfig();
   bool _useDefaultPcb = false;
   int _panelScan = 0;
@@ -424,8 +424,8 @@ class _SistemPageState extends State<SistemPage> {
                     isExpanded: true,
                     decoration: const InputDecoration(labelText: 'Tipe PCB & Pinout GPIO'),
                     items: const [
-                      DropdownMenuItem(value: 1, child: Text('PCB Tipe A (Default)')),
-                      DropdownMenuItem(value: 2, child: Text('PCB Tipe B')),
+                      DropdownMenuItem(value: 1, child: Text('PCB Tipe A (Microten)')),
+                      DropdownMenuItem(value: 2, child: Text('PCB Tipe B (PCB Hijau - Default)')),
                       DropdownMenuItem(value: 3, child: Text('PCB Tipe C')),
                       DropdownMenuItem(value: 4, child: Text('PCB Tipe D')),
                       DropdownMenuItem(value: 5, child: Text('Custom Pinout GPIO')),

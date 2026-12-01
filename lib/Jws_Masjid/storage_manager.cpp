@@ -21,13 +21,13 @@ static const char *kSysNs = "sys_state";
 static const char *kCloudNs = "cloud_cfg";
 static const char *kHwNs = "hw_cfg";
 static bool gLittleFsMounted = false;
-static uint8_t gActivePcbType = 1;
+static uint8_t gActivePcbType = DEFAULT_PCB;
 
 static const pin_config_t &presetPinUntukPcb(uint8_t pcb) {
-  if (pcb == 2) return PCB_B;
+  if (pcb == 1) return PCB_A;
   if (pcb == 3) return PCB_C;
   if (pcb == 4) return PCB_D;
-  return PCB_A;
+  return PCB_B;
 }
 
 static bool gpioAdaDiEsp32(int pin) {
@@ -149,7 +149,7 @@ static void pinsKeJson(const pin_config_t &p, JsonObject obj) {
 }
 
 bool saveHardwareConfig(uint8_t pcb, const pin_config_t &pins, bool setAsDefault) {
-  if (pcb < 1 || pcb > 5) pcb = 1;
+  if (pcb < 1 || pcb > 5) pcb = DEFAULT_PCB;
   gActivePcbType = pcb;
 
   Preferences prefs;
@@ -208,11 +208,11 @@ void loadHardwareConfig(uint8_t &pcbOut, pin_config_t &pinsOut) {
           gActivePcbType = 5;
           return;
         }
-        pcb = 1;
+        pcb = DEFAULT_PCB;
       } else {
         prefs.end();
       }
-      if (pcb < 1 || pcb > 4) pcb = 1;
+      if (pcb < 1 || pcb > 4) pcb = DEFAULT_PCB;
       pcbOut = pcb;
       pinsOut = presetPinUntukPcb(pcb);
       gActivePcbType = pcb;
@@ -221,29 +221,37 @@ void loadHardwareConfig(uint8_t &pcbOut, pin_config_t &pinsOut) {
     prefs.end();
   }
 
-  // Boot pabrik pertama kali: cek apakah berkas /jws_config.json bawaan LittleFS (uploadfs) tersedia
+  // Boot pabrik pertama kali: pakai /jws_config.json hanya bila pinout eksplisit atau EEPROM pernah diset
+  uint8_t legacyPcb = EEPROMReadint(950);
   if (gLittleFsMounted && LittleFS.exists(JWS_CONFIG_PATH)) {
     File f = LittleFS.open(JWS_CONFIG_PATH, FILE_READ);
     if (f) {
       DynamicJsonDocument doc(6144);
       if (deserializeJson(doc, f) == DeserializationError::Ok) {
         f.close();
-        bool ignored = false;
-        String err;
-        applyJsonSettingsPatch(doc.as<JsonVariantConst>(), true, false, ignored, &err);
-        pcbOut = gActivePcbType;
-        pinsOut = ACTIVE_PIN;
-        saveHardwareConfig(pcbOut, pinsOut, false);
-        return;
+        bool punyaPinEksplisit = doc["pins"].is<JsonObjectConst>();
+        int jsonPcb = doc["pcb_config"] | 0;
+        bool adaSettingEksplisit =
+            punyaPinEksplisit || (legacyPcb >= 1 && legacyPcb <= 5) || (jsonPcb >= 2 && jsonPcb <= 5);
+        if (adaSettingEksplisit) {
+          bool ignored = false;
+          String err;
+          applyJsonSettingsPatch(doc.as<JsonVariantConst>(), true, false, ignored, &err);
+          pcbOut = gActivePcbType;
+          pinsOut = ACTIVE_PIN;
+          saveHardwareConfig(pcbOut, pinsOut, false);
+          return;
+        }
+      } else {
+        f.close();
       }
-      f.close();
     }
   }
 
-  // Fallback legacy EEPROM 940..964 (perbaikan: mendukung PCB 1..4)
+  // Fallback legacy EEPROM 940..964 (bawaan DEFAULT_PCB = 2 PCB Hijau)
   uint8_t defPcb = EEPROMReadint(940);
-  if (defPcb < 1 || defPcb > 4) defPcb = 1;
-  uint8_t pcb = EEPROMReadint(950);
+  if (defPcb < 1 || defPcb > 4) defPcb = DEFAULT_PCB;
+  uint8_t pcb = legacyPcb;
   if (pcb < 1 || pcb > 4) pcb = defPcb;
 
   uint8_t pw = EEPROMReadint(960);
