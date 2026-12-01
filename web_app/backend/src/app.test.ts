@@ -85,8 +85,12 @@ test('API backend mendukung RBAC 3 peran, lisensi HMAC, alur DRAFT->PUBLISHED, d
       body: progForm,
     });
     assert.equal(draftRes.status, 201);
-    const { firmware: draftFw } = (await draftRes.json()) as { firmware: { id: string; status: string } };
+    const { firmware: draftFw } = (await draftRes.json()) as {
+      firmware: { id: string; status: string; createdAt: string; publishedAt?: string };
+    };
     assert.equal(draftFw.status, 'DRAFT');
+    assert.ok(Date.parse(draftFw.createdAt) > 0);
+    assert.equal(draftFw.publishedAt, undefined);
 
     // Manifes publik/Pelanggan belum boleh melihat status DRAFT
     const custFwListBefore = await fetch(`${baseUrl}/api/customer/firmwares`, {
@@ -102,6 +106,11 @@ test('API backend mendukung RBAC 3 peran, lisensi HMAC, alur DRAFT->PUBLISHED, d
       body: JSON.stringify({ status: 'PUBLISHED' }),
     });
     assert.equal(pubRes.status, 200);
+    const { firmware: pubFw } = (await pubRes.json()) as {
+      firmware: { status: string; publishedAt?: string };
+    };
+    assert.equal(pubFw.status, 'PUBLISHED');
+    assert.ok(pubFw.publishedAt && Date.parse(pubFw.publishedAt) > 0);
 
     // 4. Pelanggan daftar Device_ID -> activationCode HMAC-SHA256 -> status STA otomatis (Zero-Touch)
     const devReg = await fetch(`${baseUrl}/api/customer/devices`, {

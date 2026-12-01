@@ -14,7 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import type { PortalUser } from '@jws/shared';
-import { portalApi, type PublicManifest } from './api';
+import { ApiError, portalApi, type PublicManifest } from './api';
 import { LandingTab } from './components/LandingTab';
 
 // Muat tab sekunder secara malas agar pemuatan awal halaman Beranda lebih ringan
@@ -31,25 +31,70 @@ const SyncTab = lazy(() => import('./components/SyncTab').then((m) => ({ default
 
 type Tab = 'landing' | 'downloads' | 'pricing' | 'sync' | 'portal';
 
+const TAB_HASH: Record<Tab, string> = {
+  landing: '#beranda',
+  downloads: '#ota',
+  pricing: '#pricing',
+  sync: '#sinkronisasi',
+  portal: '#portal',
+};
+
+function parseTabFromHash(): Tab {
+  const h = window.location.hash.replace(/^#\/?/, '').toLowerCase();
+  if (h === 'ota' || h === 'downloads') return 'downloads';
+  if (h === 'pricing') return 'pricing';
+  if (h === 'sinkronisasi' || h === 'sync') return 'sync';
+  if (h === 'portal' || h === 'admin') return 'portal';
+  return 'landing';
+}
+
+function bacaUserTersimpan(): PortalUser | null {
+  try {
+    const raw = localStorage.getItem('jws_portal_user');
+    return raw ? (JSON.parse(raw) as PortalUser) : null;
+  } catch {
+    return null;
+  }
+}
+
+function bacaAuthTabTersimpan(): 'login' | 'register' {
+  return sessionStorage.getItem('jws_auth_tab') === 'register' ? 'register' : 'login';
+}
+
 export function App() {
   const [dark, setDark] = useState<boolean>(() => localStorage.getItem('jws_theme') === 'dark');
-  const [tab, setTab] = useState<Tab>('landing');
-  const [authTab, setAuthTab] = useState<'login' | 'register'>('login');
+  const [tab, setTab] = useState<Tab>(() => parseTabFromHash());
+  const [authTab, setAuthTab] = useState<'login' | 'register'>(() => bacaAuthTabTersimpan());
   const [authSeq, setAuthSeq] = useState(0);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [manifest, setManifest] = useState<PublicManifest | null>(null);
   const [error, setError] = useState('');
   const [token, setToken] = useState<string | null>(() => localStorage.getItem('jws_admin_token'));
-  const [user, setUser] = useState<PortalUser | null>(null);
+  const [user, setUser] = useState<PortalUser | null>(() =>
+    localStorage.getItem('jws_admin_token') ? bacaUserTersimpan() : null,
+  );
+  const [verifyingSession, setVerifyingSession] = useState<boolean>(() =>
+    Boolean(localStorage.getItem('jws_admin_token') && !bacaUserTersimpan()),
+  );
 
   const selectTab = (next: Tab, nextAuthTab?: 'login' | 'register') => {
     if (nextAuthTab) {
       setAuthTab(nextAuthTab);
+      sessionStorage.setItem('jws_auth_tab', nextAuthTab);
       setAuthSeq((n) => n + 1);
     }
     setTab(next);
+    if (window.location.hash !== TAB_HASH[next]) {
+      window.location.hash = TAB_HASH[next];
+    }
     setMobileNavOpen(false);
   };
+
+  useEffect(() => {
+    const onHashChange = () => setTab(parseTabFromHash());
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark);
@@ -70,34 +115,55 @@ export function App() {
     void loadManifest();
   }, [loadManifest]);
 
+  const saveSession = useCallback((nextToken: string, nextUser?: PortalUser) => {
+    localStorage.setItem('jws_admin_token', nextToken);
+    if (nextUser) {
+      localStorage.setItem('jws_portal_user', JSON.stringify(nextUser));
+      setUser(nextUser);
+    }
+    setVerifyingSession(false);
+    setToken(nextToken);
+  }, []);
+
+  const clearSession = useCallback(() => {
+    localStorage.removeItem('jws_admin_token');
+    localStorage.removeItem('jws_portal_user');
+    sessionStorage.setItem('jws_auth_tab', 'login');
+    setToken(null);
+    setUser(null);
+    setVerifyingSession(false);
+    setAuthTab('login');
+    setAuthSeq((n) => n + 1);
+  }, []);
+
   useEffect(() => {
     if (!token) {
       setUser(null);
+      setVerifyingSession(false);
       return;
     }
+    let aktif = true;
     portalApi
       .me(token)
-      .then((res) => setUser(res.user))
-      .catch(() => {
-        localStorage.removeItem('jws_admin_token');
-        setToken(null);
-        setUser(null);
+      .then((res) => {
+        if (!aktif) return;
+        localStorage.setItem('jws_portal_user', JSON.stringify(res.user));
+        setUser(res.user);
+      })
+      .catch((err) => {
+        if (!aktif) return;
+        // Hanya akhiri sesi jika server menolak token; tahan terhadap gangguan jaringan sementara
+        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+          clearSession();
+        }
+      })
+      .finally(() => {
+        if (aktif) setVerifyingSession(false);
       });
-  }, [token]);
-
-  const saveSession = (nextToken: string, nextUser?: PortalUser) => {
-    localStorage.setItem('jws_admin_token', nextToken);
-    setToken(nextToken);
-    if (nextUser) setUser(nextUser);
-  };
-
-  const clearSession = () => {
-    localStorage.removeItem('jws_admin_token');
-    setToken(null);
-    setUser(null);
-    setAuthTab('login');
-    setAuthSeq((n) => n + 1);
-  };
+    return () => {
+      aktif = false;
+    };
+  }, [token, clearSession]);
 
   return (
     <div className="app-shell">
@@ -213,18 +279,21 @@ export function App() {
               />
             )}
 
-            {tab === 'downloads' && (
-              <PortalWorkspaceTab
-                manifest={manifest}
-                token={token}
-                user={user}
-                initialAuthTab={authTab}
-                authIntentSeq={authSeq}
-                onAuth={saveSession}
-                onLogout={clearSession}
-                onRefreshManifest={loadManifest}
-              />
-            )}
+            {tab === 'downloads' &&
+              (verifyingSession ? (
+                <div className="card">Memulihkan sesi portal...</div>
+              ) : (
+                <PortalWorkspaceTab
+                  manifest={manifest}
+                  token={token}
+                  user={user}
+                  initialAuthTab={authTab}
+                  authIntentSeq={authSeq}
+                  onAuth={saveSession}
+                  onLogout={clearSession}
+                  onRefreshManifest={loadManifest}
+                />
+              ))}
 
             {tab === 'pricing' && (
               <PricingTab
@@ -236,7 +305,9 @@ export function App() {
             {tab === 'sync' && <SyncTab manifest={manifest} />}
 
             {tab === 'portal' &&
-              (token && user?.role === 'SUPER_ADMIN' ? (
+              (verifyingSession ? (
+                <div className="card">Memulihkan sesi portal...</div>
+              ) : token && user?.role === 'SUPER_ADMIN' ? (
                 <AdminTab
                   manifest={manifest}
                   token={token}

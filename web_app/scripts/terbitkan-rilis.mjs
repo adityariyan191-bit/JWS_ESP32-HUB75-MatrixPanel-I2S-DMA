@@ -148,6 +148,7 @@ async function terbitkanLokal({ dataDir, meta, apkPath, fwPath }) {
         sha256,
         downloads: 0,
         createdAt: new Date().toISOString(),
+        publishedAt: new Date().toISOString(),
       });
       console.log(`Firmware lokal tersimpan: ${meta.fwVersion} (${stat.size} byte)`);
     } else {
@@ -176,6 +177,7 @@ async function terbitkanLokal({ dataDir, meta, apkPath, fwPath }) {
         sha256,
         downloads: 0,
         createdAt: new Date().toISOString(),
+        publishedAt: new Date().toISOString(),
       });
       console.log(`APK Android lokal tersimpan: v${meta.appVerName} (${stat.size} byte)`);
     } else {

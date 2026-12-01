@@ -1,5 +1,5 @@
 import { Cpu, RefreshCw, ShieldCheck, Smartphone, Wifi } from 'lucide-react';
-import type { PublicManifest } from '../api';
+import { formatWaktuRilis, type PublicManifest } from '../api';
 
 interface Props {
   manifest: PublicManifest;
@@ -57,6 +57,12 @@ POST ${baseUrl}/api/public/device/sync
 GET  ${baseUrl}/api/firmware/check?device_id=...`}</pre>
           <div style={{ fontSize: '0.86rem' }}>
             Versi terbit portal: <strong>{latestFirmware?.version || 'Belum ada'}</strong>
+            {latestFirmware && (
+              <span className="muted">
+                {' '}
+                • Rilis {formatWaktuRilis(latestFirmware.publishedAt || latestFirmware.createdAt)}
+              </span>
+            )}
           </div>
         </div>
 
@@ -71,6 +77,9 @@ GET  ${baseUrl}/api/firmware/check?device_id=...`}</pre>
           </p>
           <div style={{ fontSize: '0.86rem' }}>
             Versi APK portal: <strong>{latestApp?.versionName || 'Belum diunggah'}</strong>
+            {latestApp && (
+              <span className="muted"> • Rilis {formatWaktuRilis(latestApp.createdAt)}</span>
+            )}
           </div>
         </div>
 

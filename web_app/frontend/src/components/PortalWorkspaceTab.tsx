@@ -19,7 +19,7 @@ import {
   Smartphone,
   Upload,
 } from 'lucide-react';
-import { formatBytes, portalApi, type PublicManifest } from '../api';
+import { formatBytes, formatWaktuRilis, portalApi, type PublicManifest } from '../api';
 import { AuthPortalView } from './AuthPortalView';
 
 interface Props {
@@ -635,7 +635,8 @@ export function PortalWorkspaceTab({
                     {fw.changelog} • {formatBytes(fw.sizeBytes)}
                   </div>
                   <div className="muted mono" style={{ fontSize: '0.74rem' }}>
-                    SHA256: {fw.sha256}
+                    Dirilis: {formatWaktuRilis(fw.publishedAt || fw.createdAt)} • SHA256:{' '}
+                    {fw.sha256}
                   </div>
                   <button
                     type="button"
@@ -680,7 +681,10 @@ export function PortalWorkspaceTab({
                 File: {manifest.latestApp.fileName} • {formatBytes(manifest.latestApp.sizeBytes)} • Min FW{' '}
                 {manifest.latestApp.minFirmwareVersion}
               </div>
-              <div className="muted mono">SHA256: {manifest.latestApp.sha256}</div>
+              <div className="muted mono" style={{ fontSize: '0.78rem' }}>
+                Dirilis: {formatWaktuRilis(manifest.latestApp.createdAt)} • SHA256:{' '}
+                {manifest.latestApp.sha256}
+              </div>
               <a
                 className="btn btn-primary"
                 href={`/api/public/download/app/${manifest.latestApp.id}`}

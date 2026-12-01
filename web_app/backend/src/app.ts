@@ -129,6 +129,7 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
 
       const rawChan = parsed.fields.channel;
       const channel = rawChan === 'Beta' || rawChan === 'VIP' ? rawChan : 'Stable';
+      const nowIso = new Date().toISOString();
       const rel: FirmwareRelease = {
         id: `fw-${crypto.randomBytes(5).toString('hex')}`,
         version,
@@ -146,7 +147,8 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
         sizeBytes: parsed.file.sizeBytes,
         sha256: parsed.file.sha256,
         downloads: 0,
-        createdAt: new Date().toISOString(),
+        createdAt: nowIso,
+        publishedAt: forcedStatus === 'PUBLISHED' ? nowIso : undefined,
       };
       store.snapshot.firmwares.unshift(rel);
       await store.save();

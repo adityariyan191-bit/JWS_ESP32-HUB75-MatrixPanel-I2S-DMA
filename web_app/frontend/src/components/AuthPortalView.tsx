@@ -14,7 +14,7 @@ import {
   Smartphone,
   User,
 } from 'lucide-react';
-import { formatBytes, type PublicManifest } from '../api';
+import { formatBytes, formatWaktuRilis, type PublicManifest } from '../api';
 
 interface AuthPortalViewProps {
   mode: 'portal' | 'admin';
@@ -138,6 +138,9 @@ export function AuthPortalView({
                   {formatBytes(manifest.latestApp.sizeBytes)} • Min FW{' '}
                   {manifest.latestApp.minFirmwareVersion} • SHA-256 terverifikasi
                 </div>
+                <div style={{ fontSize: '0.76rem', color: '#94a3b8' }}>
+                  Dirilis: {formatWaktuRilis(manifest.latestApp.createdAt)}
+                </div>
                 <div className="row" style={{ gap: 8 }}>
                   <a
                     className="btn btn-primary"
@@ -169,12 +172,24 @@ export function AuthPortalView({
                 <strong style={{ color: '#fdba21' }}>
                   {manifest.latestFirmware?.version || '-'}
                 </strong>
+                {manifest.latestFirmware && (
+                  <div style={{ fontSize: '0.7rem', color: '#94a3b8' }}>
+                    {formatWaktuRilis(
+                      manifest.latestFirmware.publishedAt || manifest.latestFirmware.createdAt,
+                    )}
+                  </div>
+                )}
               </div>
               <div>
                 <div style={{ fontSize: '0.76rem', color: '#94a3b8' }}>APK Terbaru</div>
                 <strong style={{ color: '#4ade80' }}>
                   {manifest.latestApp ? `v${manifest.latestApp.versionName}` : '-'}
                 </strong>
+                {manifest.latestApp && (
+                  <div style={{ fontSize: '0.7rem', color: '#94a3b8' }}>
+                    {formatWaktuRilis(manifest.latestApp.createdAt)}
+                  </div>
+                )}
               </div>
               <div>
                 <div style={{ fontSize: '0.76rem', color: '#94a3b8' }}>Keamanan</div>
@@ -215,7 +230,10 @@ export function AuthPortalView({
               role="tab"
               aria-selected={authTab === 'login'}
               className={`auth-switch-btn ${authTab === 'login' ? 'active' : ''}`}
-              onClick={() => setAuthTab('login')}
+              onClick={() => {
+                sessionStorage.setItem('jws_auth_tab', 'login');
+                setAuthTab('login');
+              }}
             >
               Masuk
             </button>
@@ -224,7 +242,10 @@ export function AuthPortalView({
               role="tab"
               aria-selected={authTab === 'register'}
               className={`auth-switch-btn ${authTab === 'register' ? 'active' : ''}`}
-              onClick={() => setAuthTab('register')}
+              onClick={() => {
+                sessionStorage.setItem('jws_auth_tab', 'register');
+                setAuthTab('register');
+              }}
             >
               Daftar Akun
             </button>

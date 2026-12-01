@@ -410,7 +410,11 @@ class _FirmwarePageState extends State<FirmwarePage> {
                         contentPadding: EdgeInsets.zero,
                         leading: const Icon(Icons.android_rounded, color: AppTheme.primaryAmberDark),
                         title: Text('Aplikasi Terbaru: v${manifest.latestApp!.version}'),
-                        subtitle: Text(manifest.latestApp!.changelog),
+                        subtitle: Text(
+                          manifest.latestApp!.waktuRilisLokal.isNotEmpty
+                              ? '${manifest.latestApp!.changelog}\nRilis: ${manifest.latestApp!.waktuRilisLokal}'
+                              : manifest.latestApp!.changelog,
+                        ),
                         trailing: FilledButton.tonal(
                           onPressed: widget.jws.isBusy
                               ? null
@@ -423,7 +427,11 @@ class _FirmwarePageState extends State<FirmwarePage> {
                         contentPadding: EdgeInsets.zero,
                         leading: const Icon(Icons.memory_rounded, color: AppTheme.primaryAmberDark),
                         title: Text('Firmware Terbaru: ${manifest.latestFirmware!.version}'),
-                        subtitle: Text(manifest.latestFirmware!.changelog),
+                        subtitle: Text(
+                          manifest.latestFirmware!.waktuRilisLokal.isNotEmpty
+                              ? '${manifest.latestFirmware!.changelog}\nRilis: ${manifest.latestFirmware!.waktuRilisLokal}'
+                              : manifest.latestFirmware!.changelog,
+                        ),
                         trailing: FilledButton.tonal(
                           onPressed: widget.jws.isBusy
                               ? null

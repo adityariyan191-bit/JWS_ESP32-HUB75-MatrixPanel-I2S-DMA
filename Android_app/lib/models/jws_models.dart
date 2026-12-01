@@ -979,6 +979,7 @@ class PortalReleaseSummary {
   final String downloadUrl;
   final String changelog;
   final String minCompatibleVersion;
+  final String createdAt;
 
   const PortalReleaseSummary({
     required this.id,
@@ -989,7 +990,17 @@ class PortalReleaseSummary {
     required this.downloadUrl,
     required this.changelog,
     required this.minCompatibleVersion,
+    this.createdAt = '',
   });
+
+  /// Format ISO 8601 rilis menjadi waktu lokal ringkas `DD/MM/YYYY HH:mm`.
+  String get waktuRilisLokal {
+    if (createdAt.isEmpty) return '';
+    final dt = DateTime.tryParse(createdAt)?.toLocal();
+    if (dt == null) return createdAt;
+    String p(int v) => v.toString().padLeft(2, '0');
+    return '${p(dt.day)}/${p(dt.month)}/${dt.year} ${p(dt.hour)}:${p(dt.minute)}';
+  }
 }
 
 class PortalManifest {
@@ -1026,6 +1037,8 @@ class PortalManifest {
               downloadUrl: fw['downloadUrl']?.toString() ?? '',
               changelog: fw['changelog']?.toString() ?? '',
               minCompatibleVersion: fw['minAppVersion']?.toString() ?? '1.0.0',
+              createdAt:
+                  (fw['publishedAt'] ?? fw['createdAt'])?.toString() ?? '',
             ),
       latestApp: app == null
           ? null
@@ -1037,7 +1050,9 @@ class PortalManifest {
               sizeBytes: (app['sizeBytes'] as num?)?.toInt() ?? 0,
               downloadUrl: app['downloadUrl']?.toString() ?? '',
               changelog: app['changelog']?.toString() ?? '',
-              minCompatibleVersion: app['minFirmwareVersion']?.toString() ?? 'v1.3.0',
+              minCompatibleVersion:
+                  app['minFirmwareVersion']?.toString() ?? 'v1.3.0',
+              createdAt: app['createdAt']?.toString() ?? '',
             ),
     );
   }

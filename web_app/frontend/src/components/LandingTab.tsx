@@ -14,7 +14,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import type { PortalRole } from '@jws/shared';
-import { formatBytes, formatIdr, type PublicManifest } from '../api';
+import { formatBytes, formatIdr, formatWaktuRilis, type PublicManifest } from '../api';
 
 interface Props {
   manifest: PublicManifest;
@@ -369,12 +369,17 @@ export function LandingTab({ manifest, isLoggedIn = false, userRole, onNavigate 
           <div>
             <strong>Pusat Update Firmware &amp; Aplikasi Resmi JWS Al-JANNAH</strong>
             <div className="muted" style={{ fontSize: '0.86rem' }}>
-              Firmware terbaru: <strong>{manifest.latestFirmware?.version || 'Siap terbit'}</strong> •
-              Aplikasi Android:{' '}
+              Firmware terbaru:{' '}
+              <strong>{manifest.latestFirmware?.version || 'Siap terbit'}</strong>
+              {manifest.latestFirmware
+                ? ` (${formatWaktuRilis(manifest.latestFirmware.publishedAt || manifest.latestFirmware.createdAt)})`
+                : ''}{' '}
+              • Aplikasi Android:{' '}
               <strong>
                 {manifest.latestApp ? `v${manifest.latestApp.versionName}` : 'Siap terbit'}
-              </strong>{' '}
-              • Protokol v{manifest.protocolVersion}
+              </strong>
+              {manifest.latestApp ? ` (${formatWaktuRilis(manifest.latestApp.createdAt)})` : ''} •
+              Protokol v{manifest.protocolVersion}
             </div>
           </div>
         </div>

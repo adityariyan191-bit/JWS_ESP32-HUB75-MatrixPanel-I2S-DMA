@@ -77,6 +77,7 @@ export interface FirmwareRelease {
   sha256: string;
   downloads: number;
   createdAt: string;
+  publishedAt?: string;
 }
 
 export interface AppRelease {
@@ -91,6 +92,7 @@ export interface AppRelease {
   sha256: string;
   downloads: number;
   createdAt: string;
+  publishedAt?: string;
 }
 
 export interface JwsPackageItem {

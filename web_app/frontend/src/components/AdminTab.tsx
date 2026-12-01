@@ -9,7 +9,7 @@ import type {
   SyncedDevice,
 } from '@jws/shared';
 import { CheckCircle2, LogOut, ShieldAlert, Trash2, Upload } from 'lucide-react';
-import { formatBytes, portalApi, type PublicManifest } from '../api';
+import { formatBytes, formatWaktuRilis, portalApi, type PublicManifest } from '../api';
 import { AuthPortalView } from './AuthPortalView';
 import { PanelAkses } from './admin/PanelAkses';
 import { PanelArmada } from './admin/PanelArmada';
@@ -30,8 +30,24 @@ export function AdminTab({ manifest, token, user, onLogin, onLogout, onRefresh }
   const [loginErr, setLoginErr] = useState('');
 
   const [section, setSection] = useState<'releases' | 'access' | 'pricing' | 'domain' | 'fleet'>(
-    'releases',
+    () => {
+      const saved = sessionStorage.getItem('jws_admin_section');
+      if (
+        saved === 'releases' ||
+        saved === 'access' ||
+        saved === 'pricing' ||
+        saved === 'domain' ||
+        saved === 'fleet'
+      ) {
+        return saved;
+      }
+      return 'releases';
+    },
   );
+  const pilihSection = (next: 'releases' | 'access' | 'pricing' | 'domain' | 'fleet') => {
+    sessionStorage.setItem('jws_admin_section', next);
+    setSection(next);
+  };
   const [toast, setToast] = useState<string>('');
 
   // State unggah & tinjauan rilis
@@ -173,35 +189,35 @@ export function AdminTab({ manifest, token, user, onLogin, onLogout, onRefresh }
           <button
             type="button"
             className={`tab-btn ${section === 'releases' ? 'active' : ''}`}
-            onClick={() => setSection('releases')}
+            onClick={() => pilihSection('releases')}
           >
             Rilis &amp; Review ({allFirmwares.filter((f) => f.status === 'DRAFT').length} DRAFT)
           </button>
           <button
             type="button"
             className={`tab-btn ${section === 'access' ? 'active' : ''}`}
-            onClick={() => setSection('access')}
+            onClick={() => pilihSection('access')}
           >
             User &amp; Lisensi ({licenses.length})
           </button>
           <button
             type="button"
             className={`tab-btn ${section === 'pricing' ? 'active' : ''}`}
-            onClick={() => setSection('pricing')}
+            onClick={() => pilihSection('pricing')}
           >
             Pricing
           </button>
           <button
             type="button"
             className={`tab-btn ${section === 'domain' ? 'active' : ''}`}
-            onClick={() => setSection('domain')}
+            onClick={() => pilihSection('domain')}
           >
             Cloudflare &amp; Nginx
           </button>
           <button
             type="button"
             className={`tab-btn ${section === 'fleet' ? 'active' : ''}`}
-            onClick={() => setSection('fleet')}
+            onClick={() => pilihSection('fleet')}
           >
             Sync Device &amp; Order ({orders.length})
           </button>
@@ -300,7 +316,9 @@ export function AdminTab({ manifest, token, user, onLogin, onLogout, onRefresh }
                     </span>
                   </div>
                   <div className="muted mono" style={{ fontSize: '0.75rem' }}>
-                    Uploader: {fw.uploadedBy} • Tier {fw.minLicensedTier} • SHA256: {fw.sha256.slice(0, 16)}...
+                    Uploader: {fw.uploadedBy} • Tier {fw.minLicensedTier} • Dirilis:{' '}
+                    {formatWaktuRilis(fw.publishedAt || fw.createdAt)} • SHA256:{' '}
+                    {fw.sha256.slice(0, 16)}...
                   </div>
                   <div className="row">
                     {fw.status !== 'PUBLISHED' && (
@@ -383,7 +401,7 @@ export function AdminTab({ manifest, token, user, onLogin, onLogout, onRefresh }
                   <div>
                     <strong>v{app.versionName}</strong> (build {app.versionCode}) • {formatBytes(app.sizeBytes)}
                     <div className="muted mono" style={{ fontSize: '0.75rem' }}>
-                      SHA256: {app.sha256.slice(0, 16)}...
+                      Dirilis: {formatWaktuRilis(app.createdAt)} • SHA256: {app.sha256.slice(0, 16)}...
                     </div>
                   </div>
                   <button

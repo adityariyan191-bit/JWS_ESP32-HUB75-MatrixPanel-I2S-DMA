@@ -422,10 +422,26 @@ void main() {
           downloadUrl: 'http://127.0.0.1:4000/api/public/download/app/apk-9',
           changelog: 'OTA',
           minCompatibleVersion: 'v1.6.1',
+          createdAt: '2026-12-02T00:15:00.000Z',
         ),
       ),
       'http://192.168.100.103:4000/api/public/download/app/apk-9',
     );
+    final parsedManifest = PortalManifest.fromJson({
+      'protocolVersion': '2026.11',
+      'latestApp': {
+        'id': 'apk-9',
+        'versionName': '1.3.0',
+        'versionCode': 5,
+        'sha256': 'abc',
+        'sizeBytes': 2048,
+        'downloadUrl': '/api/public/download/app/apk-9',
+        'changelog': 'OTA',
+        'minFirmwareVersion': 'v1.6.1',
+        'createdAt': '2026-12-02T00:15:00.000Z',
+      },
+    });
+    expect(parsedManifest.latestApp?.waktuRilisLokal, matches(RegExp(r'^\d{2}/\d{2}/\d{4} \d{2}:\d{2}$')));
 
     await tester.pumpWidget(
       MaterialApp(

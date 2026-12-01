@@ -96,6 +96,9 @@ export function daftarRuteAdmin(
       return;
     }
     fw.status = status;
+    if (status === 'PUBLISHED') {
+      fw.publishedAt = new Date().toISOString();
+    }
     await store.save();
     res.json({ firmware: fw });
   });

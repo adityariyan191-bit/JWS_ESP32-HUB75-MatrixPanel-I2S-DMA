@@ -192,6 +192,16 @@ class _AppUpdateSheetState extends State<AppUpdateSheet> {
                         'Rilis Server: v${remote.version} (build ${remote.versionCode}) • $mb MB',
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
+                      if (remote.waktuRilisLokal.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          'Dirilis: ${remote.waktuRilisLokal}',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: context.statusColors.textMuted,
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 4),
                       Text(remote.changelog, style: const TextStyle(fontSize: 13)),
                       if (remote.sha256.isNotEmpty) ...[
