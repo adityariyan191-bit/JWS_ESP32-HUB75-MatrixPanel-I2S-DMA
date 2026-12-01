@@ -12,16 +12,15 @@ import {
   Cpu,
   Download,
   KeyRound,
-  LogIn,
   LogOut,
   Plus,
   Send,
   ShieldAlert,
   Smartphone,
   Upload,
-  UserPlus,
 } from 'lucide-react';
 import { formatBytes, portalApi, type PublicManifest } from '../api';
+import { AuthPortalView } from './AuthPortalView';
 
 interface Props {
   manifest: PublicManifest;
@@ -40,10 +39,6 @@ export function PortalWorkspaceTab({
   onLogout,
   onRefreshManifest,
 }: Props) {
-  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
   const [authError, setAuthError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -105,17 +100,12 @@ export function PortalWorkspaceTab({
     void loadWorkspace();
   }, [loadWorkspace]);
 
-  const submitAuth = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleLogin = async (loginEmail: string, loginPass: string) => {
     setAuthError('');
     setBusy(true);
     try {
-      const res =
-        authMode === 'register'
-          ? await portalApi.register(name, email, password)
-          : await portalApi.login(email, password);
+      const res = await portalApi.login(loginEmail, loginPass);
       onAuth(res.token, res.user);
-      setPassword('');
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'Autentikasi gagal');
     } finally {
@@ -123,177 +113,29 @@ export function PortalWorkspaceTab({
     }
   };
 
+  const handleRegister = async (regName: string, regEmail: string, regPass: string) => {
+    setAuthError('');
+    setBusy(true);
+    try {
+      const res = await portalApi.register(regName, regEmail, regPass);
+      onAuth(res.token, res.user);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Pendaftaran akun gagal');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   if (!token || !user) {
     return (
-      <div className="grid-2" style={{ alignItems: 'start' }}>
-        <div className="card stack">
-          <div className="row between">
-            <h2 style={{ margin: 0 }}>
-              {authMode === 'login' ? 'Masuk Portal Lisensi & OTA' : 'Daftar Akun Customer'}
-            </h2>
-            <div className="row">
-              <button
-                type="button"
-                className={`tab-btn ${authMode === 'login' ? 'active' : ''}`}
-                onClick={() => setAuthMode('login')}
-              >
-                <LogIn size={15} /> Masuk
-              </button>
-              <button
-                type="button"
-                className={`tab-btn ${authMode === 'register' ? 'active' : ''}`}
-                onClick={() => setAuthMode('register')}
-              >
-                <UserPlus size={15} /> Daftar
-              </button>
-            </div>
-          </div>
-
-          <p className="muted" style={{ margin: 0, fontSize: '0.9rem' }}>
-            Download firmware `.bin`, pendaftaran `Device_ID`, kode aktivasi `HMAC-SHA256`, dan
-            sinkronisasi jarak jauh diproteksi autentikasi peran (`Customer`, `Programmer`, `Super Admin`).
-          </p>
-
-          <form onSubmit={submitAuth} className="stack">
-            {authMode === 'register' && (
-              <div className="field">
-                <label>Nama Lengkap / Masjid</label>
-                <input
-                  className="input"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Takmir Masjid Al-Jannah"
-                  required
-                />
-              </div>
-            )}
-            <div className="field">
-              <label>Email</label>
-              <input
-                className="input"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="email@masjid.id"
-                required
-              />
-            </div>
-            <div className="field">
-              <label>Password (min. 6 karakter)</label>
-              <input
-                className="input"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                minLength={6}
-                required
-              />
-            </div>
-
-            {authError && (
-              <div className="alert" style={{ color: 'var(--danger)' }}>
-                {authError}
-              </div>
-            )}
-
-            <button type="submit" className="btn btn-primary" disabled={busy}>
-              {authMode === 'login' ? 'Masuk Portal' : 'Buat Akun Customer'}
-            </button>
-          </form>
-        </div>
-
-        <div className="stack">
-          {/* Kartu Unduhan Publik Aplikasi Android Tanpa Wajib Masuk */}
-          <div className="card stack">
-            <div className="row between">
-              <div className="row">
-                <Smartphone size={20} color="var(--primary)" />
-                <h3 style={{ margin: 0 }}>Unduh Aplikasi Android (.apk)</h3>
-              </div>
-              <span className="pill pill-success">
-                {manifest.latestApp ? `v${manifest.latestApp.versionName}` : 'Belum rilis'}
-              </span>
-            </div>
-
-            {manifest.latestApp ? (
-              <>
-                <p style={{ margin: 0 }}>{manifest.latestApp.changelog}</p>
-                <div className="muted mono" style={{ fontSize: '0.82rem' }}>
-                  Berkas: {manifest.latestApp.fileName} •{' '}
-                  {formatBytes(manifest.latestApp.sizeBytes)} • Min FW{' '}
-                  {manifest.latestApp.minFirmwareVersion}
-                </div>
-                <div className="muted mono" style={{ fontSize: '0.75rem' }}>
-                  SHA256: {manifest.latestApp.sha256}
-                </div>
-                <div className="row">
-                  <a
-                    className="btn btn-primary"
-                    href={`/api/public/download/app/${manifest.latestApp.id}`}
-                    download={manifest.latestApp.fileName}
-                  >
-                    <Download size={16} /> Unduh APK v{manifest.latestApp.versionName}
-                  </a>
-                  <a
-                    className="btn"
-                    href="/api/public/download/app/latest.apk"
-                    download={manifest.latestApp.fileName}
-                  >
-                    Tautan Langsung Terbaru
-                  </a>
-                </div>
-                {manifest.apps.length > 1 && (
-                  <div className="stack" style={{ gap: 6, marginTop: 4 }}>
-                    <span className="muted" style={{ fontSize: '0.82rem', fontWeight: 600 }}>
-                      Riwayat Rilis APK Lainnya:
-                    </span>
-                    {manifest.apps.slice(1, 4).map((app) => (
-                      <div key={app.id} className="stat-chip row between">
-                        <span className="mono" style={{ fontSize: '0.8rem' }}>
-                          v{app.versionName} ({formatBytes(app.sizeBytes)})
-                        </span>
-                        <a
-                          className="btn"
-                          href={`/api/public/download/app/${app.id}`}
-                          download={app.fileName}
-                        >
-                          <Download size={14} /> Unduh
-                        </a>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </>
-            ) : (
-              <p className="muted" style={{ margin: 0 }}>
-                Belum ada berkas APK yang diterbitkan. Unggah dari Admin Studio atau jalankan skrip
-                rilis.
-              </p>
-            )}
-          </div>
-
-          <div className="card stack">
-            <h3 style={{ margin: 0 }}>Alur Aktivasi &amp; Sinkronisasi JWS Al-JANNAH</h3>
-            <div className="stat-chip">
-              <strong>1. Customer (Pembeli / Takmir Masjid)</strong>
-              <span>
-                Daftarkan <code className="mono">Device_ID</code> yang tampil di panel LED, dapatkan{' '}
-                <code className="mono">Activation_Code</code> HMAC-SHA256, atur jadwal &amp;
-                running text dari web, serta unduh firmware resmi{' '}
-                <code className="mono">PUBLISHED</code>.
-              </span>
-            </div>
-            <div className="stat-chip">
-              <strong>2. Programmer (Tim Firmware)</strong>
-              <span>
-                Unggah biner <code className="mono">.bin</code> dengan metadata versi &amp; target
-                PCB. Rilis baru otomatis berstatus <code className="mono">DRAFT</code> sampai
-                disetujui Super Admin.
-              </span>
-            </div>
-          </div>
-        </div>
-      </div>
+      <AuthPortalView
+        mode="portal"
+        manifest={manifest}
+        busy={busy}
+        error={authError}
+        onLogin={handleLogin}
+        onRegister={handleRegister}
+      />
     );
   }
 

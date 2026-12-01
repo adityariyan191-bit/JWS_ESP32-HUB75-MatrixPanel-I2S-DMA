@@ -10,6 +10,7 @@ import type {
 } from '@jws/shared';
 import { CheckCircle2, LogOut, ShieldAlert, Trash2, Upload } from 'lucide-react';
 import { formatBytes, portalApi, type PublicManifest } from '../api';
+import { AuthPortalView } from './AuthPortalView';
 import { PanelAkses } from './admin/PanelAkses';
 import { PanelArmada } from './admin/PanelArmada';
 import { PanelDomain } from './admin/PanelDomain';
@@ -25,8 +26,7 @@ interface Props {
 }
 
 export function AdminTab({ manifest, token, user, onLogin, onLogout, onRefresh }: Props) {
-  const [email, setEmail] = useState('admin@aljannah.id');
-  const [password, setPassword] = useState('');
+  const [loginBusy, setLoginBusy] = useState(false);
   const [loginErr, setLoginErr] = useState('');
 
   const [section, setSection] = useState<'releases' | 'access' | 'pricing' | 'domain' | 'fleet'>(
@@ -86,58 +86,29 @@ export function AdminTab({ manifest, token, user, onLogin, onLogout, onRefresh }
     void loadAdminData();
   }, [loadAdminData]);
 
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleLogin = async (loginEmail: string, loginPass: string) => {
     setLoginErr('');
+    setLoginBusy(true);
     try {
-      const res = await portalApi.login(email, password);
+      const res = await portalApi.login(loginEmail, loginPass);
       onLogin(res.token, res.user);
-      setPassword('');
     } catch (err) {
       setLoginErr(err instanceof Error ? err.message : 'Login gagal');
+    } finally {
+      setLoginBusy(false);
     }
   };
 
   if (!token) {
     return (
-      <div className="card" style={{ maxWidth: 440, margin: '24px auto' }}>
-        <h2 style={{ marginTop: 0 }}>Login Super Admin Studio</h2>
-        <p className="muted" style={{ fontSize: '0.88rem' }}>
-          Khusus Super Admin untuk menyetujui firmware DRAFT &rarr; PUBLISHED, mengatur kuota lisensi,
-          harga JWS, Cloudflare, &amp; Nginx UI.
-        </p>
-        <form onSubmit={handleLogin}>
-          <div className="field">
-            <label>Email Super Admin</label>
-            <input
-              className="input"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-            />
-          </div>
-          <div className="field">
-            <label>Password</label>
-            <input
-              className="input"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Default: admin1234"
-              required
-            />
-          </div>
-          {loginErr && (
-            <div className="alert" style={{ color: 'var(--danger)', marginBottom: 12 }}>
-              {loginErr}
-            </div>
-          )}
-          <button type="submit" className="btn btn-primary" style={{ width: '100%', marginTop: 8 }}>
-            Masuk Super Admin
-          </button>
-        </form>
-      </div>
+      <AuthPortalView
+        mode="admin"
+        manifest={manifest}
+        initialEmail="admin@aljannah.id"
+        busy={loginBusy}
+        error={loginErr}
+        onLogin={handleLogin}
+      />
     );
   }
 
