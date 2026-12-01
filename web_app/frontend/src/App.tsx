@@ -3,12 +3,14 @@ import {
   Cpu,
   Download,
   Home,
+  LogIn,
   Menu,
   Moon,
   RefreshCw,
   Settings,
   ShoppingBag,
   Sun,
+  UserCheck,
   X,
 } from 'lucide-react';
 import type { PortalUser } from '@jws/shared';
@@ -27,18 +29,24 @@ const PricingTab = lazy(() =>
 );
 const SyncTab = lazy(() => import('./components/SyncTab').then((m) => ({ default: m.SyncTab })));
 
-type Tab = 'landing' | 'downloads' | 'pricing' | 'sync' | 'admin';
+type Tab = 'landing' | 'downloads' | 'pricing' | 'sync' | 'portal';
 
 export function App() {
   const [dark, setDark] = useState<boolean>(() => localStorage.getItem('jws_theme') === 'dark');
   const [tab, setTab] = useState<Tab>('landing');
+  const [authTab, setAuthTab] = useState<'login' | 'register'>('login');
+  const [authSeq, setAuthSeq] = useState(0);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [manifest, setManifest] = useState<PublicManifest | null>(null);
   const [error, setError] = useState('');
   const [token, setToken] = useState<string | null>(() => localStorage.getItem('jws_admin_token'));
   const [user, setUser] = useState<PortalUser | null>(null);
 
-  const selectTab = (next: Tab) => {
+  const selectTab = (next: Tab, nextAuthTab?: 'login' | 'register') => {
+    if (nextAuthTab) {
+      setAuthTab(nextAuthTab);
+      setAuthSeq((n) => n + 1);
+    }
     setTab(next);
     setMobileNavOpen(false);
   };
@@ -87,6 +95,8 @@ export function App() {
     localStorage.removeItem('jws_admin_token');
     setToken(null);
     setUser(null);
+    setAuthTab('login');
+    setAuthSeq((n) => n + 1);
   };
 
   return (
@@ -140,10 +150,22 @@ export function App() {
             </button>
             <button
               type="button"
-              className={`tab-btn ${tab === 'admin' ? 'active' : ''}`}
-              onClick={() => selectTab('admin')}
+              className={`tab-btn ${!user ? 'tab-btn-auth' : ''} ${tab === 'portal' ? 'active' : ''}`}
+              onClick={() => selectTab('portal', 'login')}
             >
-              <Settings size={16} /> Admin Studio
+              {!user ? (
+                <>
+                  <LogIn size={16} /> Masuk / Daftar
+                </>
+              ) : user.role === 'SUPER_ADMIN' ? (
+                <>
+                  <Settings size={16} /> Admin Studio
+                </>
+              ) : (
+                <>
+                  <UserCheck size={16} /> Portal Akun
+                </>
+              )}
             </button>
           </nav>
 
@@ -183,7 +205,12 @@ export function App() {
         ) : (
           <Suspense fallback={<div className="card">Memuat tampilan...</div>}>
             {tab === 'landing' && (
-              <LandingTab manifest={manifest} onNavigate={(next) => setTab(next)} />
+              <LandingTab
+                manifest={manifest}
+                isLoggedIn={Boolean(user)}
+                userRole={user?.role}
+                onNavigate={selectTab}
+              />
             )}
 
             {tab === 'downloads' && (
@@ -191,6 +218,8 @@ export function App() {
                 manifest={manifest}
                 token={token}
                 user={user}
+                initialAuthTab={authTab}
+                authIntentSeq={authSeq}
                 onAuth={saveSession}
                 onLogout={clearSession}
                 onRefreshManifest={loadManifest}
@@ -206,16 +235,28 @@ export function App() {
 
             {tab === 'sync' && <SyncTab manifest={manifest} />}
 
-            {tab === 'admin' && (
-              <AdminTab
-                manifest={manifest}
-                token={token}
-                user={user}
-                onLogin={saveSession}
-                onLogout={clearSession}
-                onRefresh={loadManifest}
-              />
-            )}
+            {tab === 'portal' &&
+              (token && user?.role === 'SUPER_ADMIN' ? (
+                <AdminTab
+                  manifest={manifest}
+                  token={token}
+                  user={user}
+                  onLogin={saveSession}
+                  onLogout={clearSession}
+                  onRefresh={loadManifest}
+                />
+              ) : (
+                <PortalWorkspaceTab
+                  manifest={manifest}
+                  token={token}
+                  user={user}
+                  initialAuthTab={authTab}
+                  authIntentSeq={authSeq}
+                  onAuth={saveSession}
+                  onLogout={clearSession}
+                  onRefreshManifest={loadManifest}
+                />
+              ))}
           </Suspense>
         )}
         </div>

@@ -166,6 +166,17 @@ body {
   border-color: rgba(15, 23, 42, 0.12);
 }
 
+.tab-btn-auth {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--primary) 55%, var(--border));
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+}
+
+.tab-btn-auth:hover {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 22%, transparent);
+}
+
 .card {
   background: var(--surface);
   border: 1px solid var(--border);

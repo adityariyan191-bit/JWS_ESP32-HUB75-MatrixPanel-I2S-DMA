@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
@@ -20,6 +20,8 @@ interface AuthPortalViewProps {
   mode: 'portal' | 'admin';
   manifest: PublicManifest;
   initialEmail?: string;
+  initialAuthTab?: 'login' | 'register';
+  authIntentSeq?: number;
   busy?: boolean;
   error?: string;
   onLogin: (email: string, password: string) => Promise<void>;
@@ -31,17 +33,23 @@ export function AuthPortalView({
   mode,
   manifest,
   initialEmail = '',
+  initialAuthTab = 'login',
+  authIntentSeq = 0,
   busy = false,
   error = '',
   onLogin,
   onRegister,
 }: AuthPortalViewProps) {
   const isPortal = mode === 'portal';
-  const [authTab, setAuthTab] = useState<'login' | 'register'>('login');
+  const [authTab, setAuthTab] = useState<'login' | 'register'>(initialAuthTab);
   const [name, setName] = useState('');
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
+
+  useEffect(() => {
+    setAuthTab(initialAuthTab);
+  }, [initialAuthTab, authIntentSeq]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

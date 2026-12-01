@@ -26,6 +26,8 @@ interface Props {
   manifest: PublicManifest;
   token: string | null;
   user: PortalUser | null;
+  initialAuthTab?: 'login' | 'register';
+  authIntentSeq?: number;
   onAuth: (token: string, user: PortalUser) => void;
   onLogout: () => void;
   onRefreshManifest: () => Promise<void>;
@@ -35,6 +37,8 @@ export function PortalWorkspaceTab({
   manifest,
   token,
   user,
+  initialAuthTab = 'login',
+  authIntentSeq = 0,
   onAuth,
   onLogout,
   onRefreshManifest,
@@ -131,6 +135,8 @@ export function PortalWorkspaceTab({
       <AuthPortalView
         mode="portal"
         manifest={manifest}
+        initialAuthTab={initialAuthTab}
+        authIntentSeq={authIntentSeq}
         busy={busy}
         error={authError}
         onLogin={handleLogin}

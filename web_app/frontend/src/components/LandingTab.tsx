@@ -5,17 +5,25 @@ import {
   Cloud,
   Cpu,
   Download,
+  LogIn,
   RefreshCw,
   ShieldCheck,
   ShoppingBag,
   Smartphone,
+  UserPlus,
   Volume2,
 } from 'lucide-react';
+import type { PortalRole } from '@jws/shared';
 import { formatBytes, formatIdr, type PublicManifest } from '../api';
 
 interface Props {
   manifest: PublicManifest;
-  onNavigate: (tab: 'downloads' | 'pricing' | 'sync' | 'admin') => void;
+  isLoggedIn?: boolean;
+  userRole?: PortalRole;
+  onNavigate: (
+    tab: 'downloads' | 'pricing' | 'sync' | 'portal',
+    authTab?: 'login' | 'register',
+  ) => void;
 }
 
 const PREVIEW_COLORS = [
@@ -26,7 +34,7 @@ const PREVIEW_COLORS = [
   { label: 'Putih', value: '#f8fafc' },
 ];
 
-export function LandingTab({ manifest, onNavigate }: Props) {
+export function LandingTab({ manifest, isLoggedIn = false, userRole, onNavigate }: Props) {
   const [now, setNow] = useState<Date>(() => new Date());
   const [demoText, setDemoText] = useState(
     'SELAMAT DATANG DI MASJID JWS AL-JANNAH — LURUSKAN DAN RAPATKAN SHAF',
@@ -81,16 +89,20 @@ export function LandingTab({ manifest, onNavigate }: Props) {
             <button
               type="button"
               className={`btn ${manifest.latestApp ? '' : 'btn-primary'}`}
-              onClick={() => onNavigate('pricing')}
+              onClick={() => onNavigate('portal', 'login')}
             >
+              <LogIn size={18} />{' '}
+              {!isLoggedIn
+                ? 'Masuk / Daftar Portal'
+                : userRole === 'SUPER_ADMIN'
+                  ? 'Buka Admin Studio'
+                  : 'Buka Portal Akun'}
+            </button>
+            <button type="button" className="btn" onClick={() => onNavigate('pricing')}>
               <ShoppingBag size={18} /> Hitung Harga &amp; Pesan
             </button>
-            <button
-              type="button"
-              className="btn"
-              onClick={() => onNavigate('downloads')}
-            >
-              <Download size={18} /> Download APK &amp; Firmware OTA
+            <button type="button" className="btn" onClick={() => onNavigate('downloads')}>
+              <Download size={18} /> Update &amp; Firmware OTA
             </button>
           </div>
 
@@ -379,9 +391,17 @@ export function LandingTab({ manifest, onNavigate }: Props) {
           <button
             type="button"
             className={`btn ${manifest.latestApp ? '' : 'btn-primary'}`}
-            onClick={() => onNavigate('downloads')}
+            onClick={() => onNavigate('portal', isLoggedIn ? 'login' : 'register')}
           >
-            <Download size={16} /> Ke Halaman Download &amp; OTA
+            <UserPlus size={16} />{' '}
+            {!isLoggedIn
+              ? 'Daftar Akun Portal'
+              : userRole === 'SUPER_ADMIN'
+                ? 'Buka Admin Studio'
+                : 'Buka Portal Akun'}
+          </button>
+          <button type="button" className="btn" onClick={() => onNavigate('downloads')}>
+            <Download size={16} /> Halaman Download &amp; OTA
           </button>
         </div>
       </section>
