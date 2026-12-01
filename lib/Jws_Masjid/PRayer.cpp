@@ -151,8 +151,6 @@ void Pray_Time(float TimeZone, float Latitude, float Longitude,float Altitude,fl
     // Dhuha
     HA = HourAngle((float)-4.5,Declination,Latitude);
     sholatT[3] = BaseTime - HA;
-    
-  char buff[100];
   }
 
 float fix_hour(float a)
@@ -174,8 +172,6 @@ float fix_angle(float a)
 // Fungsi Penghitung Tanggal Hijriah & Jawa
 //------------------------------------------
 void islam() {
-  RtcDateTime now = Rtc.GetDateTime();
-
   tanggalMasehi.tanggal = now.Day();
   tanggalMasehi.bulan = now.Month();
   tanggalMasehi.tahun = now.Year() - 2000;
@@ -227,9 +223,8 @@ void masehiKeHijriah(TanggalDanWaktu masehi, JamDanMenit
                      waktuSholatMagrib, int8_t koreksiHijriah, TanggalE & hijriah,
                      TanggalJawa & jawa)
 {
-  uint16_t sisaHari;
   double julianDate = get_julian_date({masehi.tanggal,
-                                       masehi.bulan, masehi.tahun + 2000
+                                       masehi.bulan, (uint16_t)(masehi.tahun + 2000)
                                       });
 
   uint16_t menitMagrib = waktuSholatMagrib.jam * 60  +
@@ -242,8 +237,6 @@ void masehiKeHijriah(TanggalDanWaktu masehi, JamDanMenit
   }
 
   julianDate = floor(julianDate) + 0.5;
-
-  TanggalE tanggalHijriah;
 
   hijriah.tahun = floor(((30 * (julianDate - EH)) +
                          10646) / 10631);

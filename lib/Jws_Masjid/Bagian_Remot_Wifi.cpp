@@ -3,6 +3,7 @@
 #include <Definition.h>
 #include "license_manager.h"
 #include "storage_manager.h"
+#include "Tampilan.h"
 
 // Koneksi Remot
 
@@ -453,6 +454,7 @@ void SavePrm() {
   Prm.k6 = EEPROMReadint(34);
   Prm.k7 = EEPROMReadint(35);
   Prm.MT = EEPROMReadint(96);
+  segarkanCacheTampilan();
   update_All_data();
 }
 

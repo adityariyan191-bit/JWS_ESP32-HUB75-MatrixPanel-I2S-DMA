@@ -4,6 +4,65 @@
 #include <RtcDS3231.h>
 #include <Tampilan.h>
 
+// Cache RAM untuk 6 slot pesan EEPROM agar loop render bebas pembacaan EEPROM berulang
+struct SlotTampilanCache {
+  int address;
+  char teks[144];
+  MessageStyle style;
+  uint16_t textWidth;
+  bool valid;
+};
+
+static SlotTampilanCache gCachePesan[6] = {
+    {550, "", {}, 0, false},
+    {100, "", {}, 0, false},
+    {250, "", {}, 0, false},
+    {400, "", {}, 0, false},
+    {630, "", {}, 0, false},
+    {710, "", {}, 0, false},
+};
+
+void segarkanCacheTampilan() {
+  for (int i = 0; i < 6; i++) {
+    gCachePesan[i].valid = false;
+  }
+}
+
+static SlotTampilanCache *ambilCacheSlot(int address, int style_addr) {
+  for (int i = 0; i < 6; i++) {
+    if (gCachePesan[i].address != address) continue;
+    SlotTampilanCache &slot = gCachePesan[i];
+    if (!slot.valid) {
+      const int maxLen = (address == 100 || address == 250 || address == 400) ? 139 : 69;
+      for (int c = 0; c < maxLen; c++) {
+        char ch = (char)EEPROM.read(address + c);
+        slot.teks[c] = ch;
+        if (ch == '\0') break;
+      }
+      slot.teks[maxLen] = '\0';
+      EEPROM.get(style_addr, slot.style);
+      if (slot.style.color == 0xFFFF && slot.style.font == 0xFF) {
+        slot.style.color = KUNING;
+        slot.style.font = 3;
+        slot.style.effect = 0;
+        slot.style.speed = 50;
+      }
+      if (slot.style.font == 0) Disp->setFont(&Tahoma5pt7b);
+      else if (slot.style.font == 1) Disp->setFont(&Tahoma8pt7b);
+      else if (slot.style.font == 2) Disp->setFont(&Digital4x78pt7b);
+      else Disp->setFont(&Font5x78pt7b);
+      Disp->setTextSize(slot.style.size > 0 ? slot.style.size : 1);
+      int16_t x1, y1;
+      uint16_t w = 0, h = 0;
+      Disp->getTextBounds(slot.teks, 0, 0, &x1, &y1, &w, &h);
+      slot.textWidth = w;
+      slot.valid = true;
+    }
+    return &slot;
+  }
+  return nullptr;
+}
+
 
 char *sholatN(int number) // Ambil nama waktu sholat dari PROGMEM
 {
@@ -36,14 +95,11 @@ void dwCtr(int x, int y, const char *Msg) {
 }
 
 void jadwalSholat() {
-  RtcDateTime now = Rtc.GetDateTime();
   static uint8_t x;
   static uint8_t y;
   static uint8_t jadwal;
   static uint32_t mJ;
   uint32_t mL = millis();
-  char jws[50];
-  char wjs[50];
 
   if ((mL - mJ) > 50) {
     if (x == 0 and y < 20) {
@@ -151,18 +207,29 @@ void informasi(int address, int style_addr, int DrawAdd) {
   static uint32_t x;
   if (reset_x != 0) { x = 0; reset_x = 0; }
 
-  char data[255];
-  for (int i = 0; i < 255; i++) {
-    data[i] = EEPROM.read(address + i);
-    if (data[i] == '\0') break; 
-  }
-  String text = String(data);
-  if (text.length() == 0) { dwDone(DrawAdd); return; }
-
+  SlotTampilanCache *cached = ambilCacheSlot(address, style_addr);
+  char fallbackData[144];
   MessageStyle style;
-  EEPROM.get(style_addr, style);
-  if (style.color == 0xFFFF && style.font == 0xFF) { // Bawaan
-    style.color = KUNING; style.font = 3; style.effect = 0; style.speed = 50;
+  const char *teksPtr = nullptr;
+  uint16_t w = 0;
+
+  if (cached) {
+    if (cached->teks[0] == '\0') { dwDone(DrawAdd); return; }
+    teksPtr = cached->teks;
+    style = cached->style;
+    w = cached->textWidth;
+  } else {
+    for (int i = 0; i < 143; i++) {
+      fallbackData[i] = EEPROM.read(address + i);
+      if (fallbackData[i] == '\0') break;
+    }
+    fallbackData[143] = '\0';
+    if (fallbackData[0] == '\0') { dwDone(DrawAdd); return; }
+    teksPtr = fallbackData;
+    EEPROM.get(style_addr, style);
+    if (style.color == 0xFFFF && style.font == 0xFF) { // Bawaan
+      style.color = KUNING; style.font = 3; style.effect = 0; style.speed = 50;
+    }
   }
 
   // Atur Jenis Huruf (Font)
@@ -176,8 +243,10 @@ void informasi(int address, int style_addr, int DrawAdd) {
 
   // Hitung koordinat dan animasi teks
   static uint32_t lastAnim;
-  int16_t x1, y1; uint16_t w, h;
-  Disp->getTextBounds(text.c_str(), 0, 0, &x1, &y1, &w, &h);
+  if (!cached) {
+    int16_t x1, y1; uint16_t h;
+    Disp->getTextBounds(teksPtr, 0, 0, &x1, &y1, &w, &h);
+  }
   
   if (style.effect == 0) { // GESER (SCROLL)
     int fullWidth = w + Disp->width();
@@ -202,19 +271,17 @@ void informasi(int address, int style_addr, int DrawAdd) {
 
   Animasi_tanggal();
   Disp->fillRect(0, 0, Disp->width(), 16, HITAM);
-  // Disp->fillRect(0, 24, Disp->width(), 9, HITAM); // Hapus pembersihan yang memotong teks
   JamBesar();
 
-  Disp->print(text.c_str());
+  Disp->print(teksPtr);
   if (style.flags & 1) { // Tebal semu (pseudo-bold)
       Disp->setCursor(Disp->getCursorX() - w - 1, Disp->getCursorY());
-      Disp->print(text.c_str());
+      Disp->print(teksPtr);
   }
   jadwalSholat();
 }
 
 void blinkBlock(int DrawAdd) {
-  RtcDateTime now = Rtc.GetDateTime();
 
   if (!dwDo(DrawAdd))
     return;
@@ -246,7 +313,6 @@ void blinkBlock(int DrawAdd) {
 }
 
 void drawAzzan(int DrawAdd) {
-  RtcDateTime now = Rtc.GetDateTime();
   // Periksa pemilih tampilan aktif
   if (!dwDo(DrawAdd))
     return;
@@ -311,7 +377,6 @@ void drawAzzan(int DrawAdd) {
 void drawIqomah1(int DrawAdd) // Hitung mundur iqomah (menit)
 {
   // Periksa pemilih tampilan aktif
-  RtcDateTime now = Rtc.GetDateTime();
   if (!dwDo(DrawAdd))
     return;
 
@@ -359,23 +424,11 @@ void drawIqomah1(int DrawAdd) // Hitung mundur iqomah (menit)
 }
 
 void JamBesar() {
-  RtcDateTime now = Rtc.GetDateTime();
-  islam();
-  static uint32_t mKedip;
-  static boolean kedip;
-
   char jam[3];
   char menit[3];
-  char detik[3];
-  char tanggaL[3];
-  char tahuN[10];
-  char out[20];
-  char tgl[6];
-  char tglh[3];
 
   sprintf(jam, "%02d", now.Hour());
   sprintf(menit, "%02d", now.Minute());
-  sprintf(detik, "%02d", now.Second());
 
   if (now.Second() % 2 == 0) {
     Disp->drawCircle(16, 4, 1, HITAM);
@@ -396,18 +449,15 @@ void JamBesar() {
 }
 
 void Animasi_tanggal() {
-  RtcDateTime now = Rtc.GetDateTime();
-  islam();
   static uint32_t x;
   static uint32_t y;
   static uint8_t j;
   static uint32_t mT;
-  char out[15];
-  char thnH[6];
+  char out[24];
+  char thnH[8];
   sprintf(out, "%02d %s", tanggalHijriah.tanggal,
           namaBulanHijriah[tanggalHijriah.bulan - 1]);
   sprintf(thnH, "%04dH", tanggalHijriah.tahun);
-  int width = Disp->width();
   // sprintf(hari,"%s %s %02d - %02d - %04d
   // ",weekDay[now.DayOfWeek()],namaHariPasaran[tanggalJawa.pasaran],now.Day(),now.Month(),now.Year());
   // String Hari = hari;

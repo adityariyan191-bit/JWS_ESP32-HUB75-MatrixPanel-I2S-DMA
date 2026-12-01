@@ -32,11 +32,12 @@ async function main() {
     if (frontendDist) console.log(`Serving frontend SPA from ${frontendDist}`);
   });
 
-  const shutdown = () => {
+  const shutdown = async () => {
+    await store.flushPendingSave().catch(() => {});
     server.close(() => process.exit(0));
   };
-  process.on('SIGINT', shutdown);
-  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', () => void shutdown());
+  process.on('SIGTERM', () => void shutdown());
 }
 
 main().catch((err) => {

@@ -1,6 +1,7 @@
 #include "storage_manager.h"
 #include "Bagian_Remot_Wifi.h"
 #include "Definition.h"
+#include "Tampilan.h"
 #include <EEPROM.h>
 #include <LittleFS.h>
 #include <Preferences.h>
@@ -417,6 +418,8 @@ bool applyJsonSettingsPatch(JsonVariantConst doc, bool allowSystemFields, bool p
     EEPROM.commit();
     SavePrm();
     saveJwsConfigToLittleFs();
+  } else {
+    segarkanCacheTampilan();
   }
   return true;
 }

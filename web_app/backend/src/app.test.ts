@@ -189,8 +189,11 @@ test('API backend mendukung RBAC 3 peran, lisensi HMAC, alur DRAFT->PUBLISHED, d
     });
     const syncBody1 = (await espSync1.json()) as {
       pendingConfig: { n_masjid: string; configVersion: number } | null;
+      license: { licensed: boolean; revoked: boolean; activationCode: string | null };
     };
     assert.equal(syncBody1.pendingConfig?.n_masjid, 'MASJID AL-JANNAH PUSAT');
+    assert.equal(syncBody1.license?.licensed, true);
+    assert.equal(syncBody1.license?.activationCode, license.activationCode);
 
     // ESP32 mengirim ackConfigVersion -> antrean dibersihkan
     const espSync2 = await fetch(`${baseUrl}/api/public/device/sync`, {
@@ -237,3 +240,35 @@ test('API backend mendukung RBAC 3 peran, lisensi HMAC, alur DRAFT->PUBLISHED, d
 function apkUploadHeaders(form: FormData) {
   return form;
 }
+
+test('pembatas laju autentikasi memblokir percobaan login berlebih dengan HTTP 429', async () => {
+  const tmpDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'jws-portal-rate-'));
+  const store = new PortalStore(tmpDir);
+  await store.init();
+  const app = createApp(store);
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', () => resolve()));
+  const address = server.address();
+  assert(address && typeof address === 'object');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+
+  try {
+    let blockedStatus = 0;
+    for (let i = 0; i < 28; i++) {
+      const res = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'admin@aljannah.id', password: 'salah' }),
+      });
+      if (res.status === 429) {
+        blockedStatus = 429;
+        break;
+      }
+    }
+    assert.equal(blockedStatus, 429);
+  } finally {
+    await store.flushPendingSave().catch(() => {});
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await fsp.rm(tmpDir, { recursive: true, force: true });
+  }
+});

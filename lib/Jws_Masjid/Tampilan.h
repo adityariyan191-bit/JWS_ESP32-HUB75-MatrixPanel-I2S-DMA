@@ -26,5 +26,6 @@ void Animasi_tanggal();
 void check_azzan();
 void drawQori(int DrawAdd);
 void drawTarkhim(int DrawAdd);
+void segarkanCacheTampilan(); // Invalidasi cache teks & gaya tampilan di RAM
 
  

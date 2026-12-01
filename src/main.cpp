@@ -205,11 +205,8 @@ uint16_t PINK_MUDA;
 uint16_t UNGU;
 uint16_t CUSTOM;
 void firstRtc() {
-  unsigned int temp_int;
-  RtcDateTime now = Rtc.GetDateTime();
-
-  temp_int = now.Year() - 2000;
-  tahune = temp_int;
+  now = Rtc.GetDateTime();
+  tahune = (uint8_t)(now.Year() >= 2000 ? now.Year() - 2000 : now.Year());
   bulane = now.Month();
   tanggale = now.Day();
   harie = now.DayOfWeek();
@@ -220,37 +217,54 @@ void firstRtc() {
 
 void matrix_init() {
   if (!Disp) return;
-  Disp->setBrightness8(Prm.kecerahan);
+  static uint8_t kecerahanTerakhir = 255;
+  const uint8_t target = ((floatnow > 23.0f) || (floatnow < 3.5f)) ? 10 : Prm.kecerahan;
+  if (target != kecerahanTerakhir) {
+    Disp->setBrightness8(target);
+    kecerahanTerakhir = target;
+  }
   Disp->clearScreen();
 }
 void scan() {
   if (!Disp) return;
-  static uint16_t lsRn;
-  uint16_t Tmr = millis();
   if ((int)now.Minute() == 0) {
     Disp->fillScreen(0);
   }
 }
 
 void updateTime() {
-  RtcDateTime now = Rtc.GetDateTime();
-  floatnow =
-      (float)now.Hour() + (float)now.Minute() / 60 + (float)now.Second() / 3600;
-  daynow = now.DayOfWeek(); // Muat nomor hari dalam sepekan
+  static uint32_t terakhirBacaRtc = 0;
+  static bool sudahInisialisasi = false;
+  const uint32_t sekarangMs = millis();
+  if (sudahInisialisasi && (sekarangMs - terakhirBacaRtc) < 200UL) {
+    return;
+  }
+  sudahInisialisasi = true;
+  terakhirBacaRtc = sekarangMs;
+
+  now = Rtc.GetDateTime();
+  tahune = (uint8_t)(now.Year() >= 2000 ? now.Year() - 2000 : now.Year());
+  bulane = now.Month();
+  tanggale = now.Day();
+  harie = now.DayOfWeek();
+  jame = now.Hour();
+  menite = now.Minute();
+  detike = now.Second();
+  floatnow = (float)jame + (float)menite / 60.0f + (float)detike / 3600.0f;
+  daynow = harie;
 }
 
 void Timer_Minute(int repeat_time) // Jalankan pembaruan tiap interval menit
 {
-  static uint16_t lsRn;
-  uint16_t Tmr = millis();
-  if ((Tmr - lsRn) > (repeat_time * 60000)) {
-    lsRn = Tmr;
+  static uint32_t lsRn = 0;
+  const uint32_t tmr = millis();
+  if ((tmr - lsRn) >= (uint32_t)repeat_time * 60000UL) {
+    lsRn = tmr;
     update_All_data();
   }
 }
 
 void update_All_data() {
-  uint8_t date_cor = 0;
   updateTime();
   sholatCal(); // Hitung ulang jadwal waktu sholat
   islam();
@@ -547,11 +561,13 @@ void loop() {
   updateTime();
   Timer_Minute(1);
 
+#if CORE_DEBUG_LEVEL > 0
   static uint32_t lastRtcPrint = 0;
   if (millis() - lastRtcPrint >= 1000) {
     lastRtcPrint = millis();
     Serial.printf("RTC Time: %02d/%02d/20%02d %02d:%02d:%02d\n", tanggale, bulane, tahune, jame, menite, detike);
   }
+#endif
 
   // Kunci perangkat jika belum teraktivasi atau tampilkan status koneksi/update di LED
   if (renderLedOverlayOrLock(licenseManager.isActivated(), licenseManager.getDeviceId())) {

@@ -20,15 +20,18 @@ static uint32_t gLastRetryAt = 0;
 static bool gInitialSyncDone = false;
 static uint32_t gAppliedConfigVer = 0;
 static WifiCreds gStaCreds;
+static WiFiClient gPlainClient;
+static WiFiClientSecure gTlsClient;
 
-static bool beginHttpWithUrl(HTTPClient &http, WiFiClient &plain, WiFiClientSecure &tls, const String &url) {
+static bool beginHttpWithUrl(HTTPClient &http, const String &url, uint16_t timeoutMs = 5000) {
   http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
-  http.setTimeout(15000);
+  http.setReuse(true);
+  http.setTimeout(timeoutMs);
   if (url.startsWith("https://")) {
-    tls.setInsecure();
-    return http.begin(tls, url);
+    gTlsClient.setInsecure();
+    return http.begin(gTlsClient, url);
   }
-  return http.begin(plain, url);
+  return http.begin(gPlainClient, url);
 }
 
 static bool streamOtaWithSha256(HTTPClient &http, int expectedSize, const String &expectedSha256, String &statusOut) {
@@ -119,13 +122,11 @@ bool performCloudOta(String &statusOut) {
                     "&current_version=" + String(FIRMWARE_VERSION_CODE) +
                     "&pcb=" + String(pcb);
 
-  WiFiClient plain;
-  WiFiClientSecure tls;
   HTTPClient http;
   int code = -1;
   String body;
 
-  if (beginHttpWithUrl(http, plain, tls, checkUrl)) {
+  if (beginHttpWithUrl(http, checkUrl, 10000)) {
     code = http.GET();
     if (code == 200) {
       body = http.getString();
@@ -136,7 +137,7 @@ bool performCloudOta(String &statusOut) {
   if (code != 200) {
     String fallbackUrl = cloudUrl + "/api/public/firmware/latest?pcb=" + String(pcb) +
                          "&device_id=" + devId;
-    if (!beginHttpWithUrl(http, plain, tls, fallbackUrl)) {
+    if (!beginHttpWithUrl(http, fallbackUrl, 10000)) {
       statusOut = "Gagal koneksi ke URL portal";
       return false;
     }
@@ -166,10 +167,8 @@ bool performCloudOta(String &statusOut) {
     return false;
   }
 
-  WiFiClient dlPlain;
-  WiFiClientSecure dlTls;
   HTTPClient dlHttp;
-  if (!beginHttpWithUrl(dlHttp, dlPlain, dlTls, binUrl)) {
+  if (!beginHttpWithUrl(dlHttp, binUrl, 15000)) {
     statusOut = "Gagal membuka URL download .bin";
     return false;
   }
@@ -194,31 +193,34 @@ bool performCloudOta(String &statusOut) {
   return true;
 }
 
+static void terapkanStatusLisensiJson(JsonObjectConst licObj) {
+  if (licObj.isNull()) return;
+  bool revoked = licObj["revoked"] | false;
+  bool licensed = licObj["licensed"] | false;
+  String actCode = licObj["activationCode"].as<String>();
+  if (revoked) {
+    if (licenseManager.isActivated()) {
+      licenseManager.revoke();
+    }
+  } else if (licensed && actCode.length() > 0 && !licenseManager.isActivated()) {
+    if (licenseManager.activateWithCode(actCode)) {
+      setLedStatusBanner("LISENSI AKTIF - TERIMA KASIH", 4000, false);
+    }
+  }
+}
+
 static void checkZeroTouchLicense(const String &cloudUrl) {
   if (WiFi.status() != WL_CONNECTED || cloudUrl.length() == 0) return;
 
-  WiFiClient plain;
-  WiFiClientSecure tls;
   HTTPClient http;
   const String url = cloudUrl + "/api/device/status?id=" + licenseManager.getDeviceId();
-  if (!beginHttpWithUrl(http, plain, tls, url)) return;
+  if (!beginHttpWithUrl(http, url, 5000)) return;
 
   int code = http.GET();
   if (code == 200) {
     StaticJsonDocument<512> doc;
     if (!deserializeJson(doc, http.getString())) {
-      bool revoked = doc["revoked"] | false;
-      bool licensed = doc["licensed"] | false;
-      String actCode = doc["activationCode"].as<String>();
-      if (revoked) {
-        if (licenseManager.isActivated()) {
-          licenseManager.revoke();
-        }
-      } else if (licensed && actCode.length() > 0 && !licenseManager.isActivated()) {
-        if (licenseManager.activateWithCode(actCode)) {
-          setLedStatusBanner("LISENSI AKTIF - TERIMA KASIH", 4000, false);
-        }
-      }
+      terapkanStatusLisensiJson(doc.as<JsonObjectConst>());
     }
   }
   http.end();
@@ -237,12 +239,13 @@ bool syncWithCloudPortal(String &statusOut) {
     return false;
   }
 
-  checkZeroTouchLicense(cloudUrl);
+  // Jika belum teraktivasi, cek /api/device/status; saat aktif cukup 1x HTTPS /api/public/device/sync
+  if (!licenseManager.isActivated()) {
+    checkZeroTouchLicense(cloudUrl);
+  }
 
-  WiFiClient plain;
-  WiFiClientSecure tls;
   HTTPClient http;
-  if (!beginHttpWithUrl(http, plain, tls, cloudUrl + "/api/public/device/sync")) {
+  if (!beginHttpWithUrl(http, cloudUrl + "/api/public/device/sync", 5000)) {
     statusOut = "Gagal koneksi sync";
     return false;
   }
@@ -291,6 +294,11 @@ bool syncWithCloudPortal(String &statusOut) {
   if (err) {
     statusOut = "Payload sync tidak valid";
     return false;
+  }
+
+  // Perbarui status aktivasi/pencabutan lisensi sekaligus dari respons sync tunggal
+  if (resp.containsKey("license") && resp["license"].is<JsonObject>()) {
+    terapkanStatusLisensiJson(resp["license"].as<JsonObjectConst>());
   }
 
   // Terapkan konfigurasi dari Web Server jika ada & valid (Blueprint Tahap 5)

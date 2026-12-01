@@ -9,10 +9,19 @@ class JwsClient {
   String ip;
   int port;
 
+  // Gunakan ulang satu HttpClient untuk memangkas biaya inisialisasi socket & handshake TLS Portal
+  final HttpClient _http = HttpClient()
+    ..connectionTimeout = const Duration(seconds: 10)
+    ..idleTimeout = const Duration(seconds: 15);
+
   JwsClient({
     this.ip = JwsProtocol.defaultIp,
     this.port = JwsProtocol.defaultPort,
   });
+
+  void dispose() {
+    _http.close(force: true);
+  }
 
   Uri _uri(String path) => Uri.parse('http://$ip$path');
 
@@ -97,21 +106,17 @@ class JwsClient {
   }
 
   Future<Map<String, dynamic>> _getJson(String path, {int timeoutMs = 5000}) async {
-    final client = HttpClient()
-      ..connectionTimeout = Duration(milliseconds: timeoutMs);
-    try {
-      final req = await client.getUrl(_uri(path)).timeout(Duration(milliseconds: timeoutMs));
-      final resp = await req.close().timeout(Duration(milliseconds: timeoutMs));
-      final body = await resp.transform(utf8.decoder).join().timeout(Duration(milliseconds: timeoutMs));
-      if (resp.statusCode < 200 || resp.statusCode >= 300) {
-        throw HttpException('HTTP ${resp.statusCode}: $body');
-      }
-      final decoded = jsonDecode(body);
-      if (decoded is Map<String, dynamic>) return decoded;
-      throw const FormatException('Respons JSON tidak valid');
-    } finally {
-      client.close(force: true);
+    final req = await _http.getUrl(_uri(path)).timeout(Duration(milliseconds: timeoutMs));
+    // Nonaktifkan keep-alive untuk WebServer ESP32 agar soket langsung ditutup
+    req.persistentConnection = false;
+    final resp = await req.close().timeout(Duration(milliseconds: timeoutMs));
+    final body = await resp.transform(utf8.decoder).join().timeout(Duration(milliseconds: timeoutMs));
+    if (resp.statusCode < 200 || resp.statusCode >= 300) {
+      throw HttpException('HTTP ${resp.statusCode}: $body');
     }
+    final decoded = jsonDecode(body);
+    if (decoded is Map<String, dynamic>) return decoded;
+    throw const FormatException('Respons JSON tidak valid');
   }
 
   Future<Map<String, dynamic>> _postJson(
@@ -119,25 +124,20 @@ class JwsClient {
     Map<String, dynamic> payload, {
     int timeoutMs = 5000,
   }) async {
-    final client = HttpClient()
-      ..connectionTimeout = Duration(milliseconds: timeoutMs);
-    try {
-      final req = await client.postUrl(_uri(path)).timeout(Duration(milliseconds: timeoutMs));
-      req.headers.contentType = ContentType.json;
-      final bytes = utf8.encode(jsonEncode(payload));
-      req.contentLength = bytes.length;
-      req.add(bytes);
-      final resp = await req.close().timeout(Duration(milliseconds: timeoutMs));
-      final body = await resp.transform(utf8.decoder).join().timeout(Duration(milliseconds: timeoutMs));
-      if (resp.statusCode < 200 || resp.statusCode >= 300) {
-        throw HttpException('HTTP ${resp.statusCode}: $body');
-      }
-      if (body.trim().isEmpty) return {'status': 'ok'};
-      final decoded = jsonDecode(body);
-      return decoded is Map<String, dynamic> ? decoded : {'status': 'ok'};
-    } finally {
-      client.close(force: true);
+    final req = await _http.postUrl(_uri(path)).timeout(Duration(milliseconds: timeoutMs));
+    req.persistentConnection = false;
+    req.headers.contentType = ContentType.json;
+    final bytes = utf8.encode(jsonEncode(payload));
+    req.contentLength = bytes.length;
+    req.add(bytes);
+    final resp = await req.close().timeout(Duration(milliseconds: timeoutMs));
+    final body = await resp.transform(utf8.decoder).join().timeout(Duration(milliseconds: timeoutMs));
+    if (resp.statusCode < 200 || resp.statusCode >= 300) {
+      throw HttpException('HTTP ${resp.statusCode}: $body');
     }
+    if (body.trim().isEmpty) return {'status': 'ok'};
+    final decoded = jsonDecode(body);
+    return decoded is Map<String, dynamic> ? decoded : {'status': 'ok'};
   }
 
   Future<JwsDeviceInfo> fetchInfo() async {
@@ -232,42 +232,42 @@ class JwsClient {
     final partFooter = utf8.encode('\r\n--$boundary--\r\n');
     final totalBytes = partHeader.length + fileLength + partFooter.length;
 
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 10);
+    final req = await _http.postUrl(_uri('/api/ota')).timeout(const Duration(seconds: 10));
+    req.persistentConnection = false;
+    req.headers.set(
+      HttpHeaders.contentTypeHeader,
+      'multipart/form-data; boundary=$boundary',
+    );
+    req.contentLength = totalBytes;
+    req.add(partHeader);
+
+    var sent = 0;
+    var sinceLastFlush = 0;
+    final raf = await binFile.open();
     try {
-      final req = await client.postUrl(_uri('/api/ota')).timeout(const Duration(seconds: 10));
-      req.headers.set(
-        HttpHeaders.contentTypeHeader,
-        'multipart/form-data; boundary=$boundary',
-      );
-      req.contentLength = totalBytes;
-      req.add(partHeader);
-
-      var sent = 0;
-      final raf = await binFile.open();
-      try {
-        while (true) {
-          final chunk = await raf.read(4096);
-          if (chunk.isEmpty) break;
-          req.add(chunk);
+      while (true) {
+        final chunk = await raf.read(32768);
+        if (chunk.isEmpty) break;
+        req.add(chunk);
+        sent += chunk.length;
+        sinceLastFlush += chunk.length;
+        if (sinceLastFlush >= 65536) {
           await req.flush();
-          sent += chunk.length;
-          onProgress((sent / fileLength).clamp(0.0, 1.0));
+          sinceLastFlush = 0;
         }
-      } finally {
-        await raf.close();
-      }
-
-      req.add(partFooter);
-      await req.flush();
-
-      final resp = await req.close().timeout(const Duration(seconds: 45));
-      final body = await resp.transform(utf8.decoder).join();
-      if (resp.statusCode != 200) {
-        throw HttpException('OTA gagal (${resp.statusCode}): $body');
+        onProgress((sent / fileLength).clamp(0.0, 1.0));
       }
     } finally {
-      client.close(force: true);
+      await raf.close();
+    }
+
+    req.add(partFooter);
+    await req.flush();
+
+    final resp = await req.close().timeout(const Duration(seconds: 45));
+    final body = await resp.transform(utf8.decoder).join();
+    if (resp.statusCode != 200) {
+      throw HttpException('OTA gagal (${resp.statusCode}): $body');
     }
   }
 
@@ -301,18 +301,13 @@ class JwsClient {
 
   Future<PortalManifest> fetchPortalManifest(String portalUrl) async {
     final uri = Uri.parse('${_normalizeBaseUrl(portalUrl)}/api/public/manifest');
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
-    try {
-      final req = await client.getUrl(uri).timeout(const Duration(seconds: 10));
-      final resp = await req.close().timeout(const Duration(seconds: 10));
-      final body = await resp.transform(utf8.decoder).join();
-      if (resp.statusCode != 200) {
-        throw HttpException('Portal HTTP ${resp.statusCode}: $body');
-      }
-      return PortalManifest.fromJson(jsonDecode(body) as Map<String, dynamic>);
-    } finally {
-      client.close(force: true);
+    final req = await _http.getUrl(uri).timeout(const Duration(seconds: 10));
+    final resp = await req.close().timeout(const Duration(seconds: 10));
+    final body = await resp.transform(utf8.decoder).join();
+    if (resp.statusCode != 200) {
+      throw HttpException('Portal HTTP ${resp.statusCode}: $body');
     }
+    return PortalManifest.fromJson(jsonDecode(body) as Map<String, dynamic>);
   }
 
   Future<Map<String, dynamic>> loginPortal({
@@ -321,23 +316,18 @@ class JwsClient {
     required String password,
   }) async {
     final uri = Uri.parse('${_normalizeBaseUrl(portalUrl)}/api/auth/login');
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
-    try {
-      final req = await client.postUrl(uri).timeout(const Duration(seconds: 10));
-      req.headers.contentType = ContentType.json;
-      final bytes = utf8.encode(jsonEncode({'email': email.trim(), 'password': password}));
-      req.contentLength = bytes.length;
-      req.add(bytes);
-      final resp = await req.close().timeout(const Duration(seconds: 10));
-      final body = await resp.transform(utf8.decoder).join();
-      final decoded = jsonDecode(body) as Map<String, dynamic>;
-      if (resp.statusCode < 200 || resp.statusCode >= 300) {
-        throw HttpException(decoded['error']?.toString() ?? 'Login portal HTTP ${resp.statusCode}');
-      }
-      return decoded;
-    } finally {
-      client.close(force: true);
+    final req = await _http.postUrl(uri).timeout(const Duration(seconds: 10));
+    req.headers.contentType = ContentType.json;
+    final bytes = utf8.encode(jsonEncode({'email': email.trim(), 'password': password}));
+    req.contentLength = bytes.length;
+    req.add(bytes);
+    final resp = await req.close().timeout(const Duration(seconds: 10));
+    final body = await resp.transform(utf8.decoder).join();
+    final decoded = jsonDecode(body) as Map<String, dynamic>;
+    if (resp.statusCode < 200 || resp.statusCode >= 300) {
+      throw HttpException(decoded['error']?.toString() ?? 'Login portal HTTP ${resp.statusCode}');
     }
+    return decoded;
   }
 
   Future<File> downloadPortalBinary({
@@ -346,30 +336,25 @@ class JwsClient {
     required void Function(double progress) onProgress,
     String? bearerToken,
   }) async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
-    try {
-      final req = await client.getUrl(Uri.parse(url)).timeout(const Duration(seconds: 15));
-      if (bearerToken != null && bearerToken.isNotEmpty) {
-        req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $bearerToken');
-      }
-      final resp = await req.close().timeout(const Duration(seconds: 60));
-      if (resp.statusCode != 200) {
-        throw HttpException('Download gagal (HTTP ${resp.statusCode})');
-      }
-      final total = resp.contentLength;
-      final outFile = File(savePath);
-      final sink = outFile.openWrite();
-      var received = 0;
-      await for (final chunk in resp) {
-        sink.add(chunk);
-        received += chunk.length;
-        if (total > 0) onProgress((received / total).clamp(0.0, 1.0));
-      }
-      await sink.close();
-      return outFile;
-    } finally {
-      client.close(force: true);
+    final req = await _http.getUrl(Uri.parse(url)).timeout(const Duration(seconds: 15));
+    if (bearerToken != null && bearerToken.isNotEmpty) {
+      req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $bearerToken');
     }
+    final resp = await req.close().timeout(const Duration(seconds: 60));
+    if (resp.statusCode != 200) {
+      throw HttpException('Download gagal (HTTP ${resp.statusCode})');
+    }
+    final total = resp.contentLength;
+    final outFile = File(savePath);
+    final sink = outFile.openWrite();
+    var received = 0;
+    await for (final chunk in resp) {
+      sink.add(chunk);
+      received += chunk.length;
+      if (total > 0) onProgress((received / total).clamp(0.0, 1.0));
+    }
+    await sink.close();
+    return outFile;
   }
 
   Future<Map<String, dynamic>> syncDeviceWithPortal({
@@ -377,21 +362,16 @@ class JwsClient {
     required Map<String, dynamic> payload,
   }) async {
     final uri = Uri.parse('${_normalizeBaseUrl(portalUrl)}/api/public/device/sync');
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
-    try {
-      final req = await client.postUrl(uri).timeout(const Duration(seconds: 10));
-      req.headers.contentType = ContentType.json;
-      final bytes = utf8.encode(jsonEncode(payload));
-      req.contentLength = bytes.length;
-      req.add(bytes);
-      final resp = await req.close().timeout(const Duration(seconds: 10));
-      final body = await resp.transform(utf8.decoder).join();
-      if (resp.statusCode != 200) {
-        throw HttpException('Sync gagal (${resp.statusCode}): $body');
-      }
-      return jsonDecode(body) as Map<String, dynamic>;
-    } finally {
-      client.close(force: true);
+    final req = await _http.postUrl(uri).timeout(const Duration(seconds: 10));
+    req.headers.contentType = ContentType.json;
+    final bytes = utf8.encode(jsonEncode(payload));
+    req.contentLength = bytes.length;
+    req.add(bytes);
+    final resp = await req.close().timeout(const Duration(seconds: 10));
+    final body = await resp.transform(utf8.decoder).join();
+    if (resp.statusCode != 200) {
+      throw HttpException('Sync gagal (${resp.statusCode}): $body');
     }
+    return jsonDecode(body) as Map<String, dynamic>;
   }
 }

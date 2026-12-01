@@ -31,6 +31,13 @@ android {
 
     buildTypes {
         release {
+            // Aktifkan R8 untuk mengecilkan kode & resource pada build rilis.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
             // CATATAN: Tambahkan signing config rilis khusus sebelum distribusi produksi luas.
             // Sementara memakai kunci debug agar `flutter build apk --release` langsung berjalan.
             signingConfig = signingConfigs.getByName("debug")

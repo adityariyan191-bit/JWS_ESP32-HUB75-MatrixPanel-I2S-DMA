@@ -229,7 +229,8 @@ class JwsController extends ChangeNotifier {
       // Opsional pada firmware versi lama
     }
 
-    final tcpOk = await client.testConnection();
+    // Lewati cek TCP ekstra bila HTTP sudah mengonfirmasi ESP32 aktif
+    final tcpOk = anyOk ? true : await client.testConnection();
     _isConnected = tcpOk || anyOk;
     if (_isConnected && !_isWifiConnected) {
       _isWifiConnected = true;
@@ -680,5 +681,11 @@ class JwsController extends ChangeNotifier {
   void _setBusy(bool value) {
     _isBusy = value;
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    client.dispose();
+    super.dispose();
   }
 }

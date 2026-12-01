@@ -74,6 +74,8 @@ export class PortalStore {
   readonly apkDir: string;
   private db: PortalDb;
   private writeChain: Promise<void> = Promise.resolve();
+  private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  private hasPendingSave = false;
 
   constructor(dataDir: string) {
     this.dataDir = path.resolve(dataDir);
@@ -206,6 +208,11 @@ export class PortalStore {
   }
 
   async save(): Promise<void> {
+    if (this.saveTimer) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+    }
+    this.hasPendingSave = false;
     const payload = JSON.stringify(this.db, null, 2);
     this.writeChain = this.writeChain.then(async () => {
       const tmp = `${this.dbPath}.tmp`;
@@ -213,6 +220,25 @@ export class PortalStore {
       await fsp.rename(tmp, this.dbPath);
     });
     await this.writeChain;
+  }
+
+  // Tunda penulisan berulang untuk penghitung unduhan dan telemetri perangkat
+  scheduleSave(delayMs = 2500): void {
+    this.hasPendingSave = true;
+    if (this.saveTimer) return;
+    this.saveTimer = setTimeout(() => {
+      this.saveTimer = null;
+      void this.save();
+    }, delayMs);
+    this.saveTimer.unref?.();
+  }
+
+  async flushPendingSave(): Promise<void> {
+    if (this.saveTimer || this.hasPendingSave) {
+      await this.save();
+    } else {
+      await this.writeChain;
+    }
   }
 
   findUserByEmail(email: string): StoredPortalUser | undefined {

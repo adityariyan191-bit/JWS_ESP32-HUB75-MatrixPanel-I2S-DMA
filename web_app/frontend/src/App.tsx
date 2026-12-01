@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import {
   Cpu,
   Download,
@@ -13,11 +13,19 @@ import {
 } from 'lucide-react';
 import type { PortalUser } from '@jws/shared';
 import { portalApi, type PublicManifest } from './api';
-import { AdminTab } from './components/AdminTab';
 import { LandingTab } from './components/LandingTab';
-import { PortalWorkspaceTab } from './components/PortalWorkspaceTab';
-import { PricingTab } from './components/PricingTab';
-import { SyncTab } from './components/SyncTab';
+
+// Muat tab sekunder secara malas agar pemuatan awal halaman Beranda lebih ringan
+const AdminTab = lazy(() =>
+  import('./components/AdminTab').then((m) => ({ default: m.AdminTab })),
+);
+const PortalWorkspaceTab = lazy(() =>
+  import('./components/PortalWorkspaceTab').then((m) => ({ default: m.PortalWorkspaceTab })),
+);
+const PricingTab = lazy(() =>
+  import('./components/PricingTab').then((m) => ({ default: m.PricingTab })),
+);
+const SyncTab = lazy(() => import('./components/SyncTab').then((m) => ({ default: m.SyncTab })));
 
 type Tab = 'landing' | 'downloads' | 'pricing' | 'sync' | 'admin';
 
@@ -173,7 +181,7 @@ export function App() {
         {!manifest ? (
           <div className="card">Memuat portal JWS Al-JANNAH...</div>
         ) : (
-          <>
+          <Suspense fallback={<div className="card">Memuat tampilan...</div>}>
             {tab === 'landing' && (
               <LandingTab manifest={manifest} onNavigate={(next) => setTab(next)} />
             )}
@@ -208,7 +216,7 @@ export function App() {
                 onRefresh={loadManifest}
               />
             )}
-          </>
+          </Suspense>
         )}
         </div>
       </main>
