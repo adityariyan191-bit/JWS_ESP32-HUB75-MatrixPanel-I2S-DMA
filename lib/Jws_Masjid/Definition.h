@@ -52,6 +52,7 @@ struct pin_config_t {
   int RXD2;
   int TXD2;
   int RELAY;
+  int SWITCH_PIN;
 };
 extern pin_config_t ACTIVE_PIN;
 // ===================================

@@ -43,6 +43,7 @@ class MainActivity : FlutterActivity() {
         private const val COMPASS_CHANNEL = "com.albarokah.jws/compass"
         private const val REQ_PERMISSIONS = 1001
         private const val REQ_PICK_BIN = 1002
+        private const val REQ_SAVE_JSON = 1003
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -51,6 +52,7 @@ class MainActivity : FlutterActivity() {
     private var methodChannel: MethodChannel? = null
     private var pendingPermissionResult: MethodChannel.Result? = null
     private var pendingFileResult: MethodChannel.Result? = null
+    private var pendingSaveContent: String? = null
     private var activeNetworkCallback: ConnectivityManager.NetworkCallback? = null
     private var activeScanReceiver: BroadcastReceiver? = null
     private var compassListener: SensorEventListener? = null
@@ -84,6 +86,11 @@ class MainActivity : FlutterActivity() {
                 "discoverJws" -> discoverJws(result)
                 "getLocation" -> getCurrentLocation(result)
                 "pickBinFile" -> pickBinFile(result)
+                "saveJsonFile" -> {
+                    val fileName = call.argument<String>("fileName") ?: "jws_config.json"
+                    val content = call.argument<String>("content") ?: "{}"
+                    saveJsonFile(fileName, content, result)
+                }
                 "openUrl" -> {
                     val url = call.argument<String>("url") ?: ""
                     if (url.isBlank()) {
@@ -487,8 +494,46 @@ class MainActivity : FlutterActivity() {
         startActivityForResult(intent, REQ_PICK_BIN)
     }
 
+    private fun saveJsonFile(fileName: String, content: String, result: MethodChannel.Result) {
+        if (pendingFileResult != null) {
+            result.error("BUSY", "Operasi berkas lain sedang aktif", null)
+            return
+        }
+        pendingFileResult = result
+        pendingSaveContent = content
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/json"
+            putExtra(Intent.EXTRA_TITLE, fileName)
+        }
+        startActivityForResult(intent, REQ_SAVE_JSON)
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_SAVE_JSON) {
+            val res = pendingFileResult
+            val content = pendingSaveContent
+            pendingFileResult = null
+            pendingSaveContent = null
+            if (res == null) return
+            val uri = data?.data
+            if (resultCode != Activity.RESULT_OK || uri == null || content == null) {
+                res.success(false)
+                return
+            }
+            ioExecutor.execute {
+                try {
+                    contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(content.toByteArray(Charsets.UTF_8))
+                    } ?: throw IllegalStateException("Tidak dapat menulis berkas JSON")
+                    mainHandler.post { res.success(true) }
+                } catch (e: Exception) {
+                    mainHandler.post { res.error("FILE_WRITE_ERROR", e.message, null) }
+                }
+            }
+            return
+        }
         if (requestCode == REQ_PICK_BIN) {
             val res = pendingFileResult
             pendingFileResult = null

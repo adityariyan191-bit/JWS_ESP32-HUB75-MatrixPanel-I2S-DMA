@@ -2,21 +2,28 @@
 
 GpioSwitchManager gpioSwitch;
 
-void GpioSwitchManager::begin() {
-  pinMode(MODE_SWITCH_PIN, INPUT);
+static bool pinSaklarValid(int pin) {
+  if (pin < 0 || pin > 39) return false;
+  if (pin >= 6 && pin <= 11) return false; // Flash SPI internal
+  return pin != 20 && pin != 24 && (pin < 28 || pin > 31);
+}
+
+void GpioSwitchManager::begin(int switchPin) {
+  pin_ = pinSaklarValid(switchPin) ? switchPin : MODE_SWITCH_PIN;
+  pinMode(pin_, INPUT);
 }
 
 int GpioSwitchManager::rawLevel() const {
-  return digitalRead(MODE_SWITCH_PIN);
+  return digitalRead(pin_);
 }
 
-JwsRunMode GpioSwitchManager::readInitialMode() {
-  begin();
+JwsRunMode GpioSwitchManager::readInitialMode(int switchPin) {
+  begin(switchPin);
   int lowCount = 0;
   constexpr int samples = 10;
   const int stepMs = SWITCH_BOOT_DEBOUNCE_MS / samples;
   for (int i = 0; i < samples; ++i) {
-    if (digitalRead(MODE_SWITCH_PIN) == LOW) {
+    if (digitalRead(pin_) == LOW) {
       ++lowCount;
     }
     delay(stepMs > 0 ? stepMs : 10);
@@ -28,7 +35,7 @@ JwsRunMode GpioSwitchManager::readInitialMode() {
 }
 
 bool GpioSwitchManager::pollSwitchChanged() {
-  const JwsRunMode current = (digitalRead(MODE_SWITCH_PIN) == LOW) ? JWS_MODE_STA : JWS_MODE_AP;
+  const JwsRunMode current = (digitalRead(pin_) == LOW) ? JWS_MODE_STA : JWS_MODE_AP;
   if (current == initialMode_) {
     trackingChange_ = false;
     return false;

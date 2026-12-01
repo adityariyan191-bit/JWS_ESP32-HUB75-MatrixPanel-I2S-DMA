@@ -5,7 +5,9 @@ import 'package:jws_al_barokah/models/jws_models.dart';
 import 'package:jws_al_barokah/services/jws_protocol.dart';
 import 'package:jws_al_barokah/state/auth_controller.dart';
 import 'package:jws_al_barokah/state/jws_controller.dart';
+import 'package:jws_al_barokah/theme/app_theme.dart';
 import 'package:jws_al_barokah/utils/prayer_calculator.dart';
+import 'package:jws_al_barokah/widgets/pinout_config_section.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -107,6 +109,34 @@ void main() {
       expect(m.compatible, true);
       expect(m.latestFirmware?.version, 'v1.4.0');
       expect(m.latestApp?.version, '1.1.0');
+    });
+
+    test('memvalidasi pinout GPIO anti-brick dan menghasilkan jws_config.json lengkap', () {
+      for (int pcb = 1; pcb <= 4; pcb++) {
+        expect(JwsPinoutConfig.preset(pcb).validate(strictConflict: false), isNull);
+      }
+      expect(const JwsPinoutConfig(r1: 6).validate(), contains('Flash SPI'));
+      expect(const JwsPinoutConfig(r1: 34).validate(), contains('input-only'));
+      expect(const JwsPinoutConfig(r1: 2, g1: 2).validate(strictConflict: true), contains('Bentrok'));
+
+      const customPins = JwsPinoutConfig(switchPin: 35, relay: 23, buzz: 12);
+      expect(customPins.validate(strictConflict: true), isNull);
+
+      final settings = const JwsSettings(pcbConfig: 5, pins: customPins);
+      final rawJson = settings.toConfigJson(
+        audio: JwsAudioSettings.defaults(),
+        staSsid: 'RouterMasjid',
+        cloudUrl: 'https://jws.aljannah.my.id',
+        autoOta: true,
+      );
+      expect(rawJson['pcb_config'], 5);
+      expect((rawJson['pins'] as Map)['switch_pin'], 35);
+      expect(rawJson['sta_ssid'], 'RouterMasjid');
+
+      final reparsed = JwsSettings.fromJson(rawJson);
+      expect(reparsed.pcbConfig, 5);
+      expect(reparsed.pins.switchPin, 35);
+      expect(reparsed.pins.relay, 23);
     });
   });
 
@@ -290,4 +320,45 @@ void main() {
     expect(find.text('Kelola Akun'), findsNothing);
     expect(find.text('Pengaturan Sistem'), findsNothing);
   }, timeout: const Timeout(Duration(seconds: 15)));
+
+  testWidgets('merender editor Pinout GPIO kustom dan kartu Setup Config bebas overflow pada 360px', (tester) async {
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    var pins = const JwsPinoutConfig();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) {
+              return ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  PinoutEditorSection(
+                    pins: pins,
+                    onChanged: (next) => setState(() => pins = next),
+                  ),
+                  const SizedBox(height: 12),
+                  SetupFileConfigCard(
+                    canSync: true,
+                    isBusy: false,
+                    onApplyInitialSetup: () {},
+                    onExportConfig: () {},
+                    onImportConfig: () {},
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Isi Cepat dari PCB:'), findsOneWidget);
+    expect(find.text('Terapkan Semua Setup Awal (1 Langkah)'), findsOneWidget);
+    expect(find.text('Ekspor Config (.json)'), findsOneWidget);
+    expect(find.text('Unggah Config (.json)'), findsOneWidget);
+  });
 }

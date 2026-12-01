@@ -148,7 +148,7 @@ void handleActivateDevice() {
 }
 
 void handleGetSettings() {
-  DynamicJsonDocument doc(2560);
+  DynamicJsonDocument doc(6144);
   populateJwsConfigJson(doc, true);
   String response;
   serializeJson(doc, response);
@@ -162,7 +162,7 @@ void handlePostSettings() {
     return;
   }
 
-  DynamicJsonDocument doc(2048);
+  DynamicJsonDocument doc(4096);
   if (deserializeJson(doc, serverHTTP.arg("plain"))) {
     serverHTTP.send(400, "application/json", "{\"error\":\"Failed to parse JSON\"}");
     return;
@@ -174,51 +174,64 @@ void handlePostSettings() {
   serverHTTP.send(200, "application/json", "{\"status\":\"success\"}");
 }
 
+void handlePostConfigImport() {
+  if (!serverHTTP.hasArg("plain")) {
+    serverHTTP.send(400, "application/json", "{\"error\":\"Body JSON tidak diterima\"}");
+    return;
+  }
+  DynamicJsonDocument doc(6144);
+  DeserializationError derr = deserializeJson(doc, serverHTTP.arg("plain"));
+  if (derr) {
+    serverHTTP.send(400, "application/json", "{\"error\":\"Format file JSON tidak valid\"}");
+    return;
+  }
+
+  bool shouldRestart = false;
+  String errMsg;
+  if (!applyJsonSettingsPatch(doc.as<JsonVariantConst>(), true, true, shouldRestart, &errMsg)) {
+    StaticJsonDocument<256> errDoc;
+    errDoc["error"] = errMsg.length() > 0 ? errMsg : "Konfigurasi gagal diterapkan";
+    String out;
+    serializeJson(errDoc, out);
+    serverHTTP.send(400, "application/json", out);
+    return;
+  }
+
+  myDFPlayer.volume(PrmAudio.vol);
+  if (shouldRestart) {
+    saveLastModeBeforeRestart(gpioSwitch.initialMode());
+    beepFeedback(200);
+    serverHTTP.send(200, "application/json", "{\"status\":\"imported\",\"restart\":true}");
+    delay(600);
+    ESP.restart();
+  } else {
+    beepFeedback(120);
+    serverHTTP.send(200, "application/json", "{\"status\":\"imported\",\"restart\":false}");
+  }
+}
+
 void handlePostSystem() {
   if (!serverHTTP.hasArg("plain")) {
     serverHTTP.send(400, "text/plain", "Body not received");
     return;
   }
 
-  DynamicJsonDocument doc(1024);
+  DynamicJsonDocument doc(2048);
   if (deserializeJson(doc, serverHTTP.arg("plain"))) {
-    serverHTTP.send(400, "text/plain", "Failed to parse JSON");
+    serverHTTP.send(400, "application/json", "{\"error\":\"Format JSON tidak valid\"}");
     return;
   }
 
-  WifiCreds creds;
-  loadWifiCreds(creds);
-  bool wifiChanged = false;
   bool shouldRestart = false;
-
-  if (doc.containsKey("ssid")) {
-    String s = doc["ssid"].as<String>();
-    if (s.length() > 0) {
-      creds.apSsid = s;
-      wifiChanged = true;
-      shouldRestart = true;
-    }
+  String errMsg;
+  if (!applyJsonSettingsPatch(doc.as<JsonVariantConst>(), true, true, shouldRestart, &errMsg)) {
+    StaticJsonDocument<256> errDoc;
+    errDoc["error"] = errMsg.length() > 0 ? errMsg : "Validasi sistem/pinout gagal";
+    String out;
+    serializeJson(errDoc, out);
+    serverHTTP.send(400, "application/json", out);
+    return;
   }
-  if (doc.containsKey("password")) {
-    String p = doc["password"].as<String>();
-    if (p.length() >= 8) {
-      creds.apPassword = p;
-      wifiChanged = true;
-      shouldRestart = true;
-    }
-  }
-  if (doc.containsKey("hide_ssid")) {
-    creds.hideSsid = doc["hide_ssid"].as<uint8_t>() == 1;
-    wifiChanged = true;
-    shouldRestart = true;
-  }
-  if (wifiChanged) {
-    saveWifiCreds(creds, true);
-  }
-
-  bool hwRestart = false;
-  applyJsonSettingsPatch(doc.as<JsonVariantConst>(), true, true, hwRestart);
-  shouldRestart = shouldRestart || hwRestart;
 
   if (shouldRestart) {
     saveLastModeBeforeRestart(gpioSwitch.initialMode());
@@ -243,6 +256,7 @@ void handleGetInfo() {
   doc["version"] = FIRMWARE_VERSION;
   doc["version_code"] = FIRMWARE_VERSION_CODE;
   doc["hardware_variant"] = HARDWARE_VARIANT;
+  doc["pcb_config"] = getActivePcbType();
   doc["uptime"] = millis() / 1000;
   doc["free_heap"] = ESP.getFreeHeap();
   doc["flash_size"] = ESP.getFlashChipSize();
@@ -251,7 +265,7 @@ void handleGetInfo() {
   doc["sta_ssid"] = wc.staSsid;
   doc["has_wifi_creds"] = wc.hasStaCreds;
   doc["mode"] = (gpioSwitch.initialMode() == JWS_MODE_STA) ? "STA" : "AP";
-  doc["switch_pin"] = MODE_SWITCH_PIN;
+  doc["switch_pin"] = gpioSwitch.switchPin();
   doc["boot_count"] = getBootCount();
   doc["sta_state"] = (int)getStaConnState();
 
@@ -310,27 +324,8 @@ void handleOTADone() {
 }
 
 void handleGetAudio() {
-  StaticJsonDocument<1500> doc;
-  char k[8];
-  for (int i = 0; i < 5; i++) {
-    snprintf(k, sizeof(k), "q%d_trk", i); doc[k] = PrmAudio.prayers[i].q_trk;
-    snprintf(k, sizeof(k), "q%d_en", i);  doc[k] = PrmAudio.prayers[i].q_en;
-    snprintf(k, sizeof(k), "t%d_trk", i); doc[k] = PrmAudio.prayers[i].t_trk;
-    snprintf(k, sizeof(k), "t%d_en", i);  doc[k] = PrmAudio.prayers[i].t_en;
-    snprintf(k, sizeof(k), "a%d_trk", i); doc[k] = PrmAudio.prayers[i].a_trk;
-    snprintf(k, sizeof(k), "a%d_en", i);  doc[k] = PrmAudio.prayers[i].a_en;
-    snprintf(k, sizeof(k), "i%d_trk", i); doc[k] = PrmAudio.prayers[i].i_trk;
-    snprintf(k, sizeof(k), "i%d_en", i);  doc[k] = PrmAudio.prayers[i].i_en;
-  }
-  doc["al_h"] = PrmAudio.al_h;
-  doc["al_m"] = PrmAudio.al_m;
-  doc["al_trk"] = PrmAudio.al_trk;
-  doc["al_en"] = PrmAudio.al_en;
-  doc["sc_h"] = PrmAudio.sc_h;
-  doc["sc_m"] = PrmAudio.sc_m;
-  doc["sc_trk"] = PrmAudio.sc_trk;
-  doc["sc_en"] = PrmAudio.sc_en;
-  doc["audio_vol"] = PrmAudio.vol;
+  StaticJsonDocument<1536> doc;
+  populateAudioJson(doc.to<JsonObject>());
 
   String output;
   serializeJson(doc, output);
@@ -343,34 +338,16 @@ void handlePostAudio() {
     serverHTTP.send(400, "application/json", "{\"error\":\"Body not received\"}");
     return;
   }
-  StaticJsonDocument<1500> doc;
+  StaticJsonDocument<1536> doc;
   if (deserializeJson(doc, serverHTTP.arg("plain"))) {
     serverHTTP.send(400, "application/json", "{\"error\":\"Invalid JSON\"}");
     return;
   }
-  char k[8];
-  for (int i = 0; i < 5; i++) {
-    snprintf(k, sizeof(k), "q%d_trk", i); if (doc.containsKey(k)) PrmAudio.prayers[i].q_trk = doc[k];
-    snprintf(k, sizeof(k), "q%d_en", i);  if (doc.containsKey(k)) PrmAudio.prayers[i].q_en = (uint8_t)doc[k];
-    snprintf(k, sizeof(k), "t%d_trk", i); if (doc.containsKey(k)) PrmAudio.prayers[i].t_trk = doc[k];
-    snprintf(k, sizeof(k), "t%d_en", i);  if (doc.containsKey(k)) PrmAudio.prayers[i].t_en = (uint8_t)doc[k];
-    snprintf(k, sizeof(k), "a%d_trk", i); if (doc.containsKey(k)) PrmAudio.prayers[i].a_trk = doc[k];
-    snprintf(k, sizeof(k), "a%d_en", i);  if (doc.containsKey(k)) PrmAudio.prayers[i].a_en = (uint8_t)doc[k];
-    snprintf(k, sizeof(k), "i%d_trk", i); if (doc.containsKey(k)) PrmAudio.prayers[i].i_trk = doc[k];
-    snprintf(k, sizeof(k), "i%d_en", i);  if (doc.containsKey(k)) PrmAudio.prayers[i].i_en = (uint8_t)doc[k];
-  }
-  if (doc.containsKey("al_h")) PrmAudio.al_h = doc["al_h"];
-  if (doc.containsKey("al_m")) PrmAudio.al_m = doc["al_m"];
-  if (doc.containsKey("al_trk")) PrmAudio.al_trk = doc["al_trk"];
-  if (doc.containsKey("al_en")) PrmAudio.al_en = doc["al_en"];
-  if (doc.containsKey("sc_h")) PrmAudio.sc_h = doc["sc_h"];
-  if (doc.containsKey("sc_m")) PrmAudio.sc_m = doc["sc_m"];
-  if (doc.containsKey("sc_trk")) PrmAudio.sc_trk = doc["sc_trk"];
-  if (doc.containsKey("sc_en")) PrmAudio.sc_en = doc["sc_en"];
-  if (doc.containsKey("audio_vol")) PrmAudio.vol = doc["audio_vol"];
+  applyAudioJson(doc.as<JsonObjectConst>());
 
   EEPROM.put(1100, PrmAudio);
   EEPROM.commit();
+  saveJwsConfigToLittleFs();
   myDFPlayer.volume(PrmAudio.vol);
   beepFeedback();
   serverHTTP.send(200, "application/json", "{\"status\":\"ok\"}");
@@ -507,6 +484,7 @@ void setupWebServer() {
   serverHTTP.on("/api/wifi", HTTP_POST, handlePostWifiConfig);
   serverHTTP.on("/api/config", HTTP_GET, handleGetSettings);
   serverHTTP.on("/api/config", HTTP_POST, handlePostSettings);
+  serverHTTP.on("/api/config/import", HTTP_POST, handlePostConfigImport);
   serverHTTP.on("/api/activate", HTTP_POST, handleActivateDevice);
 
   serverHTTP.onNotFound([]() {

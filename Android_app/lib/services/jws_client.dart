@@ -132,12 +132,17 @@ class JwsClient {
     req.add(bytes);
     final resp = await req.close().timeout(Duration(milliseconds: timeoutMs));
     final body = await resp.transform(utf8.decoder).join().timeout(Duration(milliseconds: timeoutMs));
-    if (resp.statusCode < 200 || resp.statusCode >= 300) {
-      throw HttpException('HTTP ${resp.statusCode}: $body');
+    Map<String, dynamic>? decoded;
+    if (body.trim().isNotEmpty) {
+      try {
+        final raw = jsonDecode(body);
+        if (raw is Map<String, dynamic>) decoded = raw;
+      } catch (_) {}
     }
-    if (body.trim().isEmpty) return {'status': 'ok'};
-    final decoded = jsonDecode(body);
-    return decoded is Map<String, dynamic> ? decoded : {'status': 'ok'};
+    if (resp.statusCode < 200 || resp.statusCode >= 300) {
+      throw HttpException(decoded?['error']?.toString() ?? 'HTTP ${resp.statusCode}: $body');
+    }
+    return decoded ?? {'status': 'ok'};
   }
 
   Future<JwsDeviceInfo> fetchInfo() async {
@@ -148,6 +153,16 @@ class JwsClient {
   Future<JwsSettings> fetchSettings() async {
     final json = await _getJson('/api/settings', timeoutMs: 5000);
     return JwsSettings.fromJson(json);
+  }
+
+  /// Mengambil berkas JSON konfigurasi lengkap (/api/config) untuk ekspor atau kloning.
+  Future<Map<String, dynamic>> fetchRawConfig() {
+    return _getJson('/api/config', timeoutMs: 5000);
+  }
+
+  /// Mengirim paket konfigurasi lengkap (Setup Awal / File Config) ke POST /api/config/import.
+  Future<Map<String, dynamic>> importConfigJson(Map<String, dynamic> config) {
+    return _postJson('/api/config/import', config, timeoutMs: 10000);
   }
 
   Future<void> saveSettings(Map<String, dynamic> payload) async {

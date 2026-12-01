@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 
@@ -128,6 +129,29 @@ class PlatformBridge {
       name: map['name']?.toString() ?? 'firmware.bin',
       size: (map['size'] as num?)?.toInt() ?? 0,
     );
+  }
+
+  /// Memilih berkas teks konfigurasi (.json) maksimal 256 KB via pemilih dokumen sistem.
+  Future<String?> pickConfigJsonString() async {
+    final picked = await pickBinFile();
+    if (picked == null) return null;
+    if (picked.size <= 0 || picked.size > 262144) {
+      throw const FormatException('Ukuran berkas config harus antara 1 B hingga 256 KB');
+    }
+    return File(picked.path).readAsString();
+  }
+
+  /// Menyimpan isi JSON konfigurasi JWS ke penyimpanan perangkat via dialog sistem Android.
+  Future<bool> saveConfigJson(String fileName, String jsonContent) async {
+    try {
+      return await _method.invokeMethod<bool>('saveJsonFile', {
+            'fileName': fileName,
+            'content': jsonContent,
+          }) ??
+          false;
+    } on MissingPluginException {
+      return false;
+    }
   }
 
   Future<bool> openUrl(String url) async {

@@ -26,6 +26,8 @@ export interface DeviceLicense {
   createdAt: string;
 }
 
+export type JwsPinoutMap = Record<string, number>;
+
 export interface PendingJwsConfig {
   n_masjid?: string;
   info1?: string;
@@ -41,7 +43,18 @@ export interface PendingJwsConfig {
   kecerahan?: number;
   latitude?: number;
   longitude?: number;
+  altitude?: number;
   zonawaktu?: number;
+  pcb_config?: number;
+  panel_width?: number;
+  panel_height?: number;
+  panel_count?: number;
+  panel_scan?: number;
+  panel_driver?: number;
+  pins?: JwsPinoutMap;
+  cloud_url?: string;
+  auto_ota?: number;
+  audio?: Record<string, number>;
   configVersion: number;
   updatedAt: string;
 }

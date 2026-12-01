@@ -5,6 +5,7 @@ import '../state/auth_controller.dart';
 import '../state/jws_controller.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/pinout_config_section.dart';
 
 class SistemPage extends StatefulWidget {
   final JwsController jws;
@@ -23,6 +24,8 @@ class _SistemPageState extends State<SistemPage> {
   late final TextEditingController _widthCtrl;
   late final TextEditingController _heightCtrl;
   late final TextEditingController _countCtrl;
+  late final TextEditingController _masjidCtrl;
+  late final TextEditingController _cloudUrlCtrl;
 
   bool _hideSsid = false;
   String? _selectedStaSsid;
@@ -31,6 +34,7 @@ class _SistemPageState extends State<SistemPage> {
 
   bool _buzzer = true;
   int _pcbType = 1;
+  JwsPinoutConfig _customPins = const JwsPinoutConfig();
   bool _useDefaultPcb = false;
   int _panelScan = 0;
   int _panelDriver = 0;
@@ -46,6 +50,8 @@ class _SistemPageState extends State<SistemPage> {
     _widthCtrl = TextEditingController();
     _heightCtrl = TextEditingController();
     _countCtrl = TextEditingController();
+    _masjidCtrl = TextEditingController();
+    _cloudUrlCtrl = TextEditingController(text: widget.jws.portalUrl);
     _fillFromSettings(widget.jws.settings);
     if (widget.jws.canSync) {
       WidgetsBinding.instance.addPostFrameCallback((_) => widget.jws.syncAll());
@@ -59,9 +65,14 @@ class _SistemPageState extends State<SistemPage> {
     _hideSsid = s.hideSsid;
     _buzzer = s.buzzer;
     _pcbType = s.pcbConfig;
+    _customPins = s.pins;
     _widthCtrl.text = s.panelWidth.toString();
     _heightCtrl.text = s.panelHeight.toString();
     _countCtrl.text = s.panelCount.toString();
+    _masjidCtrl.text = s.messages['n_masjid'] ?? '';
+    if (widget.jws.deviceInfo.cloudUrl.isNotEmpty) {
+      _cloudUrlCtrl.text = widget.jws.deviceInfo.cloudUrl;
+    }
     _panelScan = s.panelScan;
     _panelDriver = s.panelDriver;
     _preset = _detectPreset(s.panelWidth, s.panelHeight, s.panelScan);
@@ -101,6 +112,8 @@ class _SistemPageState extends State<SistemPage> {
     _widthCtrl.dispose();
     _heightCtrl.dispose();
     _countCtrl.dispose();
+    _masjidCtrl.dispose();
+    _cloudUrlCtrl.dispose();
     super.dispose();
   }
 
@@ -172,12 +185,91 @@ class _SistemPageState extends State<SistemPage> {
         count: c.clamp(1, 16),
         scan: _panelScan,
         driver: _panelDriver,
+        pins: _pcbType == 5 ? _customPins : null,
       );
       if (mounted) {
-        showAppSnackBar(context, 'Konfigurasi panel disimpan, ESP32 restart...', isSuccess: true);
+        showAppSnackBar(context, 'Konfigurasi panel & pinout disimpan, ESP32 restart...', isSuccess: true);
       }
     } catch (e) {
       if (mounted) showAppSnackBar(context, 'Gagal simpan hardware: $e', isError: true);
+    }
+  }
+
+  Future<void> _applyInitialSetup() async {
+    final apSsid = _apSsidCtrl.text.trim();
+    final apPw = _apPwCtrl.text;
+    if (apSsid.isEmpty || apPw.length < 8) {
+      showAppSnackBar(context, 'SSID AP dan sandi AP (min 8 karakter) wajib diisi', isError: true);
+      return;
+    }
+    final w = int.tryParse(_widthCtrl.text.trim()) ?? 64;
+    final h = int.tryParse(_heightCtrl.text.trim()) ?? 32;
+    final c = int.tryParse(_countCtrl.text.trim()) ?? 2;
+    try {
+      final restart = await widget.jws.applyInitialSetupBundle(
+        masjidName: _masjidCtrl.text,
+        apSsid: apSsid,
+        apPassword: apPw,
+        hideSsid: _hideSsid,
+        staSsid: _selectedStaSsid,
+        staPassword: _staPwCtrl.text,
+        buzzer: _buzzer,
+        pcbConfig: _pcbType,
+        useDefaultPcb: _useDefaultPcb,
+        pins: _customPins,
+        panelWidth: w,
+        panelHeight: h,
+        panelCount: c,
+        panelScan: _panelScan,
+        panelDriver: _panelDriver,
+        cloudUrl: _cloudUrlCtrl.text,
+      );
+      if (mounted) {
+        showAppSnackBar(
+          context,
+          restart
+              ? 'Setup Awal diterapkan dalam 1 langkah, ESP32 restart...'
+              : 'Setup Awal berhasil diterapkan.',
+          isSuccess: true,
+        );
+      }
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, 'Setup Awal gagal: $e', isError: true);
+    }
+  }
+
+  Future<void> _exportConfig() async {
+    try {
+      final jsonStr = await widget.jws.exportConfigJsonString();
+      final saved = await widget.jws.saveConfigToPhoneFile('jws_config.json', jsonStr);
+      if (mounted) {
+        showAppSnackBar(
+          context,
+          saved ? 'File jws_config.json berhasil diekspor' : 'Ekspor config dibatalkan',
+          isSuccess: saved,
+        );
+      }
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, 'Gagal ekspor config: $e', isError: true);
+    }
+  }
+
+  Future<void> _importConfig() async {
+    try {
+      final decoded = await widget.jws.pickConfigFromPhoneFile();
+      if (decoded == null) return;
+      final restarting = await widget.jws.importConfigBundle(decoded);
+      if (mounted) {
+        showAppSnackBar(
+          context,
+          restarting
+              ? 'File Config diunggah & diterapkan, ESP32 restart...'
+              : 'File Config berhasil diterapkan ke ESP32',
+          isSuccess: true,
+        );
+      }
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, 'Impor config gagal: $e', isError: true);
     }
   }
 
@@ -330,17 +422,30 @@ class _SistemPageState extends State<SistemPage> {
                   DropdownButtonFormField<int>(
                     initialValue: _pcbType,
                     isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Tipe PCB'),
+                    decoration: const InputDecoration(labelText: 'Tipe PCB & Pinout GPIO'),
                     items: const [
                       DropdownMenuItem(value: 1, child: Text('PCB Tipe A (Default)')),
                       DropdownMenuItem(value: 2, child: Text('PCB Tipe B')),
                       DropdownMenuItem(value: 3, child: Text('PCB Tipe C')),
                       DropdownMenuItem(value: 4, child: Text('PCB Tipe D')),
+                      DropdownMenuItem(value: 5, child: Text('Custom Pinout GPIO')),
                     ],
                     onChanged: (v) {
-                      if (v != null) setState(() => _pcbType = v);
+                      if (v != null) {
+                        setState(() {
+                          _pcbType = v;
+                          if (v <= 4) {
+                            _customPins = JwsPinoutConfig.preset(v);
+                          }
+                        });
+                      }
                     },
                   ),
+                  if (_pcbType == 5)
+                    PinoutEditorSection(
+                      pins: _customPins,
+                      onChanged: (next) => setState(() => _customPins = next),
+                    ),
                   CheckboxListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('Jadikan Tipe PCB ini sebagai default fallback'),
@@ -462,6 +567,33 @@ class _SistemPageState extends State<SistemPage> {
                   ),
                 ],
               ),
+            ),
+            const SizedBox(height: 14),
+            SectionCard(
+              title: 'Identitas Masjid & Cloud Setup Awal',
+              subtitle: 'Opsional: isi sekalian untuk paket Setup Awal 1-Langkah',
+              child: Column(
+                children: [
+                  TextField(
+                    controller: _masjidCtrl,
+                    maxLength: 69,
+                    decoration: const InputDecoration(labelText: 'Nama Masjid'),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _cloudUrlCtrl,
+                    decoration: const InputDecoration(labelText: 'URL Portal Cloud (Mode STA)'),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            SetupFileConfigCard(
+              canSync: widget.jws.canSync,
+              isBusy: widget.jws.isBusy,
+              onApplyInitialSetup: _applyInitialSetup,
+              onExportConfig: _exportConfig,
+              onImportConfig: _importConfig,
             ),
           ],
         );

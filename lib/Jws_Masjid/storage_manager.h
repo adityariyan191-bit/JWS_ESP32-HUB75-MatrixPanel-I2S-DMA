@@ -1,5 +1,6 @@
 #pragma once
 #include "config.h"
+#include "Definition.h"
 #include <ArduinoJson.h>
 
 struct WifiCreds {
@@ -19,12 +20,27 @@ uint32_t recordBootMode(JwsRunMode mode);
 void saveLastModeBeforeRestart(JwsRunMode mode);
 uint8_t getLastBootMode();
 uint32_t getBootCount();
+uint64_t getAppliedConfigVer();
+void saveAppliedConfigVer(uint64_t ver);
 
 void loadCloudConfig(String &cloudUrlOut, bool &autoOtaOut);
 bool saveCloudConfig(const String &cloudUrl, bool autoOta, bool hasUrl = true, bool hasAutoOta = true);
+
+uint8_t getActivePcbType();
+bool validasiPinoutJws(const pin_config_t &pins, bool ketatBentrok, String &alasanOut);
+void loadHardwareConfig(uint8_t &pcbOut, pin_config_t &pinsOut);
+bool saveHardwareConfig(uint8_t pcb, const pin_config_t &pins, bool setAsDefault);
+
+void populateAudioJson(JsonObject obj);
+void applyAudioJson(JsonObjectConst obj);
 
 void loadDefaultConfig();
 bool loadJwsConfig();
 bool saveJwsConfigToLittleFs();
 void populateJwsConfigJson(JsonDocument &doc, bool includeNetwork = true);
-bool applyJsonSettingsPatch(JsonVariantConst doc, bool allowSystemFields, bool persist, bool &outShouldRestart);
+bool applyJsonSettingsPatch(
+    JsonVariantConst doc,
+    bool allowSystemFields,
+    bool persist,
+    bool &outShouldRestart,
+    String *errOut = nullptr);

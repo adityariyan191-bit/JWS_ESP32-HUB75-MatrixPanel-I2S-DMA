@@ -381,6 +381,261 @@ class JwsAudioSettings {
   }
 }
 
+/// Pemetaan pinout GPIO ESP32 untuk panel HUB75, I2C RTC, DFPlayer, buzzer, relay, dan saklar mode.
+class JwsPinoutConfig {
+  final int r1;
+  final int g1;
+  final int b1;
+  final int r2;
+  final int g2;
+  final int b2;
+  final int a;
+  final int b;
+  final int c;
+  final int d;
+  final int e;
+  final int lat;
+  final int oe;
+  final int clk;
+  final int buzz;
+  final int buzzOn;
+  final int buzzOff;
+  final int sda;
+  final int scl;
+  final int rxd2;
+  final int txd2;
+  final int relay;
+  final int switchPin;
+
+  const JwsPinoutConfig({
+    this.r1 = 2,
+    this.g1 = 15,
+    this.b1 = 4,
+    this.r2 = 16,
+    this.g2 = 27,
+    this.b2 = 17,
+    this.a = 5,
+    this.b = 18,
+    this.c = 19,
+    this.d = 21,
+    this.e = -1,
+    this.lat = 26,
+    this.oe = 25,
+    this.clk = 22,
+    this.buzz = 12,
+    this.buzzOn = 0,
+    this.buzzOff = 1,
+    this.sda = 33,
+    this.scl = 32,
+    this.rxd2 = 14,
+    this.txd2 = 13,
+    this.relay = -1,
+    this.switchPin = 34,
+  });
+
+  factory JwsPinoutConfig.preset(int pcbType) {
+    return switch (pcbType) {
+      2 => const JwsPinoutConfig(
+          buzz: 23,
+          buzzOn: 1,
+          buzzOff: 0,
+          rxd2: 13,
+          txd2: 14,
+          relay: 12,
+        ),
+      3 => const JwsPinoutConfig(
+          buzz: 12,
+          buzzOn: 1,
+          buzzOff: 0,
+          sda: 23,
+          scl: 13,
+          rxd2: 14,
+          txd2: 27,
+        ),
+      4 => const JwsPinoutConfig(
+          buzz: 23,
+          buzzOn: 1,
+          buzzOff: 0,
+          sda: 32,
+          scl: 33,
+          rxd2: 1,
+          txd2: -1,
+        ),
+      _ => const JwsPinoutConfig(),
+    };
+  }
+
+  JwsPinoutConfig copyWith({
+    int? r1,
+    int? g1,
+    int? b1,
+    int? r2,
+    int? g2,
+    int? b2,
+    int? a,
+    int? b,
+    int? c,
+    int? d,
+    int? e,
+    int? lat,
+    int? oe,
+    int? clk,
+    int? buzz,
+    int? buzzOn,
+    int? buzzOff,
+    int? sda,
+    int? scl,
+    int? rxd2,
+    int? txd2,
+    int? relay,
+    int? switchPin,
+  }) {
+    return JwsPinoutConfig(
+      r1: r1 ?? this.r1,
+      g1: g1 ?? this.g1,
+      b1: b1 ?? this.b1,
+      r2: r2 ?? this.r2,
+      g2: g2 ?? this.g2,
+      b2: b2 ?? this.b2,
+      a: a ?? this.a,
+      b: b ?? this.b,
+      c: c ?? this.c,
+      d: d ?? this.d,
+      e: e ?? this.e,
+      lat: lat ?? this.lat,
+      oe: oe ?? this.oe,
+      clk: clk ?? this.clk,
+      buzz: buzz ?? this.buzz,
+      buzzOn: buzzOn ?? this.buzzOn,
+      buzzOff: buzzOff ?? this.buzzOff,
+      sda: sda ?? this.sda,
+      scl: scl ?? this.scl,
+      rxd2: rxd2 ?? this.rxd2,
+      txd2: txd2 ?? this.txd2,
+      relay: relay ?? this.relay,
+      switchPin: switchPin ?? this.switchPin,
+    );
+  }
+
+  factory JwsPinoutConfig.fromJson(Map<String, dynamic>? json, {int fallbackPcb = 1}) {
+    final base = JwsPinoutConfig.preset(fallbackPcb);
+    if (json == null) return base;
+    int p(String key, int def) => (json[key] as num?)?.toInt() ?? def;
+    return JwsPinoutConfig(
+      r1: p('r1', base.r1),
+      g1: p('g1', base.g1),
+      b1: p('b1', base.b1),
+      r2: p('r2', base.r2),
+      g2: p('g2', base.g2),
+      b2: p('b2', base.b2),
+      a: p('a', base.a),
+      b: p('b', base.b),
+      c: p('c', base.c),
+      d: p('d', base.d),
+      e: p('e', base.e),
+      lat: p('lat', base.lat),
+      oe: p('oe', base.oe),
+      clk: p('clk', base.clk),
+      buzz: p('buzz', base.buzz),
+      buzzOn: p('buzz_on', base.buzzOn),
+      buzzOff: p('buzz_off', base.buzzOff),
+      sda: p('sda', base.sda),
+      scl: p('scl', base.scl),
+      rxd2: p('rxd2', base.rxd2),
+      txd2: p('txd2', base.txd2),
+      relay: p('relay', base.relay),
+      switchPin: p('switch_pin', base.switchPin),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'r1': r1,
+        'g1': g1,
+        'b1': b1,
+        'r2': r2,
+        'g2': g2,
+        'b2': b2,
+        'a': a,
+        'b': b,
+        'c': c,
+        'd': d,
+        'e': e,
+        'lat': lat,
+        'oe': oe,
+        'clk': clk,
+        'buzz': buzz,
+        'buzz_on': buzzOn,
+        'buzz_off': buzzOff,
+        'sda': sda,
+        'scl': scl,
+        'rxd2': rxd2,
+        'txd2': txd2,
+        'relay': relay,
+        'switch_pin': switchPin,
+      };
+
+  static bool _isValidEspGpio(int pin) {
+    if (pin < 0 || pin > 39) return false;
+    if (pin >= 6 && pin <= 11) return false;
+    return pin != 20 && pin != 24 && (pin < 28 || pin > 31);
+  }
+
+  /// Validasi anti-brick pinout GPIO ESP32 (sinkron dengan validasiPinoutJws di firmware).
+  String? validate({bool strictConflict = true}) {
+    final checks = <({String nama, int pin, bool wajib, bool inputOnlyOk})>[
+      (nama: 'R1', pin: r1, wajib: true, inputOnlyOk: false),
+      (nama: 'G1', pin: g1, wajib: true, inputOnlyOk: false),
+      (nama: 'B1', pin: b1, wajib: true, inputOnlyOk: false),
+      (nama: 'R2', pin: r2, wajib: true, inputOnlyOk: false),
+      (nama: 'G2', pin: g2, wajib: true, inputOnlyOk: false),
+      (nama: 'B2', pin: b2, wajib: true, inputOnlyOk: false),
+      (nama: 'A', pin: a, wajib: true, inputOnlyOk: false),
+      (nama: 'B', pin: b, wajib: true, inputOnlyOk: false),
+      (nama: 'C', pin: c, wajib: true, inputOnlyOk: false),
+      (nama: 'D', pin: d, wajib: false, inputOnlyOk: false),
+      (nama: 'E', pin: e, wajib: false, inputOnlyOk: false),
+      (nama: 'LAT', pin: lat, wajib: true, inputOnlyOk: false),
+      (nama: 'OE', pin: oe, wajib: true, inputOnlyOk: false),
+      (nama: 'CLK', pin: clk, wajib: true, inputOnlyOk: false),
+      (nama: 'BUZZ', pin: buzz, wajib: false, inputOnlyOk: false),
+      (nama: 'SDA', pin: sda, wajib: false, inputOnlyOk: false),
+      (nama: 'SCL', pin: scl, wajib: false, inputOnlyOk: false),
+      (nama: 'RXD2', pin: rxd2, wajib: false, inputOnlyOk: true),
+      (nama: 'TXD2', pin: txd2, wajib: false, inputOnlyOk: false),
+      (nama: 'RELAY', pin: relay, wajib: false, inputOnlyOk: false),
+      (nama: 'SWITCH', pin: switchPin, wajib: false, inputOnlyOk: true),
+    ];
+
+    final used = <int, String>{};
+    for (final c in checks) {
+      if (c.pin == -1) {
+        if (c.wajib) return 'Pin wajib ${c.nama} tidak boleh -1';
+        continue;
+      }
+      if (c.pin >= 6 && c.pin <= 11) {
+        return 'Pin ${c.nama} (GPIO ${c.pin}) terpakai Flash SPI ESP32';
+      }
+      if (!_isValidEspGpio(c.pin)) {
+        return 'Pin ${c.nama} (GPIO ${c.pin}) tidak tersedia di ESP32';
+      }
+      if (!c.inputOnlyOk && c.pin >= 34 && c.pin <= 39) {
+        return 'Pin output ${c.nama} (GPIO ${c.pin}) khusus input-only';
+      }
+      if (strictConflict) {
+        final prev = used[c.pin];
+        if (prev != null) {
+          return 'Bentrok GPIO ${c.pin} antara $prev dan ${c.nama}';
+        }
+        used[c.pin] = c.nama;
+      }
+    }
+    if (buzz != -1 && (buzzOn == buzzOff || (buzzOn != 0 && buzzOn != 1) || (buzzOff != 0 && buzzOff != 1))) {
+      return 'Logika BUZZ_ON dan BUZZ_OFF harus 0/1 berbeda';
+    }
+    return null;
+  }
+}
+
 class JwsSettings {
   final double latitude;
   final double longitude;
@@ -407,7 +662,8 @@ class JwsSettings {
   final String apSsid;
   final String apPassword;
   final bool hideSsid;
-  final int pcbConfig; // 1..4
+  final int pcbConfig; // 1..4 preset, 5 = custom GPIO
+  final JwsPinoutConfig pins;
   final int panelWidth;
   final int panelHeight;
   final int panelCount;
@@ -441,6 +697,7 @@ class JwsSettings {
     this.apPassword = '123456789',
     this.hideSsid = false,
     this.pcbConfig = 1,
+    this.pins = const JwsPinoutConfig(),
     this.panelWidth = 64,
     this.panelHeight = 32,
     this.panelCount = 2,
@@ -475,6 +732,7 @@ class JwsSettings {
     String? apPassword,
     bool? hideSsid,
     int? pcbConfig,
+    JwsPinoutConfig? pins,
     int? panelWidth,
     int? panelHeight,
     int? panelCount,
@@ -508,6 +766,7 @@ class JwsSettings {
       apPassword: apPassword ?? this.apPassword,
       hideSsid: hideSsid ?? this.hideSsid,
       pcbConfig: pcbConfig ?? this.pcbConfig,
+      pins: pins ?? this.pins,
       panelWidth: panelWidth ?? this.panelWidth,
       panelHeight: panelHeight ?? this.panelHeight,
       panelCount: panelCount ?? this.panelCount,
@@ -526,6 +785,7 @@ class JwsSettings {
     final lat = (json['latitude'] as num?)?.toDouble();
     final lon = (json['longitude'] as num?)?.toDouble();
     final tz = (json['zonawaktu'] as num?)?.toDouble();
+    final pcb = ((json['pcb_config'] as num?)?.toInt() ?? 1).clamp(1, 5);
 
     return JwsSettings(
       latitude: (lat != null && lat != 0.0) ? lat : -6.1751,
@@ -557,13 +817,76 @@ class JwsSettings {
           ? json['password'].toString()
           : '123456789',
       hideSsid: ((json['hide_ssid'] as num?)?.toInt() ?? 0) == 1,
-      pcbConfig: ((json['pcb_config'] as num?)?.toInt() ?? 1).clamp(1, 4),
+      pcbConfig: pcb,
+      pins: JwsPinoutConfig.fromJson(
+        (json['pins'] as Map?)?.cast<String, dynamic>(),
+        fallbackPcb: pcb <= 4 ? pcb : 1,
+      ),
       panelWidth: ((json['panel_width'] as num?)?.toInt() ?? 64).clamp(8, 255),
       panelHeight: ((json['panel_height'] as num?)?.toInt() ?? 32).clamp(8, 255),
       panelCount: ((json['panel_count'] as num?)?.toInt() ?? 2).clamp(1, 16),
       panelScan: ((json['panel_scan'] as num?)?.toInt() ?? 0).clamp(0, 3),
       panelDriver: ((json['panel_driver'] as num?)?.toInt() ?? 0).clamp(0, 3),
     );
+  }
+
+  /// Menghasilkan peta JSON konfigurasi lengkap setara /jws_config.json pada ESP32.
+  Map<String, dynamic> toConfigJson({
+    JwsAudioSettings? audio,
+    String? staSsid,
+    String? staPassword,
+    String? cloudUrl,
+    bool? autoOta,
+  }) {
+    final map = <String, dynamic>{
+      'latitude': latitude,
+      'longitude': longitude,
+      'altitude': altitude,
+      'zonawaktu': timezone,
+      'kecerahan': brightness,
+      'ihyati': ihyati,
+      'ch': koreksiHijriah,
+      'buzzer': buzzer ? 1 : 0,
+      'SO': lamaSholat,
+      'JM': lamaJumat,
+      'iqom1': iqomSubuh,
+      'iqom4': iqomDzuhur,
+      'iqom5': iqomAshar,
+      'iqom6': iqomMaghrib,
+      'iqom7': iqomIsya,
+      'k1': kSubuh,
+      'k4': kDzuhur,
+      'k5': kAshar,
+      'k6': kMaghrib,
+      'k7': kIsya,
+      'ssid': apSsid,
+      'password': apPassword,
+      'hide_ssid': hideSsid ? 1 : 0,
+      'pcb_config': pcbConfig,
+      'panel_width': panelWidth,
+      'panel_height': panelHeight,
+      'panel_count': panelCount,
+      'panel_scan': panelScan,
+      'panel_driver': panelDriver,
+      'pins': pins.toJson(),
+    };
+    for (final slot in MessageSlotDef.firmwareSlots) {
+      map[slot.jsonKey] = messages[slot.jsonKey] ?? '';
+      final style = messageStyles[slot.jsonKey] ?? const MessageStyle();
+      map.addAll(style.toSettingsJson(slot.stylePrefix));
+    }
+    if (audio != null) map['audio'] = audio.toJson();
+    if (staSsid != null && staSsid.trim().isNotEmpty) {
+      map['sta_ssid'] = staSsid.trim();
+      map['sta_pw'] = staPassword ?? '';
+    }
+    if (cloudUrl != null && cloudUrl.trim().isNotEmpty) {
+      map['cloud_url'] = cloudUrl.trim();
+    }
+    if (autoOta != null) {
+      map['auto_ota'] = autoOta ? 1 : 0;
+    }
+    return map;
   }
 }
 
@@ -578,6 +901,7 @@ class JwsDeviceInfo {
   final bool hasWifiCreds;
   final String mode;
   final int switchPin;
+  final int pcbConfig;
   final int bootCount;
   final String deviceId;
   final bool isLicensed;
@@ -589,8 +913,8 @@ class JwsDeviceInfo {
   final String jawaStr;
 
   const JwsDeviceInfo({
-    this.version = 'v1.5.0',
-    this.versionCode = 150,
+    this.version = 'v1.6.0',
+    this.versionCode = 160,
     this.uptimeSeconds = 0,
     this.freeHeapBytes = 0,
     this.flashSizeBytes = 0,
@@ -599,6 +923,7 @@ class JwsDeviceInfo {
     this.hasWifiCreds = false,
     this.mode = 'AP',
     this.switchPin = 34,
+    this.pcbConfig = 1,
     this.bootCount = 0,
     this.deviceId = '',
     this.isLicensed = true,
@@ -620,8 +945,8 @@ class JwsDeviceInfo {
   }
 
   factory JwsDeviceInfo.fromJson(Map<String, dynamic> json) => JwsDeviceInfo(
-        version: json['version']?.toString() ?? 'v1.5.0',
-        versionCode: (json['version_code'] as num?)?.toInt() ?? 150,
+        version: json['version']?.toString() ?? 'v1.6.0',
+        versionCode: (json['version_code'] as num?)?.toInt() ?? 160,
         uptimeSeconds: (json['uptime'] as num?)?.toInt() ?? 0,
         freeHeapBytes: (json['free_heap'] as num?)?.toInt() ?? 0,
         flashSizeBytes: (json['flash_size'] as num?)?.toInt() ?? 0,
@@ -630,6 +955,7 @@ class JwsDeviceInfo {
         hasWifiCreds: json['has_wifi_creds'] == true,
         mode: json['mode']?.toString() ?? 'AP',
         switchPin: (json['switch_pin'] as num?)?.toInt() ?? 34,
+        pcbConfig: ((json['pcb_config'] as num?)?.toInt() ?? 1).clamp(1, 5),
         bootCount: (json['boot_count'] as num?)?.toInt() ?? 0,
         deviceId: json['device_id']?.toString() ?? '',
         isLicensed: json['is_licensed'] == null ? true : json['is_licensed'] == true,

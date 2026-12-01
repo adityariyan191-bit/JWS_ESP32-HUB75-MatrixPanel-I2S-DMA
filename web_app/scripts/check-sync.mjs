@@ -20,6 +20,7 @@ const requiredFirmwareEndpoints = [
   '/api/system',
   '/api/info',
   '/api/ota',
+  '/api/config/import',
   '/api/wifi/scan',
   '/api/wifi/config',
   '/api/activate',

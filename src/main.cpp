@@ -55,8 +55,8 @@ pin_config_t PCB_A = {
     33, 32,
     // Pin UART DFPlayer
     14, 13,
-    // Pin Relay amplifier (lewat pin BUSY, -1 = nonaktif)
-    -1};
+    // Pin Relay amplifier (lewat pin BUSY, -1 = nonaktif), Switch AP/STA
+    -1, MODE_SWITCH_PIN};
 
 // ===================================
 // KONFIGURASI PCB B
@@ -74,8 +74,8 @@ pin_config_t PCB_B = {
     33, 32,
     // Pin UART DFPlayer
     13, 14,
-    // Pin Relay amplifier
-    12};
+    // Pin Relay amplifier, Switch AP/STA
+    12, MODE_SWITCH_PIN};
 
 // ===================================
 // KONFIGURASI PCB C (Cadangan)
@@ -93,8 +93,8 @@ pin_config_t PCB_C = {
     23, 13, // Pin I2C berbeda
     // Pin UART DFPlayer
     14, 27,
-    // Pin Relay amplifier
-    -1};
+    // Pin Relay amplifier, Switch AP/STA
+    -1, MODE_SWITCH_PIN};
 
 // ===================================
 // KONFIGURASI PCB D (Cadangan)
@@ -112,8 +112,8 @@ pin_config_t PCB_D = {
     32, 33,
     // Pin UART DFPlayer
     1, -1,
-    // Pin Relay amplifier
-    -1};
+    // Pin Relay amplifier, Switch AP/STA
+    -1, MODE_SWITCH_PIN};
 
 pin_config_t ACTIVE_PIN;
 
@@ -293,51 +293,10 @@ void loadSystemConfig() {
   // Muat Status Sembunyikan SSID
   hide_ssid_val = EEPROMReadint(920) == 1;
 
-  // Muat PCB Bawaan Tersimpan
-  uint8_t default_pcb = EEPROMReadint(940);
-  if (default_pcb != 1 && default_pcb != 2) {
-    default_pcb = DEFAULT_PCB;
-  }
-
-  // Muat Konfigurasi PCB Aktif
-  uint8_t pcb = EEPROMReadint(950);
-
-  // Jika EEPROM masih kosong (255) atau tidak valid, gunakan default_pcb
-  if (pcb < 1 || pcb > 4) {
-    pcb = default_pcb;
-  }
-
-  if (pcb == 2) {
-    ACTIVE_PIN = PCB_B;
-    Serial.println("Loaded System Config: PCB B");
-  } else if (pcb == 3) {
-    ACTIVE_PIN = PCB_C;
-    Serial.println("Loaded System Config: PCB C");
-  } else if (pcb == 4) {
-    ACTIVE_PIN = PCB_D;
-    Serial.println("Loaded System Config: PCB D");
-  } else {
-    ACTIVE_PIN = PCB_A;
-    Serial.println("Loaded System Config: PCB A");
-  }
-
-  // Muat Konfigurasi Panel LED dari EEPROM 960-964
-  // Nilai 0xFF (255) berarti memori belum diisi -> pakai bawaan kompilasi
-  uint8_t pw_e = EEPROMReadint(960);
-  uint8_t ph_e = EEPROMReadint(961);
-  uint8_t pc_e = EEPROMReadint(962);
-  uint8_t ps_e = EEPROMReadint(963);
-  uint8_t pd_e = EEPROMReadint(964);
-  if (pw_e >= 8 && pw_e < 255)
-    cfg_panel_width = pw_e;
-  if (ph_e >= 8 && ph_e < 255)
-    cfg_panel_height = ph_e;
-  if (pc_e >= 1 && pc_e < 32)
-    cfg_panel_count = pc_e;
-  if (ps_e < 4)
-    cfg_panel_scan = ps_e; // Hanya nilai 0-3 yang valid
-  if (pd_e < 10)
-    cfg_panel_driver = pd_e; // Hanya nilai 0-9 yang valid
+  // Muat Konfigurasi PCB & Panel LED (NVS hw_cfg -> LittleFS -> Legacy EEPROM 940..964)
+  uint8_t pcb = 1;
+  loadHardwareConfig(pcb, ACTIVE_PIN);
+  Serial.printf("Loaded System Config: PCB %d (Switch GPIO %d)\n", pcb, ACTIVE_PIN.SWITCH_PIN);
   Serial.printf("Panel: %dx%d x%d chain, scan=%d driver=%d\n", cfg_panel_width,
                 cfg_panel_height, cfg_panel_count, cfg_panel_scan,
                 cfg_panel_driver);
@@ -370,14 +329,16 @@ void setup() {
   EEPROM.begin(2048);
   Serial.begin(115200);
 
-  // 1. Baca saklar fisik GPIO 34 dengan debounce 100ms sebelum inisialisasi WiFi
-  const JwsRunMode runMode = gpioSwitch.readInitialMode();
-  Serial.printf("GPIO %d initial mode: %s\n", MODE_SWITCH_PIN,
+  // 1. Muat konfigurasi pinout PCB, panel & NVS/LittleFS sebelum saklar dan panel HUB75
+  beginStorage();
+  loadSystemConfig();
+
+  // 2. Baca saklar fisik AP/STA sesuai SWITCH_PIN aktif dengan debounce 100ms
+  const JwsRunMode runMode = gpioSwitch.readInitialMode(ACTIVE_PIN.SWITCH_PIN);
+  Serial.printf("GPIO %d initial mode: %s\n", gpioSwitch.switchPin(),
                 runMode == JWS_MODE_STA ? "STA (LOW)" : "AP (HIGH)");
 
-  // 2. Muat konfigurasi PCB, panel, NVS, LittleFS, dan status lisensi HMAC
-  loadSystemConfig();
-  beginStorage();
+  // 3. Muat parameter sholat, pesan, audio dari /jws_config.json serta status lisensi HMAC
   loadJwsConfig();
   licenseManager.begin();
   const uint32_t bootNum = recordBootMode(runMode);

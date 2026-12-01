@@ -3,6 +3,7 @@ import type {
   DeviceLicense,
   FirmwareRelease,
   LicenseTier,
+  PendingJwsConfig,
   PortalUser,
   SyncedDevice,
 } from '@jws/shared';
@@ -65,6 +66,7 @@ export function PortalWorkspaceTab({
   const [cfgInfo1, setCfgInfo1] = useState('Selamat Datang di Masjid Al-JANNAH');
   const [cfgIqom1, setCfgIqom1] = useState('12');
   const [cfgBrightness, setCfgBrightness] = useState('200');
+  const [cfgBundleExtra, setCfgBundleExtra] = useState<Partial<PendingJwsConfig> | null>(null);
 
   // State unggah rilis Programmer
   const [fwVersion, setFwVersion] = useState('v1.5.0');
@@ -322,6 +324,7 @@ export function PortalWorkspaceTab({
     setErrToast('');
     try {
       await portalApi.pushDeviceConfig(token, selectedDevId, {
+        ...(cfgBundleExtra ?? {}),
         n_masjid: cfgMasjid,
         info1: cfgInfo1,
         iqom1: Number.parseInt(cfgIqom1, 10) || 12,
@@ -334,6 +337,50 @@ export function PortalWorkspaceTab({
     } catch (err) {
       setErrToast(err instanceof Error ? err.message : 'Gagal mengirim konfigurasi');
     }
+  };
+
+  const handleImportConfigTemplate = async (file: File | null) => {
+    if (!file) return;
+    setToast('');
+    setErrToast('');
+    try {
+      const parsed = JSON.parse(await file.text()) as Partial<PendingJwsConfig>;
+      if (!parsed || typeof parsed !== 'object') {
+        throw new Error('Isi berkas JSON bukan objek config JWS');
+      }
+      if (typeof parsed.n_masjid === 'string') setCfgMasjid(parsed.n_masjid);
+      if (typeof parsed.info1 === 'string') setCfgInfo1(parsed.info1);
+      if (typeof parsed.iqom1 === 'number') setCfgIqom1(String(parsed.iqom1));
+      if (typeof parsed.kecerahan === 'number') setCfgBrightness(String(parsed.kecerahan));
+      setCfgBundleExtra(parsed);
+      setToast(
+        `File config ${file.name} dimuat (${parsed.pcb_config ? `PCB ${parsed.pcb_config}` : 'umum'}). Klik Antrekan Sinkronisasi untuk mengirim ke perangkat.`,
+      );
+    } catch (err) {
+      setErrToast(err instanceof Error ? err.message : 'Format jws_config.json tidak valid');
+    }
+  };
+
+  const handleExportConfigTemplate = () => {
+    const template = {
+      ...(cfgBundleExtra ?? {}),
+      n_masjid: cfgMasjid,
+      info1: cfgInfo1,
+      iqom1: Number.parseInt(cfgIqom1, 10) || 12,
+      kecerahan: Number.parseInt(cfgBrightness, 10) || 200,
+      pcb_config: cfgBundleExtra?.pcb_config ?? 1,
+      panel_width: cfgBundleExtra?.panel_width ?? 64,
+      panel_height: cfgBundleExtra?.panel_height ?? 32,
+      panel_count: cfgBundleExtra?.panel_count ?? 2,
+      panel_scan: cfgBundleExtra?.panel_scan ?? 0,
+      panel_driver: cfgBundleExtra?.panel_driver ?? 0,
+    };
+    const blob = new Blob([JSON.stringify(template, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'jws_config.json';
+    a.click();
+    URL.revokeObjectURL(a.href);
   };
 
   const uploadDraftFw = async (e: React.FormEvent) => {
@@ -661,9 +708,43 @@ export function PortalWorkspaceTab({
                 />
               </div>
             </div>
-            <button type="submit" className="btn btn-primary" disabled={!selectedDevId}>
-              <Send size={16} /> Antrekan Sinkronisasi Web -&gt; STA
-            </button>
+            {cfgBundleExtra?.pcb_config && (
+              <div className="stat-chip row between" style={{ fontSize: '0.82rem' }}>
+                <span>
+                  Paket File Config aktif: PCB {cfgBundleExtra.pcb_config}
+                  {cfgBundleExtra.panel_width ? ` • Panel ${cfgBundleExtra.panel_width}x${cfgBundleExtra.panel_height} x${cfgBundleExtra.panel_count ?? 2}` : ''}
+                  {cfgBundleExtra.pins ? ' • Custom Pinout GPIO siap' : ''}
+                </span>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => setCfgBundleExtra(null)}
+                >
+                  Reset File
+                </button>
+              </div>
+            )}
+            <div className="row" style={{ gap: 8 }}>
+              <button type="submit" className="btn btn-primary" disabled={!selectedDevId}>
+                <Send size={16} /> Antrekan Sinkronisasi Web -&gt; STA
+              </button>
+              <label className="btn" style={{ cursor: 'pointer' }}>
+                <Upload size={15} /> Muat jws_config.json
+                <input
+                  type="file"
+                  accept=".json,application/json"
+                  style={{ display: 'none' }}
+                  onChange={(e) => void handleImportConfigTemplate(e.target.files?.[0] ?? null)}
+                />
+              </label>
+              <button
+                type="button"
+                className="btn"
+                onClick={handleExportConfigTemplate}
+              >
+                <Download size={15} /> Ekspor Templat
+              </button>
+            </div>
           </form>
         </div>
       </div>

@@ -18,7 +18,8 @@ static uint32_t gStaStartedAt = 0;
 static uint32_t gLastSyncAt = 0;
 static uint32_t gLastRetryAt = 0;
 static bool gInitialSyncDone = false;
-static uint32_t gAppliedConfigVer = 0;
+static uint64_t gAppliedConfigVer = 0;
+static bool gConfigVerLoaded = false;
 static WifiCreds gStaCreds;
 static WiFiClient gPlainClient;
 static WiFiClientSecure gTlsClient;
@@ -239,6 +240,11 @@ bool syncWithCloudPortal(String &statusOut) {
     return false;
   }
 
+  if (!gConfigVerLoaded) {
+    gAppliedConfigVer = getAppliedConfigVer();
+    gConfigVerLoaded = true;
+  }
+
   // Jika belum teraktivasi, cek /api/device/status; saat aktif cukup 1x HTTPS /api/public/device/sync
   if (!licenseManager.isActivated()) {
     checkZeroTouchLicense(cloudUrl);
@@ -258,8 +264,7 @@ bool syncWithCloudPortal(String &statusOut) {
   payload["firmwareVersion"] = FIRMWARE_VERSION;
   payload["firmwareVersionCode"] = FIRMWARE_VERSION_CODE;
   payload["hardwareVariant"] = HARDWARE_VARIANT;
-  uint8_t pcb = EEPROMReadint(950);
-  payload["pcbType"] = (pcb >= 1 && pcb <= 4) ? pcb : 1;
+  payload["pcbType"] = getActivePcbType();
   payload["ipAddress"] = WiFi.localIP().toString();
   payload["mode"] = "STA";
   payload["isLicensed"] = licenseManager.isActivated();
@@ -301,14 +306,17 @@ bool syncWithCloudPortal(String &statusOut) {
     terapkanStatusLisensiJson(resp["license"].as<JsonObjectConst>());
   }
 
-  // Terapkan konfigurasi dari Web Server jika ada & valid (Blueprint Tahap 5)
+  // Terapkan konfigurasi dari Web Server (termasuk hardware/panel/pinout bila ada & valid)
+  bool hwRestartPending = false;
   if (resp.containsKey("pendingConfig") && resp["pendingConfig"].is<JsonObject>()) {
     JsonObjectConst pending = resp["pendingConfig"].as<JsonObjectConst>();
-    uint32_t incomingVer = pending["configVersion"] | 0;
+    uint64_t incomingVer = pending["configVersion"].as<uint64_t>();
     if (pending.size() > 0 && (incomingVer == 0 || incomingVer != gAppliedConfigVer)) {
-      bool ignoredRestart = false;
-      if (applyJsonSettingsPatch(pending, false, true, ignoredRestart)) {
-        if (incomingVer > 0) gAppliedConfigVer = incomingVer;
+      if (applyJsonSettingsPatch(pending, true, true, hwRestartPending)) {
+        if (incomingVer > 0) {
+          gAppliedConfigVer = incomingVer;
+          saveAppliedConfigVer(incomingVer);
+        }
         if (licenseManager.isActivated()) {
           setLedStatusBanner("CONFIG UPDATED", 3500, false);
         }
@@ -326,6 +334,11 @@ bool syncWithCloudPortal(String &statusOut) {
       delay(400);
       ESP.restart();
     }
+  }
+  if (hwRestartPending) {
+    saveLastModeBeforeRestart(JWS_MODE_STA);
+    delay(400);
+    ESP.restart();
   }
   return true;
 }

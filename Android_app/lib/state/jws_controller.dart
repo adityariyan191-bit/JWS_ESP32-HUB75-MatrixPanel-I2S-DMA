@@ -453,11 +453,18 @@ class JwsController extends ChangeNotifier {
     required int count,
     required int scan,
     required int driver,
+    JwsPinoutConfig? pins,
   }) async {
+    if (pcbConfig == 5 && pins != null) {
+      final err = pins.validate(strictConflict: true);
+      if (err != null) {
+        throw FormatException(err);
+      }
+    }
     _setBusy(true);
     try {
       await client.saveSettings({'buzzer': buzzer ? 1 : 0});
-      await client.saveSystem({
+      final sysPayload = <String, dynamic>{
         'pcb_config': pcbConfig,
         'use_default': useDefaultPcb ? 1 : 0,
         'panel_width': width,
@@ -465,10 +472,17 @@ class JwsController extends ChangeNotifier {
         'panel_count': count,
         'panel_scan': scan,
         'panel_driver': driver,
-      });
+      };
+      if (pcbConfig == 5 && pins != null) {
+        sysPayload['pins'] = pins.toJson();
+      }
+      await client.saveSystem(sysPayload);
       _settings = _settings.copyWith(
         buzzer: buzzer,
         pcbConfig: pcbConfig,
+        pins: pcbConfig == 5 && pins != null
+            ? pins
+            : JwsPinoutConfig.preset(pcbConfig),
         panelWidth: width,
         panelHeight: height,
         panelCount: count,
@@ -479,6 +493,113 @@ class JwsController extends ChangeNotifier {
     } finally {
       _setBusy(false);
     }
+  }
+
+  /// Mengekspor konfigurasi JWS ke JSON string (ambil langsung dari ESP32 jika tersambung).
+  Future<String> exportConfigJsonString() async {
+    Map<String, dynamic> map;
+    if (canSync) {
+      try {
+        map = await client.fetchRawConfig();
+      } catch (_) {
+        map = _settings.toConfigJson(
+          audio: _audio,
+          staSsid: _deviceInfo.staSsid,
+          cloudUrl: _deviceInfo.cloudUrl.isNotEmpty ? _deviceInfo.cloudUrl : _portalUrl,
+          autoOta: _deviceInfo.autoOta,
+        );
+      }
+    } else {
+      map = _settings.toConfigJson(
+        audio: _audio,
+        staSsid: _deviceInfo.staSsid,
+        cloudUrl: _deviceInfo.cloudUrl.isNotEmpty ? _deviceInfo.cloudUrl : _portalUrl,
+        autoOta: _deviceInfo.autoOta,
+      );
+    }
+    return const JsonEncoder.withIndent('  ').convert(map);
+  }
+
+  /// Menyimpan berkas JSON konfigurasi ke penyimpanan HP via Android Storage Access Framework.
+  Future<bool> saveConfigToPhoneFile(String fileName, String jsonContent) {
+    return platform.saveConfigJson(fileName, jsonContent);
+  }
+
+  /// Membaca berkas JSON konfigurasi dari penyimpanan HP melalui PlatformBridge.
+  Future<Map<String, dynamic>?> pickConfigFromPhoneFile() async {
+    final raw = await platform.pickConfigJsonString();
+    if (raw == null) return null;
+    final decoded = jsonDecode(raw);
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('Berkas JSON harus berupa objek konfigurasi JWS');
+    }
+    return decoded;
+  }
+
+  /// Mengirim paket konfigurasi (impor File Config atau Setup Awal 1-Langkah) ke ESP32.
+  Future<bool> importConfigBundle(Map<String, dynamic> config) async {
+    final pcb = (config['pcb_config'] as num?)?.toInt();
+    if (config['pins'] is Map) {
+      final parsedPins = JwsPinoutConfig.fromJson(
+        (config['pins'] as Map).cast<String, dynamic>(),
+        fallbackPcb: (pcb != null && pcb <= 4) ? pcb : 1,
+      );
+      final err = parsedPins.validate(strictConflict: pcb == null || pcb == 5);
+      if (err != null) {
+        throw FormatException(err);
+      }
+    }
+    _setBusy(true);
+    try {
+      final res = await client.importConfigJson(config);
+      final restarting = res['restart'] == true;
+      if (!restarting) {
+        await syncAll();
+      }
+      return restarting;
+    } finally {
+      _setBusy(false);
+    }
+  }
+
+  /// Menerapkan seluruh konfigurasi Setup Awal dalam satu permintaan transaksi.
+  Future<bool> applyInitialSetupBundle({
+    required String masjidName,
+    required String apSsid,
+    required String apPassword,
+    required bool hideSsid,
+    String? staSsid,
+    String? staPassword,
+    required bool buzzer,
+    required int pcbConfig,
+    required bool useDefaultPcb,
+    required JwsPinoutConfig pins,
+    required int panelWidth,
+    required int panelHeight,
+    required int panelCount,
+    required int panelScan,
+    required int panelDriver,
+    String? cloudUrl,
+  }) {
+    final payload = <String, dynamic>{
+      if (masjidName.trim().isNotEmpty) 'n_masjid': masjidName.trim(),
+      'ssid': apSsid.trim(),
+      'password': apPassword,
+      'hide_ssid': hideSsid ? 1 : 0,
+      if (staSsid != null && staSsid.trim().isNotEmpty) 'sta_ssid': staSsid.trim(),
+      if (staSsid != null && staSsid.trim().isNotEmpty) 'sta_pw': staPassword ?? '',
+      'buzzer': buzzer ? 1 : 0,
+      'pcb_config': pcbConfig,
+      'use_default': useDefaultPcb ? 1 : 0,
+      if (pcbConfig == 5) 'pins': pins.toJson(),
+      'panel_width': panelWidth.clamp(8, 255),
+      'panel_height': panelHeight.clamp(8, 255),
+      'panel_count': panelCount.clamp(1, 16),
+      'panel_scan': panelScan.clamp(0, 3),
+      'panel_driver': panelDriver.clamp(0, 3),
+      if (cloudUrl != null && cloudUrl.trim().isNotEmpty) 'cloud_url': cloudUrl.trim(),
+    };
+    return importConfigBundle(payload);
   }
 
   Future<void> playAudioTrack(int track) async {

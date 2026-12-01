@@ -174,24 +174,37 @@ test('API backend mendukung RBAC 3 peran, lisensi HMAC, alur DRAFT->PUBLISHED, d
       body: JSON.stringify({ revoked: false }),
     });
 
-    // 5. Pelanggan dorong konfigurasi JWS ke antrean STA -> ESP32 sinkron menerimanya & konfirmasi ack
+    // 5. Pelanggan dorong konfigurasi JWS (termasuk hardware + pins) ke antrean STA -> ESP32 ack
+    const cfgBadPin = await fetch(`${baseUrl}/api/customer/devices/JWS-A4CF12-89B0/config`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${custToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pcb_config: 5, pins: { r1: 6 } }),
+    });
+    assert.equal(cfgBadPin.status, 400);
+
     const cfgPush = await fetch(`${baseUrl}/api/customer/devices/JWS-A4CF12-89B0/config`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${custToken}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ n_masjid: 'MASJID AL-JANNAH PUSAT', iqom1: 12 }),
+      body: JSON.stringify({
+        n_masjid: 'MASJID AL-JANNAH PUSAT',
+        iqom1: 12,
+        pcb_config: 5,
+        pins: { r1: 2, switch_pin: 34 },
+      }),
     });
     assert.equal(cfgPush.status, 200);
 
     const espSync1 = await fetch(`${baseUrl}/api/public/device/sync`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ deviceId: 'JWS-A4CF12-89B0', firmwareVersion: 'v1.5.0', mode: 'STA' }),
+      body: JSON.stringify({ deviceId: 'JWS-A4CF12-89B0', firmwareVersion: 'v1.6.0', mode: 'STA' }),
     });
     const syncBody1 = (await espSync1.json()) as {
-      pendingConfig: { n_masjid: string; configVersion: number } | null;
+      pendingConfig: { n_masjid: string; pcb_config?: number; configVersion: number } | null;
       license: { licensed: boolean; revoked: boolean; activationCode: string | null };
     };
     assert.equal(syncBody1.pendingConfig?.n_masjid, 'MASJID AL-JANNAH PUSAT');
+    assert.equal(syncBody1.pendingConfig?.pcb_config, 5);
     assert.equal(syncBody1.license?.licensed, true);
     assert.equal(syncBody1.license?.activationCode, license.activationCode);
 

@@ -2,11 +2,11 @@
 #include <Arduino.h>
 
 #ifndef FIRMWARE_VERSION
-#define FIRMWARE_VERSION "v1.5.0"
+#define FIRMWARE_VERSION "v1.6.0"
 #endif
 
 #ifndef FIRMWARE_VERSION_CODE
-#define FIRMWARE_VERSION_CODE 150
+#define FIRMWARE_VERSION_CODE 160
 #endif
 
 #define HARDWARE_VARIANT "ESP32_HUB75"

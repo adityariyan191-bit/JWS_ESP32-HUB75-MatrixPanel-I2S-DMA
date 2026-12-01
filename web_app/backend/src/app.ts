@@ -699,6 +699,32 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
     }
 
     const body = (req.body ?? {}) as Partial<PendingJwsConfig>;
+    let sanitizedPins: Record<string, number> | undefined;
+    if (body.pins && typeof body.pins === 'object') {
+      const outputKeys = new Set([
+        'r1', 'g1', 'b1', 'r2', 'g2', 'b2', 'a', 'b', 'c', 'd', 'e',
+        'lat', 'oe', 'clk', 'buzz', 'sda', 'scl', 'txd2', 'relay',
+      ]);
+      const allowedKeys = new Set([...outputKeys, 'rxd2', 'switch_pin', 'buzz_on', 'buzz_off']);
+      sanitizedPins = {};
+      for (const [k, rawVal] of Object.entries(body.pins)) {
+        if (!allowedKeys.has(k) || typeof rawVal !== 'number' || !Number.isInteger(rawVal)) continue;
+        if (k === 'buzz_on' || k === 'buzz_off') {
+          if (rawVal === 0 || rawVal === 1) sanitizedPins[k] = rawVal;
+          continue;
+        }
+        if (rawVal >= 6 && rawVal <= 11) {
+          res.status(400).json({ error: `Pin ${k.toUpperCase()} (GPIO ${rawVal}) terpakai Flash SPI` });
+          return;
+        }
+        if (outputKeys.has(k) && rawVal >= 34 && rawVal <= 39) {
+          res.status(400).json({ error: `Pin output ${k.toUpperCase()} (GPIO ${rawVal}) khusus input-only` });
+          return;
+        }
+        if (rawVal >= -1 && rawVal <= 39) sanitizedPins[k] = rawVal;
+      }
+    }
+
     const pendingConfig: PendingJwsConfig = {
       ...(typeof body.n_masjid === 'string' ? { n_masjid: body.n_masjid.slice(0, 69) } : {}),
       ...(typeof body.info1 === 'string' ? { info1: body.info1.slice(0, 139) } : {}),
@@ -716,7 +742,31 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
         : {}),
       ...(typeof body.latitude === 'number' ? { latitude: body.latitude } : {}),
       ...(typeof body.longitude === 'number' ? { longitude: body.longitude } : {}),
+      ...(typeof body.altitude === 'number' ? { altitude: body.altitude } : {}),
       ...(typeof body.zonawaktu === 'number' ? { zonawaktu: body.zonawaktu } : {}),
+      ...(typeof body.pcb_config === 'number' && body.pcb_config >= 1 && body.pcb_config <= 5
+        ? { pcb_config: Math.trunc(body.pcb_config) }
+        : {}),
+      ...(typeof body.panel_width === 'number'
+        ? { panel_width: Math.max(8, Math.min(255, Math.trunc(body.panel_width))) }
+        : {}),
+      ...(typeof body.panel_height === 'number'
+        ? { panel_height: Math.max(8, Math.min(255, Math.trunc(body.panel_height))) }
+        : {}),
+      ...(typeof body.panel_count === 'number'
+        ? { panel_count: Math.max(1, Math.min(16, Math.trunc(body.panel_count))) }
+        : {}),
+      ...(typeof body.panel_scan === 'number'
+        ? { panel_scan: Math.max(0, Math.min(3, Math.trunc(body.panel_scan))) }
+        : {}),
+      ...(typeof body.panel_driver === 'number'
+        ? { panel_driver: Math.max(0, Math.min(3, Math.trunc(body.panel_driver))) }
+        : {}),
+      ...(sanitizedPins && Object.keys(sanitizedPins).length > 0 ? { pins: sanitizedPins } : {}),
+      ...(typeof body.cloud_url === 'string' && body.cloud_url.trim().length > 0
+        ? { cloud_url: body.cloud_url.trim().slice(0, 127) }
+        : {}),
+      ...(typeof body.auto_ota === 'number' ? { auto_ota: body.auto_ota === 1 ? 1 : 0 } : {}),
       configVersion: Date.now(),
       updatedAt: new Date().toISOString(),
     };
