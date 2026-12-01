@@ -8,13 +8,13 @@ Aturan ini berlaku untuk seluruh monorepo **JWS Al-JANNAH** (Firmware ESP32 + An
 
 | Area | Lokasi | Peran |
 | :--- | :--- | :--- |
-| **Titik Masuk Firmware** | `src/main.cpp`, `platformio.ini` | Inisialisasi PCB (`PCB_A..D`), saklar GPIO `34` Mode Tunggal AP/STA, NVS + LittleFS, mDNS `jws.local`, loop non-blokir |
+| **Titik Masuk Firmware** | `src/main.cpp`, `platformio.ini` | Inisialisasi PCB (`PCB_A..D` + Custom GPIO `5`, bawaan `DEFAULT_PCB=2` PCB Hijau), saklar GPIO `34` Mode Tunggal AP/STA, NVS + LittleFS, mDNS `jws.local`, loop non-blokir |
 | **Modul JWS ESP32** | `lib/Jws_Masjid/` | `config.h`, `secrets.h`, `gpio_switch.*`, `storage_manager.*` (NVS + LittleFS `/jws_config.json`), `license_manager.*` (HMAC-SHA256), `jws_display.*`, `wifi_portal.*`, `web_sync.*`, `WebHandler.cpp`, `Bagian_Remot_Wifi.cpp`, `PRayer.cpp`, `Tampilan.cpp` |
 | **Aplikasi Android** | `Android_app/` | Aplikasi Flutter (`lib/`), jembatan native Android (`MainActivity.kt`), pengujian (`test/`), spesifikasi (`PRD.md`, `THEME_IMPLEMENTATION_SUMMARY.md`) |
 | **Portal Web & Sinkron** | `web_app/` | Monorepo npm workspaces (`shared`, `backend`, `frontend`), PM2 (`ecosystem.config.cjs`), Nginx UI (`nginx/`), pemaket hasil build (`scripts/`) |
 | **CI/CD GitHub Actions** | `.github/workflows/ci-cd.yml` | Pemeriksaan sinkronisasi kontrak, build ESP32 + APK + bundel Web, deploy hasil build ke Proxmox (PM2) |
 | **Arsitektur & Graphify** | `ARCHITECTURE.md`, `graphify-out/` | Peta arsitektur lengkap, peta EEPROM 2048B, serta graf pengetahuan kode (`GRAPH_REPORT.md`, `graph.json`, `graph.html`) |
-| **Kustomisasi & Keahlian** | `.agents/` | Definisi agen (`agents/`), aturan modular (`rules/`), dan panduan kerja (`skills/`, `skills.json`) |
+| **Kustomisasi & Workflow** | `.agents/` | Definisi agen (`agents/`), aturan modular (`rules/`), panduan operasional terperinci (`workflows/`), dan keahlian (`skills/`, `skills.json`) |
 
 ---
 
@@ -22,11 +22,13 @@ Aturan ini berlaku untuk seluruh monorepo **JWS Al-JANNAH** (Firmware ESP32 + An
 
 1. **Bahasa Indonesia Wajib (`.agents/rules/05-bahasa-indonesia-wajib.md`)**:
    - Seluruh aturan agen, dokumentasi, komentar kode (`#`, `;`, `//`, `///`, `/* ... */`), docstring, nama pengujian, teks UI, pesan error pengguna, dan penamaan simbol baru sebisa mungkin wajib memakai **Bahasa Indonesia** yang jelas (kecuali kata kunci sintaks, API resmi SDK/framework, rute `/api/...`, perintah TCP, serta field JSON kontrak lintas-target yang harus identik).
-2. **Graphify & Cari Simbol Terlebih Dahulu**: Gunakan `graphify query` (jika `graphify-out/graph.json` ada) untuk menelusuri arsitektur/relasi modul, lalu cari simbol spesifik dengan `Select-String` (atau `rg`) sebelum membuka berkas. Baca hanya rentang baris yang relevan; hindari membaca penuh `WebPage.h`, berkas font `lib/Adafruit-GFX-Library-master/Fonts/`, atau berkas hasil generate kecuali memang menyuntingnya.
-3. **Batch Paralel**: Gabungkan pencarian, pembacaan, dan penyuntingan berkas yang saling independen dalam satu giliran untuk meminimalkan latensi.
-4. **Ringkas Tanpa Mengada-Ada (YAGNI)**: Jangan menambah pustaka pihak ketiga jika pustaka standar (`dart:io`, Arduino/ESP32 SDK) atau jembatan native platform sudah mencukupi. Jangan membuat abstraksi untuk satu implementasi saja.
-5. **Satu Kontrak Lintas-Target**: Setiap perubahan endpoint HTTP, perintah TCP, field JSON, atau alamat EEPROM di firmware WAJIB langsung disinkronkan ke `Android_app/lib/models/jws_models.dart`, `jws_protocol.dart`, `jws_client.dart`, dan `web_app/shared/`/`scripts/check-sync.mjs` pada sesi yang sama.
-6. **Verifikasi Faktual**: Dilarang mengklaim build/uji lulus tanpa menjalankannya setelah penyuntingan terakhir.
+2. **Ikuti Workflow Spesifik (`.agents/rules/06-ikuti-workflow-spesifik.md`)**:
+   - Sebelum menyunting kode atau melakukan rilis, wajib baca workflow terkait di `.agents/workflows/`: `01-workflow-firmware-esp32.md`, `02-workflow-android-flutter.md`, `03-workflow-portal-web-devops.md`, `04-workflow-rilis-ota-dan-sinkronisasi.md`, dan `05-workflow-kualitas-bahasa-dan-git.md`.
+3. **Graphify & Cari Simbol Terlebih Dahulu**: Gunakan `graphify query` (jika `graphify-out/graph.json` ada) untuk menelusuri arsitektur/relasi modul, lalu cari simbol spesifik dengan `Select-String` (atau `rg`) sebelum membuka berkas. Baca hanya rentang baris yang relevan; hindari membaca penuh `WebPage.h`, berkas font `lib/Adafruit-GFX-Library-master/Fonts/`, atau berkas hasil generate kecuali memang menyuntingnya.
+4. **Batch Paralel**: Gabungkan pencarian, pembacaan, dan penyuntingan berkas yang saling independen dalam satu giliran untuk meminimalkan latensi.
+5. **Ringkas Tanpa Mengada-Ada (YAGNI)**: Jangan menambah pustaka pihak ketiga jika pustaka standar (`dart:io`, Arduino/ESP32 SDK) atau jembatan native platform sudah mencukupi. Jangan membuat abstraksi untuk satu implementasi saja.
+6. **Satu Kontrak Lintas-Target**: Setiap perubahan endpoint HTTP, perintah TCP, field JSON, atau alamat EEPROM di firmware WAJIB langsung disinkronkan ke `Android_app/lib/models/jws_models.dart`, `jws_protocol.dart`, `jws_client.dart`, dan `web_app/shared/`/`scripts/check-sync.mjs` pada sesi yang sama.
+7. **Verifikasi Faktual**: Dilarang mengklaim build/uji lulus tanpa menjalankannya setelah penyuntingan terakhir.
 
 ---
 
@@ -38,13 +40,13 @@ Aturan ini berlaku untuk seluruh monorepo **JWS Al-JANNAH** (Firmware ESP32 + An
   - Perubahan saklar saat berjalan (stabil `>= 150 ms`) menampilkan `"SWITCHING MODE..."`, menyimpan status ke NVS `sys_state`, lalu memanggil `ESP.restart()`.
   - `POST /api/wifi` dan `POST /api/wifi/config` hanya menyimpan SSID/sandi ke NVS `wifi_creds` dan mengembalikan `200 OK` — **DILARANG** langsung menghubungkan router atau memanggil `ESP.restart()`.
 - **Penyimpanan Terpisah (NVS + LittleFS + Cermin EEPROM)**:
-  - **NVS (`Preferences`)**: `wifi_creds` (kredensial AP/STA + `has_creds`), `sys_state` (`last_mode`, `boot_count`), `nvs_license` (`is_licensed`, `tier`, `act_code`), `cloud_cfg` (`cloud_url`, `auto_ota`).
-  - **LittleFS (`/jws_config.json`)**: seluruh parameter sholat, iqomah, pesan RGB565, dan konfigurasi panel HUB75 via `ArduinoJson` (ganti nama atomik `.tmp` + cadangan `loadDefaultConfig()`).
+  - **NVS (`Preferences`)**: `wifi_creds` (kredensial AP/STA + `has_creds`), `sys_state` (`last_mode`, `boot_count`), `nvs_license` (`is_licensed`, `tier`, `act_code`), `cloud_cfg` (`cloud_url`, `auto_ota`), `hw_cfg` (pin GPIO kustom bila `pcb_config == 5`; bawaan firmware `DEFAULT_PCB = 2` PCB Hijau).
+  - **LittleFS (`/jws_config.json`)**: seluruh parameter sholat, iqomah, pesan RGB565, konfigurasi panel HUB75, GPIO kustom, serta `cfg_ver` (`uint64_t`) via `ArduinoJson` (ganti nama atomik `.tmp` + `POST /api/config/import` + cadangan `loadDefaultConfig()`).
 - **Lisensi Perangkat (`HMAC-SHA256`)**:
-  - `Device_ID` deterministik dari `ESP.getEfuseMac()` (`JWS-XXXXXX-XXXX`). Bila `UNLICENSED`, panel LED terkunci pada spanduk aktivasi dan endpoint perubahan (`POST /api/config`, `/api/settings`, `/api/audio`) mengembalikan `403`. Aktivasi lewat `POST /api/activate` (Mode AP) atau aktivasi otomatis `GET /api/device/status` (Mode STA).
+  - `Device_ID` deterministik dari `ESP.getEfuseMac()` (`JWS-XXXXXX-XXXX`). Bila `UNLICENSED`, panel LED terkunci pada spanduk aktivasi dan endpoint perubahan (`POST /api/config`, `/api/config/import`, `/api/settings`, `/api/audio`) mengembalikan `403`. Aktivasi lewat `POST /api/activate` (Mode AP) atau aktivasi otomatis `GET /api/device/status` (Mode STA).
 - **Kanal Jaringan Ganda**:
   - **TCP Port `137`** (`Bagian_Remot_Wifi.cpp`): perintah baris (`\n`) untuk kendali waktu-nyata & sinkronisasi cepat (`ZDTddMMyyHHmmss`, `ZPO`, `ZRB`, `ZBB<n>`, `YBL<0..255>`, `YBZ<0|1>`, `YI1/4/5/6/7`, `YMP<1..20>`, `YMS`, `VOL|<0..30>`).
-  - **HTTP Port `80`** (`WebHandler.cpp`): konfigurasi terstruktur, OTA lokal & Cloud OTA/Sinkron (`GET/POST /api/settings`, `GET/POST /api/config`, `GET /api/info`, `POST /api/system`, `GET /api/wifi/scan`, `GET /api/scan`, `POST /api/wifi/config`, `POST /api/wifi`, `POST /api/activate`, `GET/POST /api/audio`, `POST /api/play`, `POST /api/stop`, `POST /api/volume`, `POST /api/ota`, `GET/POST /api/cloud`, `POST /api/cloud/ota`, `POST /api/cloud/sync`).
+  - **HTTP Port `80`** (`WebHandler.cpp`): konfigurasi terstruktur, ekspor/impor config v2, OTA lokal & Cloud OTA/Sinkron (`GET/POST /api/settings`, `GET/POST /api/config`, `GET /api/config/export`, `POST /api/config/import`, `GET /api/info`, `POST /api/system`, `GET /api/wifi/scan`, `GET /api/scan`, `POST /api/wifi/config`, `POST /api/wifi`, `POST /api/activate`, `GET/POST /api/audio`, `POST /api/play`, `POST /api/stop`, `POST /api/volume`, `POST /api/ota`, `GET/POST /api/cloud`, `POST /api/cloud/ota`, `POST /api/cloud/sync`).
 - **Peta EEPROM (Kritis — `EEPROM.begin(2048)` — Jangan Tumpang Tindih)**:
   - `0..35`: `struct_prm` + `Iqomah[1,4,5,6,7]` + koreksi `k1,k4,k5,k6,k7`.
   - `100..239` + `240`: `info1` + `MessageStyle` (`i1`).
@@ -64,15 +66,15 @@ Aturan ini berlaku untuk seluruh monorepo **JWS Al-JANNAH** (Firmware ESP32 + An
   - `lib/models/` — model data murni + konversi JSON & RGB565 (tanpa UI/IO).
   - `lib/utils/` — logika murni (hisab `PrayerCalculator`, Hijriah/Pasaran, Kiblat) tanpa `BuildContext`/IO.
   - `lib/services/` — `JwsProtocol`, `JwsClient` (`dart:io` Socket + HttpClient), `PlatformBridge` (`MethodChannel` / `EventChannel`).
-  - `lib/state/` — `AuthController` (RBAC, sesi, tema) & `JwsController` (status perangkat, `SharedPreferences`).
+  - `lib/state/` — `AuthController` (RBAC, sesi, tema, login fallback Portal Web) & `JwsController` (status perangkat, `SharedPreferences`).
   - `lib/pages/` & `lib/widgets/` — UI murni; DILARANG membuka `Socket`, `HttpClient`, atau `MethodChannel` langsung dari widget.
 - **Jembatan Native (`MainActivity.kt`)**:
-  - Pemindaian WiFi, sambungan (`WifiNetworkSpecifier` API 29+ & cadangan `WifiManager` API 24–28), `bindProcessToNetwork`, mDNS `jws.local`, GPS `LocationManager`, pemilih `.bin` (ukuran byte akurat), dan sensor kompas wajib lewat `MainActivity.kt` tanpa menambah plugin pihak ketiga yang rapuh.
+  - Pemindaian WiFi, sambungan (`WifiNetworkSpecifier` API 29+ & cadangan `WifiManager` API 24–28), `bindProcessToNetwork`, mDNS `jws.local`, GPS `LocationManager`, pemilih `.bin`/`.json`, ekspor config SAF (`saveJsonFile`), OTA APK in-app (`FileProvider` + `REQUEST_INSTALL_PACKAGES` + streaming SHA-256), dan sensor kompas wajib lewat `MainActivity.kt`.
 
 ### 3.3 Arsitektur Portal Web (`web_app/`)
-- Monorepo npm workspaces (`shared`, `backend`, `frontend`): backend Express TypeScript -> `dist/` (nol addon C++ native, persistensi atomik di `DATA_DIR/db.json` + `uploads/`), frontend React + Vite -> `frontend/dist/`.
-- **Autentikasi RBAC 3 Peran & Alur Rilis**: `CUSTOMER` (daftar `Device_ID`, buat `Activation_Code` HMAC-SHA256 sesuai kuota, kirim `pendingConfig` ke Mode STA, unduh firmware `PUBLISHED`), `PROGRAMMER` (unggah `.bin` awal berstatus `DRAFT`), `SUPER_ADMIN` (setujui `DRAFT -> PUBLISHED`, kelola akun/kuota, cabut/ubah lisensi, harga paket, Cloudflare, & armada perangkat).
-- **Endpoint Mode STA**: `GET /api/device/status?id=...` (aktivasi tanpa sentuh), `GET /api/firmware/check`, serta `POST /api/public/device/sync` (kirim telemetri + tarik `pendingConfig`).
+- Monorepo npm workspaces (`shared`, `backend`, `frontend`): backend Express TypeScript -> `dist/` (nol addon C++ native, bind default `HOST=0.0.0.0:4000` untuk akses LAN + Nginx lokal, persistensi atomik di `DATA_DIR/db.json` + `uploads/`), frontend React + Vite (`AuthPortalView` split-screen SaaS + `host: true`) -> `frontend/dist/`.
+- **Autentikasi RBAC 3 Peran & Alur Rilis**: `CUSTOMER` (daftar `Device_ID`, buat `Activation_Code` HMAC-SHA256 sesuai kuota, kirim `pendingConfig` ke Mode STA, unduh firmware `PUBLISHED`), `PROGRAMMER` (unggah `.bin` awal berstatus `DRAFT`), `SUPER_ADMIN` (setujui `DRAFT -> PUBLISHED`, kelola akun/kuota, cabut/ubah lisensi, harga paket, Cloudflare, rilis APK & armada perangkat).
+- **Endpoint Mode STA**: `GET /api/device/status?id=...` (aktivasi tanpa sentuh), `GET /api/firmware/check`, `GET /api/public/manifest`, `GET /api/public/download/app/latest.apk`, serta `POST /api/public/device/sync` (kirim telemetri + tarik `pendingConfig`).
 - Server Proxmox hanya menerima hasil build (`web_app/deploy-bundle` via `npm run bundle`) dan dijalankan langsung dengan PM2 (`ecosystem.config.cjs`) di belakang Nginx UI + Cloudflare.
 
 ---
@@ -141,7 +143,7 @@ Aturan ini berlaku untuk seluruh monorepo **JWS Al-JANNAH** (Firmware ESP32 + An
 - **Jalankan di Perangkat**: `flutter run`
 
 ### 6.3 Monorepo Portal Web (Direktori kerja: `web_app/`)
-- **Pasang & Gerbang Build**: `npm ci` (atau `npm install`), `npm run build`, `npm test`, `npm run check:sync`, `npm run bundle`
+- **Pasang & Gerbang Build**: `npm ci` (atau `npm install`), `npm run build`, `npm test`, `npm run check:sync`, `npm run bundle`, serta `npm run release` untuk merilis `.bin`/APK ke Portal (lihat `.agents/workflows/04-workflow-rilis-ota-dan-sinkronisasi.md`).
 - **Deploy PM2 Native di Server**: hanya kirim folder `deploy-bundle/`, lalu jalankan `npm install --omit=dev && pm2 startOrReload ecosystem.config.cjs --env production`
 
 > **Aturan Keras**: Jangan menyatakan tugas selesai sebelum seluruh gerbang yang relevan dengan berkas terubah (`pio run` untuk C++, `flutter analyze` + `flutter test` + `flutter build apk` untuk Android, dan `npm run build` + `npm test` + `npm run check:sync` + `npm run bundle` + audit layar responsif untuk Web/UI) benar-benar lulus.
