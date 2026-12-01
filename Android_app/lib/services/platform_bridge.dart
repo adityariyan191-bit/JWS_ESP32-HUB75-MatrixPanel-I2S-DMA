@@ -154,6 +154,31 @@ class PlatformBridge {
     }
   }
 
+  /// Mengambil versi aplikasi Android terpasang (versionName & versionCode).
+  Future<Map<String, dynamic>> getAppVersionInfo() async {
+    try {
+      final raw = await _method.invokeMethod<Map<dynamic, dynamic>>('getAppVersionInfo');
+      if (raw != null) {
+        return {
+          'versionName': raw['versionName']?.toString() ?? '1.3.0',
+          'versionCode': (raw['versionCode'] as num?)?.toInt() ?? 5,
+        };
+      }
+    } on MissingPluginException {
+      // Abaikan pada environment tes unit/desktop
+    }
+    return const {'versionName': '1.3.0', 'versionCode': 5};
+  }
+
+  /// Meluncurkan installer sistem Android untuk memasang berkas .apk hasil unduhan OTA.
+  Future<String> installApkFile(String path) async {
+    try {
+      return await _method.invokeMethod<String>('installApk', {'path': path}) ?? 'STARTED';
+    } on MissingPluginException {
+      return 'UNSUPPORTED';
+    }
+  }
+
   Future<bool> openUrl(String url) async {
     try {
       return await _method.invokeMethod<bool>('openUrl', {'url': url}) ?? false;

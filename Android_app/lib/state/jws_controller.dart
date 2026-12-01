@@ -32,6 +32,8 @@ class JwsController extends ChangeNotifier {
   String? _cachedFirmwarePath;
   String? _cachedFirmwareVersion;
   PortalManifest? _portalManifest;
+  String _appVersion = '1.3.0';
+  int _appVersionCode = 5;
   Map<String, String> _savedWifiPasswords = {};
 
   bool _isWifiConnected = false;
@@ -64,6 +66,17 @@ class JwsController extends ChangeNotifier {
   String? get cachedFirmwarePath => _cachedFirmwarePath;
   String? get cachedFirmwareVersion => _cachedFirmwareVersion;
   PortalManifest? get portalManifest => _portalManifest;
+  String get appVersion => _appVersion;
+  int get appVersionCode => _appVersionCode;
+  bool get hasAppUpdateAvailable {
+    final latest = _portalManifest?.latestApp;
+    if (latest == null) return false;
+    return isRemoteAppNewer(
+      localVersion: _appVersion,
+      localCode: _appVersionCode,
+      remote: latest,
+    );
+  }
   Map<String, String> get savedWifiPasswords => Map.unmodifiable(_savedWifiPasswords);
   bool get isWifiConnected => _isWifiConnected;
   String? get connectedSsid => _connectedSsid;
@@ -93,6 +106,10 @@ class JwsController extends ChangeNotifier {
     }
     client.ip = _ipAddress;
     client.port = _port;
+
+    final appInfo = await platform.getAppVersionInfo();
+    _appVersion = appInfo['versionName']?.toString() ?? '1.3.0';
+    _appVersionCode = (appInfo['versionCode'] as num?)?.toInt() ?? 5;
 
     final rawWifi = _prefs.getString(_wifiPwKey);
     if (rawWifi != null && rawWifi.isNotEmpty) {
@@ -707,6 +724,94 @@ class JwsController extends ChangeNotifier {
     await _prefs.remove(_portalTokenKey);
     await _prefs.remove(_portalEmailKey);
     notifyListeners();
+  }
+
+  /// Membandingkan versi APK remote Portal Web dengan aplikasi yang sedang terpasang.
+  static bool isRemoteAppNewer({
+    required String localVersion,
+    required int localCode,
+    required PortalReleaseSummary remote,
+  }) {
+    if (remote.versionCode > localCode) return true;
+    List<int> parseSemver(String raw) {
+      final clean = raw.trim().replaceFirst(RegExp(r'^[vV]'), '').split('+').first;
+      return clean.split('.').map((p) => int.tryParse(p) ?? 0).toList();
+    }
+
+    final a = parseSemver(localVersion);
+    final b = parseSemver(remote.version);
+    for (int i = 0; i < 3; i++) {
+      final va = i < a.length ? a[i] : 0;
+      final vb = i < b.length ? b[i] : 0;
+      if (vb != va) return vb > va;
+    }
+    return false;
+  }
+
+  /// Menyelesaikan URL unduhan APK agar selalu mengikuti host Portal Web yang dikonfigurasi user.
+  String resolvePortalAppDownloadUrl(PortalReleaseSummary app) {
+    var base = _portalUrl.trim();
+    while (base.endsWith('/')) {
+      base = base.substring(0, base.length - 1);
+    }
+    if (!base.startsWith('http://') && !base.startsWith('https://')) {
+      base = 'https://$base';
+    }
+    final raw = app.downloadUrl.trim();
+    if (raw.isEmpty || raw.startsWith('/')) {
+      return '$base${raw.isEmpty ? '/api/public/download/app/${app.id}' : raw}';
+    }
+    final uri = Uri.tryParse(raw);
+    final baseUri = Uri.tryParse(base);
+    if (uri != null &&
+        baseUri != null &&
+        (uri.host == '127.0.0.1' || uri.host == 'localhost') &&
+        baseUri.host != uri.host) {
+      return uri
+          .replace(scheme: baseUri.scheme, host: baseUri.host, port: baseUri.port)
+          .toString();
+    }
+    return raw;
+  }
+
+  /// Mengunduh APK terbaru langsung dari server Portal Web, cek SHA-256, lalu pasang via Android Installer.
+  Future<String> downloadAndInstallAppUpdate(
+    void Function(double progress) onProgress,
+  ) async {
+    _setBusy(true);
+    try {
+      await platform.unbindWifi();
+      final manifest = _portalManifest ?? await client.fetchPortalManifest(_portalUrl);
+      _portalManifest = manifest;
+      final latestApp = manifest.latestApp;
+      if (latestApp == null) {
+        throw const FormatException('Belum ada rilis APK tersedia di server Portal');
+      }
+
+      final updateDir = Directory('${Directory.systemTemp.path}/updates');
+      if (!updateDir.existsSync()) {
+        await updateDir.create(recursive: true);
+      }
+      final safeVer = latestApp.version.replaceAll(RegExp(r'[^0-9A-Za-z._-]'), '_');
+      final outPath = '${updateDir.path}/jws_update_$safeVer.apk';
+      final url = resolvePortalAppDownloadUrl(latestApp);
+
+      final file = await client.downloadPortalBinary(
+        url: url,
+        savePath: outPath,
+        onProgress: onProgress,
+      );
+      if (latestApp.sha256.isNotEmpty) {
+        final digest = (await sha256.bind(file.openRead()).first).toString();
+        if (digest.toLowerCase() != latestApp.sha256.toLowerCase()) {
+          await file.delete();
+          throw const FormatException('Checksum SHA-256 berkas APK tidak cocok');
+        }
+      }
+      return await platform.installApkFile(file.path);
+    } finally {
+      _setBusy(false);
+    }
   }
 
   Future<void> downloadPortalFirmwareToCache(

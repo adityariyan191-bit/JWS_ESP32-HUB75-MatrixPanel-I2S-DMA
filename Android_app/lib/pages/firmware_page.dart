@@ -4,6 +4,7 @@ import '../services/platform_bridge.dart';
 import '../state/auth_controller.dart';
 import '../state/jws_controller.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_update_sheet.dart';
 import '../widgets/common_widgets.dart';
 
 class FirmwarePage extends StatefulWidget {
@@ -411,8 +412,10 @@ class _FirmwarePageState extends State<FirmwarePage> {
                         title: Text('Aplikasi Terbaru: v${manifest.latestApp!.version}'),
                         subtitle: Text(manifest.latestApp!.changelog),
                         trailing: FilledButton.tonal(
-                          onPressed: () => widget.jws.platform.openUrl(manifest.latestApp!.downloadUrl),
-                          child: const Text('Download APK'),
+                          onPressed: widget.jws.isBusy
+                              ? null
+                              : () => showAppOtaUpdateSheet(builderCtx, widget.jws),
+                          child: const Text('Update OTA'),
                         ),
                       ),
                     if (manifest.latestFirmware != null)

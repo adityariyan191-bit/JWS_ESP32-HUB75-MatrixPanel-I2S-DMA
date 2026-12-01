@@ -7,6 +7,7 @@ import 'package:jws_al_barokah/state/auth_controller.dart';
 import 'package:jws_al_barokah/state/jws_controller.dart';
 import 'package:jws_al_barokah/theme/app_theme.dart';
 import 'package:jws_al_barokah/utils/prayer_calculator.dart';
+import 'package:jws_al_barokah/widgets/app_update_sheet.dart';
 import 'package:jws_al_barokah/widgets/pinout_config_section.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -109,6 +110,32 @@ void main() {
       expect(m.compatible, true);
       expect(m.latestFirmware?.version, 'v1.4.0');
       expect(m.latestApp?.version, '1.1.0');
+
+      expect(
+        JwsController.isRemoteAppNewer(
+          localVersion: '1.2.1',
+          localCode: 4,
+          remote: m.latestApp!,
+        ),
+        false,
+      );
+      expect(
+        JwsController.isRemoteAppNewer(
+          localVersion: '1.2.1',
+          localCode: 4,
+          remote: const PortalReleaseSummary(
+            id: 'apk-2',
+            version: '1.3.0',
+            versionCode: 5,
+            sha256: 'abc',
+            sizeBytes: 1024,
+            downloadUrl: 'http://127.0.0.1:4000/api/public/download/app/apk-2',
+            changelog: 'OTA self-update',
+            minCompatibleVersion: 'v1.6.1',
+          ),
+        ),
+        true,
+      );
     });
 
     test('memvalidasi pinout GPIO anti-brick dan menghasilkan jws_config.json lengkap', () {
@@ -368,5 +395,47 @@ void main() {
     expect(find.text('Terapkan Semua Setup Awal (1 Langkah)'), findsOneWidget);
     expect(find.text('Ekspor Config (.json)'), findsOneWidget);
     expect(find.text('Unggah Config (.json)'), findsOneWidget);
+  });
+
+  testWidgets('merender lembar Update Aplikasi OTA bebas overflow di 360px', (tester) async {
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    SharedPreferences.setMockInitialValues({});
+    late JwsController jws;
+    await tester.runAsync(() async {
+      final prefs = await SharedPreferences.getInstance();
+      jws = JwsController(prefs);
+      await jws.init();
+      await jws.setPortalUrl('http://192.168.100.103:4000');
+    });
+
+    expect(
+      jws.resolvePortalAppDownloadUrl(
+        const PortalReleaseSummary(
+          id: 'apk-9',
+          version: '1.3.0',
+          versionCode: 5,
+          sha256: 'abc',
+          sizeBytes: 2048,
+          downloadUrl: 'http://127.0.0.1:4000/api/public/download/app/apk-9',
+          changelog: 'OTA',
+          minCompatibleVersion: 'v1.6.1',
+        ),
+      ),
+      'http://192.168.100.103:4000/api/public/download/app/apk-9',
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(body: AppUpdateSheet(jws: jws)),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Update Aplikasi Android (OTA)'), findsOneWidget);
+    expect(find.text('Cek Versi Terbaru di Server'), findsOneWidget);
+    expect(find.text('Unduh & Pasang Update OTA'), findsOneWidget);
   });
 }

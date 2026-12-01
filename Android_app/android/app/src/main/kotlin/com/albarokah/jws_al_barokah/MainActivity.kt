@@ -19,6 +19,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.net.Uri
 import android.net.wifi.WifiConfiguration
 import android.net.wifi.WifiManager
 import android.net.wifi.WifiNetworkSpecifier
@@ -27,6 +28,9 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import androidx.core.content.pm.PackageInfoCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -90,6 +94,11 @@ class MainActivity : FlutterActivity() {
                     val fileName = call.argument<String>("fileName") ?: "jws_config.json"
                     val content = call.argument<String>("content") ?: "{}"
                     saveJsonFile(fileName, content, result)
+                }
+                "getAppVersionInfo" -> result.success(getAppVersionInfo())
+                "installApk" -> {
+                    val path = call.argument<String>("path") ?: ""
+                    installApk(path, result)
                 }
                 "openUrl" -> {
                     val url = call.argument<String>("url") ?: ""
@@ -507,6 +516,40 @@ class MainActivity : FlutterActivity() {
             putExtra(Intent.EXTRA_TITLE, fileName)
         }
         startActivityForResult(intent, REQ_SAVE_JSON)
+    }
+
+    private fun getAppVersionInfo(): Map<String, Any> {
+        val pInfo = packageManager.getPackageInfo(packageName, 0)
+        return mapOf(
+            "versionName" to (pInfo.versionName ?: "1.0.0"),
+            "versionCode" to PackageInfoCompat.getLongVersionCode(pInfo).toInt()
+        )
+    }
+
+    private fun installApk(path: String, result: MethodChannel.Result) {
+        val apkFile = File(path)
+        if (path.isBlank() || !apkFile.exists()) {
+            result.error("FILE_NOT_FOUND", "Berkas APK tidak ditemukan di penyimpanan", null)
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+            val settingsIntent = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:$packageName")
+            ).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(settingsIntent)
+            result.success("NEEDS_PERMISSION")
+            return
+        }
+        val contentUri = FileProvider.getUriForFile(this, "$packageName.fileprovider", apkFile)
+        val installIntent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(contentUri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(installIntent)
+        result.success("STARTED")
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {

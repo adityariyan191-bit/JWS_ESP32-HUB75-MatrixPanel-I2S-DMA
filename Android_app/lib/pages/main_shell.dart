@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../state/auth_controller.dart';
 import '../state/jws_controller.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_update_sheet.dart';
 import '../widgets/common_widgets.dart';
 import 'alarm_page.dart';
 import 'audio_page.dart';
@@ -188,37 +189,55 @@ class _MainShellState extends State<MainShell> {
                   Expanded(
                     child: ListView(
                       padding: const EdgeInsets.symmetric(vertical: 8),
-                      children: visibleItems.map((item) {
-                        final selected = item.id == _activeId;
-                        return ListTile(
-                          selected: selected,
-                          selectedTileColor: AppTheme.primaryAmber.withValues(alpha: 0.16),
-                          leading: Icon(
-                            item.icon,
-                            color: selected ? AppTheme.primaryAmberDark : null,
-                          ),
-                          title: Text(
-                            item.title,
-                            style: TextStyle(
-                              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                      children: [
+                        ...visibleItems.map((item) {
+                          final selected = item.id == _activeId;
+                          return ListTile(
+                            selected: selected,
+                            selectedTileColor: AppTheme.primaryAmber.withValues(alpha: 0.16),
+                            leading: Icon(
+                              item.icon,
+                              color: selected ? AppTheme.primaryAmberDark : null,
                             ),
+                            title: Text(
+                              item.title,
+                              style: TextStyle(
+                                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                              ),
+                            ),
+                            onTap: () {
+                              Navigator.pop(context);
+                              _navigateTo(item.id);
+                            },
+                          );
+                        }),
+                        const Divider(height: 16),
+                        ListTile(
+                          dense: true,
+                          leading: const Icon(
+                            Icons.system_update_alt_rounded,
+                            color: AppTheme.primaryAmberDark,
                           ),
+                          title: Text('Update Aplikasi (v${widget.jws.appVersion})'),
+                          trailing: widget.jws.hasAppUpdateAvailable
+                              ? StatusPill(label: 'Baru', color: context.statusColors.success)
+                              : null,
                           onTap: () {
                             Navigator.pop(context);
-                            _navigateTo(item.id);
+                            showAppOtaUpdateSheet(context, widget.jws);
                           },
-                        );
-                      }).toList(),
+                        ),
+                        ListTile(
+                          dense: true,
+                          leading: Icon(Icons.logout_rounded, color: context.statusColors.danger),
+                          title: Text('Keluar', style: TextStyle(color: context.statusColors.danger)),
+                          onTap: () async {
+                            Navigator.pop(context);
+                            await widget.auth.logout();
+                          },
+                        ),
+                      ],
                     ),
-                  ),
-                  const Divider(height: 1),
-                  ListTile(
-                    leading: Icon(Icons.logout_rounded, color: context.statusColors.danger),
-                    title: Text('Keluar', style: TextStyle(color: context.statusColors.danger)),
-                    onTap: () async {
-                      Navigator.pop(context);
-                      await widget.auth.logout();
-                    },
                   ),
                 ],
               ),

@@ -59,10 +59,15 @@ Future<void> _auditViewport(WidgetTester tester, Size size) async {
     scaffoldState.openDrawer();
     await _pumpFrames(tester);
 
+    final drawerScrollable = find.descendant(
+      of: find.byType(Drawer),
+      matching: find.byType(Scrollable),
+    );
     final navItem = find.descendant(
       of: find.byType(Drawer),
       matching: find.text(title),
     );
+    await tester.scrollUntilVisible(navItem, 120, scrollable: drawerScrollable);
     expect(navItem, findsOneWidget, reason: 'Menu $title harus ada di Drawer');
     await tester.ensureVisible(navItem);
     await tester.tap(navItem);
