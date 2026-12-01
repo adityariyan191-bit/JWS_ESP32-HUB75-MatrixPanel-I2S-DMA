@@ -161,6 +161,73 @@ void main() {
       final takmirId = auth.users.firstWhere((u) => u.email == 'takmir@masjid.id').id;
       expect(await auth.deleteUser(takmirId), isNull);
     });
+
+    test('mendukung login fallback Portal Web dan cache luring sesuai role RBAC', () async {
+      final prefs = await SharedPreferences.getInstance();
+      final auth = AuthController(prefs);
+      await auth.init();
+
+      var portalDipanggil = 0;
+      // Salah sandi pada Super@admin tidak boleh memanggil fallback Portal Web
+      expect(
+        await auth.login(
+          'Super@admin',
+          'salah',
+          portalLogin: (_, _) async {
+            portalDipanggil++;
+            return {};
+          },
+        ),
+        'Password salah',
+      );
+      expect(portalDipanggil, 0);
+
+      // Akun Portal Web SUPER_ADMIN dipetakan ke Admin dan tersimpan untuk mode luring
+      final errAdmin = await auth.login(
+        'admin@aljannah.id',
+        'admin1234',
+        portalLogin: (email, _) async {
+          portalDipanggil++;
+          return {
+            'token': 'tok-admin',
+            'user': {
+              'id': 'adm-1',
+              'name': 'Super Admin',
+              'email': email,
+              'role': 'SUPER_ADMIN',
+            },
+          };
+        },
+      );
+      expect(errAdmin, isNull);
+      expect(portalDipanggil, 1);
+      expect(auth.isAdmin, true);
+      expect(auth.canUploadFirmware, true);
+
+      // Logout lalu login lagi secara luring (tanpa portalLogin) tetap berhasil
+      await auth.logout();
+      expect(await auth.login('admin@aljannah.id', 'admin1234'), isNull);
+      expect(auth.isAdmin, true);
+
+      // Akun Portal Web CUSTOMER dipetakan ke Manager (bukan Admin)
+      await auth.logout();
+      final errCust = await auth.login(
+        'takmir@masjid.id',
+        'rahasia12',
+        portalLogin: (email, _) async => {
+          'token': 'tok-cust',
+          'user': {
+            'id': 'cust-1',
+            'name': 'Pengurus Masjid',
+            'email': email,
+            'role': 'CUSTOMER',
+          },
+        },
+      );
+      expect(errCust, isNull);
+      expect(auth.canManageSystem, true);
+      expect(auth.canUploadFirmware, false);
+    });
   });
 
   testWidgets('menampilkan LoginPage, masuk sebagai Admin, dan menegakkan menu RBAC', (tester) async {

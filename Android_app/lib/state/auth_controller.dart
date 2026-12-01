@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
@@ -131,7 +132,13 @@ class AuthController extends ChangeNotifier {
     return sha256.convert(bytes).toString();
   }
 
-  Future<String?> login(String email, String password) async {
+  /// Masuk menggunakan akun lokal atau fallback verifikasi Portal Web saat daring.
+  Future<String?> login(
+    String email,
+    String password, {
+    Future<Map<String, dynamic>> Function(String email, String password)?
+        portalLogin,
+  }) async {
     final cleanEmail = email.trim();
     if (cleanEmail.isEmpty || password.isEmpty) {
       return 'Email/username dan password wajib diisi';
@@ -140,16 +147,64 @@ class AuthController extends ChangeNotifier {
           (u) => u?.email.toLowerCase() == cleanEmail.toLowerCase(),
           orElse: () => null,
         );
+    if (user != null && hashPassword(password, user.salt) == user.passwordHash) {
+      _currentUser = user;
+      await _prefs.setString(_sessionKey, user.id);
+      notifyListeners();
+      return null;
+    }
+
+    // Jika akun Super@admin salah sandi atau mode hanya lokal, langsung tolak.
+    final bisaPortalFallback = portalLogin != null &&
+        (user == null || user.id.startsWith('portal-'));
+    if (bisaPortalFallback) {
+      try {
+        final res = await portalLogin(cleanEmail, password);
+        final portalUser = (res['user'] as Map?)?.cast<String, dynamic>() ?? {};
+        final portalEmail =
+            (portalUser['email'] ?? res['email'] ?? cleanEmail).toString().trim();
+        final portalName = (portalUser['name'] ?? portalEmail).toString().trim();
+        final portalRole = (portalUser['role'] ?? 'CUSTOMER').toString().toUpperCase();
+        final mappedRole =
+            (portalRole == 'SUPER_ADMIN' || portalRole == 'PROGRAMMER')
+                ? UserRole.admin
+                : UserRole.manager;
+
+        final salt = _generateSalt();
+        final cachedUser = UserAccount(
+          id: 'portal-${portalUser['id']?.toString() ?? portalEmail.toLowerCase()}',
+          username: portalName.isEmpty ? 'Pengguna Portal' : portalName,
+          email: portalEmail,
+          passwordHash: hashPassword(password, salt),
+          salt: salt,
+          role: mappedRole,
+        );
+        final idx = _users.indexWhere(
+          (u) => u.email.toLowerCase() == portalEmail.toLowerCase(),
+        );
+        if (idx >= 0) {
+          _users[idx] = cachedUser;
+        } else {
+          _users.add(cachedUser);
+        }
+        _currentUser = cachedUser;
+        await _saveUsers();
+        await _prefs.setString(_sessionKey, cachedUser.id);
+        notifyListeners();
+        return null;
+      } on HttpException catch (e) {
+        return e.message;
+      } catch (_) {
+        if (user == null) {
+          return 'Akun lokal tidak ditemukan. Pakai Super@admin (luring) atau pastikan HP online untuk akun Portal Web.';
+        }
+      }
+    }
+
     if (user == null) {
-      return 'Akun tidak ditemukan';
+      return 'Akun tidak ditemukan. Pakai Super@admin (sandi: admin1234) untuk mode luring.';
     }
-    if (hashPassword(password, user.salt) != user.passwordHash) {
-      return 'Password salah';
-    }
-    _currentUser = user;
-    await _prefs.setString(_sessionKey, user.id);
-    notifyListeners();
-    return null;
+    return 'Password salah';
   }
 
   Future<String?> register({

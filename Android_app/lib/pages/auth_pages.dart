@@ -2,13 +2,15 @@ import 'package:flutter/material.dart';
 
 import '../models/jws_models.dart';
 import '../state/auth_controller.dart';
+import '../state/jws_controller.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
 
 class LoginPage extends StatefulWidget {
   final AuthController auth;
+  final JwsController? jws;
 
-  const LoginPage({super.key, required this.auth});
+  const LoginPage({super.key, required this.auth, this.jws});
 
   @override
   State<LoginPage> createState() => _LoginPageState();
@@ -29,7 +31,11 @@ class _LoginPageState extends State<LoginPage> {
 
   Future<void> _submit() async {
     setState(() => _loading = true);
-    final err = await widget.auth.login(_emailCtrl.text, _passCtrl.text);
+    final err = await widget.auth.login(
+      _emailCtrl.text,
+      _passCtrl.text,
+      portalLogin: widget.jws?.loginPortalAccount,
+    );
     if (!mounted) return;
     setState(() => _loading = false);
     if (err != null) {
@@ -149,6 +155,26 @@ class _LoginPageState extends State<LoginPage> {
                               );
                             },
                             child: const Text('Daftar Akun Baru'),
+                          ),
+                          const SizedBox(height: 14),
+                          Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: AppTheme.primaryAmber.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: AppTheme.primaryAmber.withValues(alpha: 0.35),
+                              ),
+                            ),
+                            child: Text(
+                              'Info Login:\n'
+                              '• Mode luring (WiFi ESP32): gunakan Super@admin (sandi: admin1234).\n'
+                              '• Mode daring (internet): bisa langsung masuk memakai akun Portal Web (mis. admin@aljannah.id).',
+                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: context.statusColors.textMuted,
+                                    height: 1.35,
+                                  ),
+                            ),
                           ),
                         ],
                       ),

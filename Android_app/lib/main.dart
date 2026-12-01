@@ -40,7 +40,7 @@ class JwsAlBarokahApp extends StatelessWidget {
           themeMode: auth.themeMode,
           home: auth.isLoggedIn
               ? MainShell(auth: auth, jws: jws)
-              : LoginPage(auth: auth),
+              : LoginPage(auth: auth, jws: jws),
         );
       },
     );

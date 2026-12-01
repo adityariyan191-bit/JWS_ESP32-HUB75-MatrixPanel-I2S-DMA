@@ -552,7 +552,11 @@ class JwsController extends ChangeNotifier {
     }
   }
 
-  Future<void> loginPortalAccount(String email, String password) async {
+  /// Mengautentikasi akun Portal Web (Cloudflare) dan mengembalikan payload respons server.
+  Future<Map<String, dynamic>> loginPortalAccount(
+    String email,
+    String password,
+  ) async {
     _setBusy(true);
     try {
       await platform.unbindWifi();
@@ -562,12 +566,15 @@ class JwsController extends ChangeNotifier {
         password: password,
       );
       _portalToken = res['token']?.toString();
-      _portalEmail = res['email']?.toString() ?? email.trim();
+      final userMap = res['user'] as Map?;
+      _portalEmail =
+          userMap?['email']?.toString() ?? res['email']?.toString() ?? email.trim();
       if (_portalToken != null) {
         await _prefs.setString(_portalTokenKey, _portalToken!);
         await _prefs.setString(_portalEmailKey, _portalEmail!);
       }
       notifyListeners();
+      return res;
     } finally {
       _setBusy(false);
     }
