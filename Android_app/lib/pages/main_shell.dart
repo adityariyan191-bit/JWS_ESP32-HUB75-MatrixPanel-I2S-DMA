@@ -3,9 +3,9 @@ import 'package:flutter/material.dart';
 import '../state/auth_controller.dart';
 import '../state/jws_controller.dart';
 import '../theme/app_theme.dart';
-import '../widgets/app_update_sheet.dart';
 import '../widgets/common_widgets.dart';
 import 'alarm_page.dart';
+import 'app_update_page.dart';
 import 'audio_page.dart';
 import 'auth_pages.dart';
 import 'dashboard_page.dart';
@@ -54,6 +54,7 @@ class _MainShellState extends State<MainShell> {
     _NavItem(id: 7, title: 'Pengaturan Sistem', icon: Icons.settings_rounded, systemRoleOnly: true),
     _NavItem(id: 8, title: 'Firmware & OTA', icon: Icons.system_update_rounded, adminOnly: true),
     _NavItem(id: 9, title: 'Kelola Akun', icon: Icons.manage_accounts_rounded, adminOnly: true),
+    _NavItem(id: 10, title: 'Update Aplikasi OTA', icon: Icons.system_update_alt_rounded),
   ];
 
   int _activeId = 0;
@@ -72,8 +73,13 @@ class _MainShellState extends State<MainShell> {
       5 => AudioPage(jws: widget.jws),
       6 => AlarmPage(jws: widget.jws),
       7 => SistemPage(jws: widget.jws, auth: widget.auth),
-      8 => FirmwarePage(jws: widget.jws, auth: widget.auth),
+      8 => FirmwarePage(
+          jws: widget.jws,
+          auth: widget.auth,
+          onOpenAppUpdatePage: () => _navigateTo(10),
+        ),
       9 => AccountManagerPage(auth: widget.auth),
+      10 => AppUpdatePage(jws: widget.jws),
       _ => DashboardPage(jws: widget.jws, onNavigate: _navigateTo),
     };
   }
@@ -205,6 +211,9 @@ class _MainShellState extends State<MainShell> {
                                 fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                               ),
                             ),
+                            trailing: item.id == 10 && widget.jws.hasAppUpdateAvailable
+                                ? StatusPill(label: 'Baru', color: context.statusColors.success)
+                                : null,
                             onTap: () {
                               Navigator.pop(context);
                               _navigateTo(item.id);
@@ -212,21 +221,6 @@ class _MainShellState extends State<MainShell> {
                           );
                         }),
                         const Divider(height: 16),
-                        ListTile(
-                          dense: true,
-                          leading: const Icon(
-                            Icons.system_update_alt_rounded,
-                            color: AppTheme.primaryAmberDark,
-                          ),
-                          title: Text('Update Aplikasi (v${widget.jws.appVersion})'),
-                          trailing: widget.jws.hasAppUpdateAvailable
-                              ? StatusPill(label: 'Baru', color: context.statusColors.success)
-                              : null,
-                          onTap: () {
-                            Navigator.pop(context);
-                            showAppOtaUpdateSheet(context, widget.jws);
-                          },
-                        ),
                         ListTile(
                           dense: true,
                           leading: Icon(Icons.logout_rounded, color: context.statusColors.danger),

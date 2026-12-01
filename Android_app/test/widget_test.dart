@@ -7,7 +7,7 @@ import 'package:jws_al_barokah/state/auth_controller.dart';
 import 'package:jws_al_barokah/state/jws_controller.dart';
 import 'package:jws_al_barokah/theme/app_theme.dart';
 import 'package:jws_al_barokah/utils/prayer_calculator.dart';
-import 'package:jws_al_barokah/widgets/app_update_sheet.dart';
+import 'package:jws_al_barokah/pages/app_update_page.dart';
 import 'package:jws_al_barokah/widgets/pinout_config_section.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -404,12 +404,15 @@ void main() {
 
     SharedPreferences.setMockInitialValues({});
     late JwsController jws;
+    String? updateCacheDir;
     await tester.runAsync(() async {
       final prefs = await SharedPreferences.getInstance();
       jws = JwsController(prefs);
       await jws.init();
       await jws.setPortalUrl('http://192.168.100.103:4000');
+      updateCacheDir = await jws.platform.getUpdateCacheDir();
     });
+    expect(updateCacheDir, isNull);
 
     expect(
       jws.resolvePortalAppDownloadUrl(
@@ -446,7 +449,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light(),
-        home: Scaffold(body: AppUpdateSheet(jws: jws)),
+        home: Scaffold(body: AppUpdatePage(jws: jws)),
       ),
     );
     await tester.pump();

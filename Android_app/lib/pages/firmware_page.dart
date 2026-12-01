@@ -4,14 +4,20 @@ import '../services/platform_bridge.dart';
 import '../state/auth_controller.dart';
 import '../state/jws_controller.dart';
 import '../theme/app_theme.dart';
-import '../widgets/app_update_sheet.dart';
 import '../widgets/common_widgets.dart';
+import 'app_update_page.dart';
 
 class FirmwarePage extends StatefulWidget {
   final JwsController jws;
   final AuthController auth;
+  final VoidCallback? onOpenAppUpdatePage;
 
-  const FirmwarePage({super.key, required this.jws, required this.auth});
+  const FirmwarePage({
+    super.key,
+    required this.jws,
+    required this.auth,
+    this.onOpenAppUpdatePage,
+  });
 
   @override
   State<FirmwarePage> createState() => _FirmwarePageState();
@@ -418,8 +424,21 @@ class _FirmwarePageState extends State<FirmwarePage> {
                         trailing: FilledButton.tonal(
                           onPressed: widget.jws.isBusy
                               ? null
-                              : () => showAppOtaUpdateSheet(builderCtx, widget.jws),
-                          child: const Text('Update OTA'),
+                              : () {
+                                  if (widget.onOpenAppUpdatePage != null) {
+                                    widget.onOpenAppUpdatePage!();
+                                  } else {
+                                    Navigator.of(builderCtx).push(
+                                      MaterialPageRoute<void>(
+                                        builder: (_) => Scaffold(
+                                          appBar: AppBar(title: const Text('Update Aplikasi OTA')),
+                                          body: AppUpdatePage(jws: widget.jws),
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                },
+                          child: const Text('Buka Update'),
                         ),
                       ),
                     if (manifest.latestFirmware != null)

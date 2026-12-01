@@ -170,6 +170,15 @@ class PlatformBridge {
     return const {'versionName': '1.3.0', 'versionCode': 5};
   }
 
+  /// Mengambil direktori cache aman untuk menyimpan APK update sesuai FileProvider `<cache-path>`.
+  Future<String?> getUpdateCacheDir() async {
+    try {
+      return await _method.invokeMethod<String>('getUpdateCacheDir');
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
   /// Meluncurkan installer sistem Android untuk memasang berkas .apk hasil unduhan OTA.
   Future<String> installApkFile(String path) async {
     try {

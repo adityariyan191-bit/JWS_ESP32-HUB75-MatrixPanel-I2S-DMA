@@ -96,6 +96,10 @@ class MainActivity : FlutterActivity() {
                     saveJsonFile(fileName, content, result)
                 }
                 "getAppVersionInfo" -> result.success(getAppVersionInfo())
+                "getUpdateCacheDir" -> {
+                    val dir = File(cacheDir, "updates").apply { mkdirs() }
+                    result.success(dir.absolutePath)
+                }
                 "installApk" -> {
                     val path = call.argument<String>("path") ?: ""
                     installApk(path, result)
@@ -527,8 +531,8 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun installApk(path: String, result: MethodChannel.Result) {
-        val apkFile = File(path)
-        if (path.isBlank() || !apkFile.exists()) {
+        val sourceFile = File(path)
+        if (path.isBlank() || !sourceFile.exists()) {
             result.error("FILE_NOT_FOUND", "Berkas APK tidak ditemukan di penyimpanan", null)
             return
         }
@@ -543,13 +547,28 @@ class MainActivity : FlutterActivity() {
             result.success("NEEDS_PERMISSION")
             return
         }
-        val contentUri = FileProvider.getUriForFile(this, "$packageName.fileprovider", apkFile)
-        val installIntent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(contentUri, "application/vnd.android.package-archive")
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        try {
+            // Pastikan APK berada di cacheDir/updates agar cocok dengan <cache-path> FileProvider
+            val safeCacheRoot = cacheDir.canonicalPath
+            val safeUpdatesDir = File(cacheDir, "updates").apply { mkdirs() }
+            val targetFile = if (sourceFile.canonicalPath.startsWith("$safeCacheRoot${File.separator}")) {
+                sourceFile
+            } else {
+                val dest = File(safeUpdatesDir, sourceFile.name)
+                sourceFile.copyTo(dest, overwrite = true)
+                runCatching { sourceFile.delete() }
+                dest
+            }
+            val contentUri = FileProvider.getUriForFile(this, "$packageName.fileprovider", targetFile)
+            val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(contentUri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(installIntent)
+            result.success("STARTED")
+        } catch (e: Exception) {
+            result.error("INSTALL_FAILED", e.message ?: "Gagal menjalankan installer APK", null)
         }
-        startActivity(installIntent)
-        result.success("STARTED")
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {

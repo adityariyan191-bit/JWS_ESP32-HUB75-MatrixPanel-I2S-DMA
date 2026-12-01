@@ -52,6 +52,7 @@ Future<void> _auditViewport(WidgetTester tester, Size size) async {
     'Pengaturan Sistem',
     'Firmware & OTA',
     'Kelola Akun',
+    'Update Aplikasi OTA',
   ];
 
   for (final title in navTitles) {

@@ -788,9 +788,23 @@ class JwsController extends ChangeNotifier {
         throw const FormatException('Belum ada rilis APK tersedia di server Portal');
       }
 
-      final updateDir = Directory('${Directory.systemTemp.path}/updates');
+      final nativeCacheDir = await platform.getUpdateCacheDir();
+      final updateDir = Directory(
+        (nativeCacheDir != null && nativeCacheDir.isNotEmpty)
+            ? nativeCacheDir
+            : '${Directory.systemTemp.path}/updates',
+      );
       if (!updateDir.existsSync()) {
         await updateDir.create(recursive: true);
+      } else {
+        // Bersihkan paket APK lama agar penyimpanan tetap lega
+        for (final entry in updateDir.listSync()) {
+          if (entry is File && entry.path.endsWith('.apk')) {
+            try {
+              await entry.delete();
+            } catch (_) {}
+          }
+        }
       }
       final safeVer = latestApp.version.replaceAll(RegExp(r'[^0-9A-Za-z._-]'), '_');
       final outPath = '${updateDir.path}/jws_update_$safeVer.apk';
