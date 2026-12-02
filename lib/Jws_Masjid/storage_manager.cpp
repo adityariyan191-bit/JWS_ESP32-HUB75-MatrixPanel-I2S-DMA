@@ -378,10 +378,9 @@ String bacaNamaMasjidAktif() {
   if (gLittleFsMounted && LittleFS.exists(JWS_CONFIG_PATH)) {
     File f = LittleFS.open(JWS_CONFIG_PATH, FILE_READ);
     if (f) {
-      StaticJsonDocument<64> filter;
-      filter["n_masjid"] = true;
-      StaticJsonDocument<192> doc;
-      if (deserializeJson(doc, f, DeserializationOption::Filter(filter)) == DeserializationError::Ok) {
+      // Pakai kembali instantiansi DynamicJsonDocument yang sudah ada demi hemat Flash
+      DynamicJsonDocument doc(6144);
+      if (deserializeJson(doc, f) == DeserializationError::Ok) {
         String j = doc["n_masjid"] | "";
         j.trim();
         if (j.length() > 0) {
