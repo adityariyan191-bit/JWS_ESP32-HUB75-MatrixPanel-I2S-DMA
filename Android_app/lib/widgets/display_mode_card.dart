@@ -5,7 +5,7 @@ import '../state/jws_controller.dart';
 import '../theme/app_theme.dart';
 import 'common_widgets.dart';
 
-/// Kartu pemilih & pratinjau Multi-Mode Tampilan Panel LED HUB75 (0..6).
+/// Kartu pemilih & pratinjau Multi-Mode Tampilan Panel LED HUB75 (0..7).
 class DisplayModeSelectorCard extends StatelessWidget {
   final JwsController jws;
 
@@ -34,7 +34,7 @@ class DisplayModeSelectorCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final activeId = jws.settings.displayMode.clamp(0, 6);
+    final activeId = jws.settings.displayMode.clamp(0, 7);
     final activeOpt = JwsDisplayModeOption.presets[activeId];
     final masjidName = jws.settings.messages['n_masjid']?.trim().isNotEmpty == true
         ? jws.settings.messages['n_masjid']!.trim()
@@ -98,6 +98,7 @@ class DisplayModeSelectorCard extends StatelessWidget {
       4 => Icons.nightlight_round,
       5 => Icons.autorenew_rounded,
       6 => Icons.access_time_filled_rounded,
+      7 => Icons.subtitles_rounded,
       _ => Icons.view_quilt_rounded,
     };
   }
@@ -397,6 +398,36 @@ class _LedModePreview extends StatelessWidget {
                               ),
                             ),
                           ],
+                        ),
+                      ] else if (effective == 7) ...[
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                          decoration: BoxDecoration(
+                            border: Border.all(color: const Color(0xFF22D3EE), width: 1),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: ShaderMask(
+                            shaderCallback: (bounds) => const LinearGradient(
+                              colors: [
+                                Color(0xFFFF3333),
+                                Color(0xFFFACC15),
+                                Color(0xFF4ADE80),
+                                Color(0xFF22D3EE),
+                                Color(0xFFE879F9),
+                              ],
+                            ).createShader(bounds),
+                            child: Text(
+                              '<< ${masjidName.toUpperCase()} — TEKS RGB PENUH >>',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: 1.0,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
                         ),
                       ] else ...[
                         const Wrap(

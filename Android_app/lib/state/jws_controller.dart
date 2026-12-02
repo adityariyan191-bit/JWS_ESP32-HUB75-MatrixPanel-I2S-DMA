@@ -38,8 +38,8 @@ class JwsController extends ChangeNotifier {
   int _cachedFirmwarePcbMask = 0;
   String? _cachedFirmwareSha256;
   PortalManifest? _portalManifest;
-  String _appVersion = '1.3.3';
-  int _appVersionCode = 8;
+  String _appVersion = '1.3.4';
+  int _appVersionCode = 9;
   Map<String, String> _savedWifiPasswords = {};
 
   bool _isWifiConnected = false;
@@ -133,8 +133,8 @@ class JwsController extends ChangeNotifier {
     client.port = _port;
 
     final appInfo = await platform.getAppVersionInfo();
-    _appVersion = appInfo['versionName']?.toString() ?? '1.3.3';
-    _appVersionCode = (appInfo['versionCode'] as num?)?.toInt() ?? 8;
+    _appVersion = appInfo['versionName']?.toString() ?? '1.3.4';
+    _appVersionCode = (appInfo['versionCode'] as num?)?.toInt() ?? 9;
 
     final rawWifi = _prefs.getString(_wifiPwKey);
     if (rawWifi != null && rawWifi.isNotEmpty) {
@@ -369,9 +369,9 @@ class JwsController extends ChangeNotifier {
     await client.sendCommand(JwsProtocol.setBrightness(clamped));
   }
 
-  /// Mengubah mode tata letak panel LED (0..6) secara instan lewat TCP:137 atau HTTP:80.
+  /// Mengubah mode tata letak panel LED (0..7) secara instan lewat TCP:137 atau HTTP:80.
   Future<void> setDisplayMode(int mode) async {
-    final clamped = mode.clamp(0, 6);
+    final clamped = mode.clamp(0, 7);
     _settings = _settings.copyWith(displayMode: clamped);
     notifyListeners();
     try {

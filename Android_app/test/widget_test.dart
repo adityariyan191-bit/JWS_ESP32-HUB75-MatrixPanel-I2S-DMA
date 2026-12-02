@@ -848,7 +848,7 @@ void main() {
     expect(jws.savedWifiPasswords['AL_BAROKAH'], 'JWS@0B1E6279');
   });
 
-  testWidgets('DisplayModeSelectorCard merender seluruh mode 0..6 bebas overflow di layar sempit', (tester) async {
+  testWidgets('DisplayModeSelectorCard merender seluruh mode 0..7 bebas overflow di layar sempit', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     final jws = JwsController(
@@ -862,8 +862,12 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    expect(JwsProtocol.setDisplayMode(6), 'YMD6');
-    for (final modeId in [0, 1, 2, 3, 4, 5, 6]) {
+    expect(JwsProtocol.setDisplayMode(7), 'YMD7');
+    const stylePelangi = MessageStyle(flags: 7, size: 3, effect: 3);
+    expect(stylePelangi.isBold, isTrue);
+    expect(stylePelangi.isRainbow, isTrue);
+    expect(stylePelangi.hasBorder, isTrue);
+    for (final modeId in [0, 1, 2, 3, 4, 5, 6, 7]) {
       await tester.runAsync(() async {
         try {
           await jws.setDisplayMode(modeId);

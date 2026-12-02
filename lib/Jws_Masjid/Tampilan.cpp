@@ -29,7 +29,25 @@ uint8_t getDisplayMode() {
 }
 
 void setDisplayMode(uint8_t mode) {
-  gDisplayMode = (mode <= 6) ? mode : 0;
+  gDisplayMode = (mode <= 7) ? mode : 0;
+}
+
+// Konversi fase warna integer (0..255) ke RGB565 tanpa floating point untuk efek Pelangi RGB
+static uint16_t warnaPelangi565(uint8_t pos) {
+  uint8_t r = 0, g = 0, b = 0;
+  if (pos < 85) {
+    r = 255 - pos * 3;
+    g = pos * 3;
+  } else if (pos < 170) {
+    pos -= 85;
+    g = 255 - pos * 3;
+    b = pos * 3;
+  } else {
+    pos -= 170;
+    b = 255 - pos * 3;
+    r = pos * 3;
+  }
+  return Disp->color565(r, g, b);
 }
 
 enum GayaKaligrafiSisi : uint8_t {
@@ -709,7 +727,10 @@ static SlotTampilanCache *ambilCacheSlot(int address, int style_addr) {
         slot.style.font = 3;
         slot.style.effect = 0;
         slot.style.speed = 50;
+        slot.style.size = 1;
+        slot.style.flags = 0;
       }
+      if (slot.style.size < 1 || slot.style.size > 4) slot.style.size = 1;
       pilihFontPesan(slot.style.font, slot.style.size);
       int16_t x1, y1;
       uint16_t w = 0, h = 0;
@@ -802,23 +823,10 @@ void informasi(int address, int style_addr, int DrawAdd) {
     EEPROM.get(style_addr, style);
     if (style.color == 0xFFFF && style.font == 0xFF) { // Bawaan
       style.color = KUNING; style.font = 3; style.effect = 0; style.speed = 50;
+      style.size = 1; style.flags = 0;
     }
   }
-  const bool teksKosong = (teksPtr[0] == '\0');
-  if (teksKosong) {
-    dwDone(DrawAdd);
-    x = 0;
-  }
-
-  pilihFontPesan(style.font, style.size);
-  Disp->setTextColor(style.color);
-
-  // Hitung kemajuan animasi pesan sebelum menggambar tata letak mode aktif
-  static uint32_t lastAnim;
-  if (!cached && !teksKosong) {
-    int16_t x1, y1; uint16_t h;
-    Disp->getTextBounds(teksPtr, 0, 0, &x1, &y1, &w, &h);
-  }
+  if (style.size < 1 || style.size > 4) style.size = 1;
 
   const uint16_t W = Disp->width();
   const uint16_t H = Disp->height();
@@ -827,6 +835,23 @@ void informasi(int address, int style_addr, int DrawAdd) {
   const uint8_t modeEfektif = (gDisplayMode == 5)
       ? kSiklusAuto[(millis() / 20000UL) % 5]
       : gDisplayMode;
+  const bool modeRunningPenuh = (modeEfektif == 7);
+  if (teksPtr[0] == '\0' && modeRunningPenuh) {
+    if (DrawAdd != 1) {
+      dwDone(DrawAdd);
+      x = 0;
+      return;
+    }
+    teksPtr = "MASJID AL-JANNAH";
+  }
+  const bool teksKosong = (teksPtr[0] == '\0');
+  if (teksKosong) {
+    dwDone(DrawAdd);
+    x = 0;
+  }
+
+  // Hitung kemajuan animasi pesan sebelum menggambar tata letak mode aktif
+  static uint32_t lastAnim;
   const uint8_t gayaEfektif =
       (modeEfektif == 1) ? SISI_BINGKAI_EMAS
                          : (modeEfektif == 3 ? SISI_KUFI_BIRU : SISI_ORGANIK_HIJAU);
@@ -838,24 +863,30 @@ void informasi(int address, int style_addr, int DrawAdd) {
     areaRight = (int16_t)W - margin;
   } else if (modeEfektif == 6 && W >= 120) {
     areaLeft = 57;
+  } else if (modeRunningPenuh && (style.flags & 4) && W >= 16) {
+    areaLeft = 2;
+    areaRight = (int16_t)W - 2;
   }
   const int16_t areaW = max((int16_t)16, (int16_t)(areaRight - areaLeft));
 
-  // Mode 2 & Mode 6 (jam besar penuh) pada H<=32 memakai Font5x7 agar bebas terpotong
+  // Mode 7 mendukung skala penuh 1..4 (dibatasi aman agar muat tinggi panel)
   const bool modeJamBesar = (modeEfektif == 6 && W >= 120);
   const uint8_t effFont = ((modeEfektif == 2 && style.font == 1) || modeJamBesar) && H <= 32 && W >= 120
                               ? 3
                               : style.font;
-  const uint8_t effSz = (H <= 32 && (style.font == 1 || ((modeEfektif == 2 || modeJamBesar) && W >= 120)))
-                            ? 1
-                            : style.size;
+  const uint8_t maxSz = (H <= 32 && effFont == 1) ? 2 : 4;
+  const uint8_t effSz = modeRunningPenuh
+                            ? (uint8_t)min(style.size, maxSz)
+                            : ((H <= 32 && (style.font == 1 || ((modeEfektif == 2 || modeJamBesar) && W >= 120)))
+                                   ? 1
+                                   : style.size);
   const uint8_t effSzY = (modeJamBesar && H <= 32) ? 2 : effSz;
-  if (!teksKosong && (effFont != style.font || effSz != style.size || effSzY != effSz)) {
-    int16_t x1, y1;
-    uint16_t h;
+  int16_t bx = 0, by = -6;
+  uint16_t th = 7;
+  if (!teksKosong && (!cached || effFont != style.font || effSz != style.size || effSzY != effSz || modeRunningPenuh)) {
     pilihFontPesan(effFont, effSz);
     if (effSzY != effSz) Disp->setTextSize(effSz, effSzY);
-    Disp->getTextBounds(teksPtr, 0, 0, &x1, &y1, &w, &h);
+    Disp->getTextBounds(teksPtr, 0, 0, &bx, &by, &w, &th);
     if (effSzY != effSz) Disp->setTextSize(1);
   }
 
@@ -874,6 +905,12 @@ void informasi(int address, int style_addr, int DrawAdd) {
       if (x == 0) x = millis();
       if (millis() - x > 5000) { dwDone(DrawAdd); x = 0; }
       cursorX = areaLeft + (areaW - (int16_t)w) / 2;
+    } else if (style.effect == 3) { // BOLAK-BALIK (MARQUEE PING-PONG)
+      if (x == 0) x = millis();
+      if (millis() - x > 8000) { dwDone(DrawAdd); x = 0; }
+      cursorX = ((int16_t)w <= areaW)
+                    ? (areaLeft + (areaW - (int16_t)w) / 2)
+                    : (areaLeft - hitungGeserMarquee((int16_t)w, areaW, max((uint16_t)25, (uint16_t)style.speed)));
     } else { // KEDIP (BLINK)
       if (x == 0) x = millis();
       if (millis() - x > 5000) { dwDone(DrawAdd); x = 0; }
@@ -914,6 +951,8 @@ void informasi(int address, int style_addr, int DrawAdd) {
       uint16_t yTop = (H >= 48) ? (H - 14) : 15;
       Disp->fillRect(areaLeft, yTop, areaW, H - yTop, HITAM);
     }
+  } else if (modeRunningPenuh) {
+    Disp->fillScreen(HITAM);
   } else {
     if (W < 120) {
       if (H < 48) {
@@ -935,22 +974,39 @@ void informasi(int address, int style_addr, int DrawAdd) {
   if (gambarTeks) {
     pilihFontPesan(effFont, effSz);
     if (effSzY != effSz) Disp->setTextSize(effSz, effSzY);
-    Disp->setTextColor(((modeEfektif <= 1 || modeEfektif == 6) && style.color == KUNING) ? CIAN : style.color);
     int16_t yBase = (int16_t)(H - 1);
-    if (H <= 32) {
+    if (modeRunningPenuh) {
+      yBase = (th > 0) ? (int16_t)(((int)H - (int)th) / 2 - by) : (int16_t)(H / 2 + 6);
+    } else if (H <= 32) {
       if (modeEfektif == 2 && W >= 120) yBase = 30; // Baris teks 24..30 tepat di bawah garis y=23
       else if (modeJamBesar) yBase = 28;
       else if (effFont == 1) yBase = (modeEfektif == 0) ? 28 : 29;
       else if (effFont == 0) yBase = 28;
       else yBase = (effSz > 1) ? 30 : 27;
     }
-    Disp->setCursor(cursorX, yBase);
-    Disp->print(teksPtr);
-    if (style.flags & 1) { // Tebal semu (pseudo-bold)
-      Disp->setCursor(cursorX + 1, yBase);
+    if ((style.flags & 2) != 0) {
+      int16_t cx = cursorX;
+      const uint16_t fase = (uint16_t)(millis() / 22UL);
+      for (uint16_t idxChr = 0; teksPtr[idxChr] != '\0'; ++idxChr) {
+        Disp->setTextColor(warnaPelangi565((uint8_t)((fase + idxChr * 22U) & 0xFF)));
+        Disp->setCursor(cx, yBase);
+        Disp->print(teksPtr[idxChr]);
+        if (style.flags & 1) {
+          Disp->setCursor(cx + 1, yBase);
+          Disp->print(teksPtr[idxChr]);
+        }
+        cx = Disp->getCursorX();
+      }
+    } else {
+      Disp->setTextColor((!modeRunningPenuh && (modeEfektif <= 1 || modeEfektif == 6) && style.color == KUNING) ? CIAN : style.color);
+      Disp->setCursor(cursorX, yBase);
       Disp->print(teksPtr);
+      if (style.flags & 1) { // Tebal semu (pseudo-bold)
+        Disp->setCursor(cursorX + 1, yBase);
+        Disp->print(teksPtr);
+      }
     }
-    if (effSzY != effSz) Disp->setTextSize(1);
+    if (effSzY != effSz || effSz != 1) Disp->setTextSize(1);
   }
   if (modeEfektif == 0) {
     if (W < 120) {
@@ -964,6 +1020,13 @@ void informasi(int address, int style_addr, int DrawAdd) {
     gambarKaligrafiSisi(W, H, SISI_KUFI_BIRU, MASK_KEDUA);
   } else if (modeEfektif == 6 && W >= 120) {
     gambarJamBesarPenuh(W, H);
+  } else if (modeRunningPenuh && (style.flags & 4) && W >= 16) {
+    Disp->fillRect(0, 0, 2, H, HITAM);
+    Disp->fillRect((int16_t)W - 2, 0, 2, H, HITAM);
+    const uint16_t clrBatas = (style.flags & 2)
+        ? warnaPelangi565((uint8_t)((millis() / 25UL) & 0xFF))
+        : style.color;
+    Disp->drawRect(0, 0, W, H, clrBatas);
   }
 }
 

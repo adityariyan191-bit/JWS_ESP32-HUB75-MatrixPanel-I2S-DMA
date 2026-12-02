@@ -77,10 +77,10 @@ class UserAccount {
 class MessageStyle {
   final int color565;
   final int font; // 0: Tahoma5, 1: Tahoma8, 2: Digital, 3: Font5x7
-  final int effect; // 0: Geser, 1: Diam, 2: Kedip
+  final int effect; // 0: Geser, 1: Diam, 2: Kedip, 3: Bolak-Balik
   final int speed; // 1..100 (jeda ms di ESP32; nilai lebih besar = lebih lambat)
   final int size; // 1..4
-  final int flags; // bit 0: Tebal
+  final int flags; // bit 0: Tebal, bit 1: Pelangi RGB, bit 2: Bingkai Panel
 
   const MessageStyle({
     this.color565 = 0xF800,
@@ -92,6 +92,8 @@ class MessageStyle {
   });
 
   bool get isBold => (flags & 1) == 1;
+  bool get isRainbow => (flags & 2) == 2;
+  bool get hasBorder => (flags & 4) == 4;
 
   Color get color => rgb565ToColor(color565);
 
@@ -131,7 +133,7 @@ class MessageStyle {
     return MessageStyle(
       color565: (json['${prefix}_clr'] as num?)?.toInt() ?? 0xF800,
       font: ((json['${prefix}_fnt'] as num?)?.toInt() ?? 1).clamp(0, 3),
-      effect: ((json['${prefix}_eff'] as num?)?.toInt() ?? 0).clamp(0, 2),
+      effect: ((json['${prefix}_eff'] as num?)?.toInt() ?? 0).clamp(0, 3),
       speed: ((json['${prefix}_spd'] as num?)?.toInt() ?? 50).clamp(1, 255),
       size: ((json['${prefix}_sz'] as num?)?.toInt() ?? 1).clamp(1, 4),
       flags: (json['${prefix}_flg'] as num?)?.toInt() ?? 0,
@@ -685,6 +687,11 @@ class JwsDisplayModeOption {
       label: 'Jam Besar & Info',
       description: 'Jam merah tinggi penuh, jadwal berikutnya & info masjid tanpa kaligrafi sisi',
     ),
+    JwsDisplayModeOption(
+      id: 7,
+      label: 'Running Text Penuh',
+      description: 'Teks berjalan layar penuh dengan setelan warna RGB, ukuran, pelangi & bingkai',
+    ),
   ];
 }
 
@@ -694,7 +701,7 @@ class JwsSettings {
   final double altitude;
   final double timezone;
   final int brightness; // 0..255
-  final int displayMode; // 0..6 mode tampilan panel LED
+  final int displayMode; // 0..7 mode tampilan panel LED
   final int ihyati;
   final int koreksiHijriah;
   final bool buzzer;
@@ -857,7 +864,7 @@ class JwsSettings {
       altitude: (json['altitude'] as num?)?.toDouble() ?? 10.0,
       timezone: (tz != null && tz != 0.0) ? tz : 7.0,
       brightness: ((json['kecerahan'] as num?)?.toInt() ?? 220).clamp(0, 255),
-      displayMode: ((json['display_mode'] as num?)?.toInt() ?? 0).clamp(0, 6),
+      displayMode: ((json['display_mode'] as num?)?.toInt() ?? 0).clamp(0, 7),
       ihyati: ((json['ihyati'] as num?)?.toInt() ?? 2).clamp(0, 15),
       koreksiHijriah: ((json['ch'] as num?)?.toInt() ?? 0),
       buzzer: ((json['buzzer'] as num?)?.toInt() ?? 1) == 1,

@@ -65,6 +65,30 @@ class _PesanPageState extends State<PesanPage> {
     super.dispose();
   }
 
+  Widget _sliderRgb(String label, int value, Color activeColor, ValueChanged<int> onChanged) {
+    return Row(
+      children: [
+        SizedBox(
+          width: 20,
+          child: Text(label, style: TextStyle(fontWeight: FontWeight.w700, color: activeColor)),
+        ),
+        Expanded(
+          child: Slider(
+            value: value.toDouble(),
+            min: 0,
+            max: 255,
+            activeColor: activeColor,
+            onChanged: (v) => onChanged(v.round()),
+          ),
+        ),
+        SizedBox(
+          width: 32,
+          child: Text('$value', textAlign: TextAlign.end),
+        ),
+      ],
+    );
+  }
+
   Future<void> _sendActiveSlot() async {
     final slot = MessageSlotDef.firmwareSlots[_selectedIdx];
     final text = _ctrls[_selectedIdx].text.trim();
@@ -99,6 +123,12 @@ class _PesanPageState extends State<PesanPage> {
         final ctrl = _ctrls[_selectedIdx];
         final style = _styles[_selectedIdx];
         final hue = HSVColor.fromColor(style.color).hue;
+        final rVal = (((style.color565 >> 11) & 0x1F) * 255 / 31).round();
+        final gVal = (((style.color565 >> 5) & 0x3F) * 255 / 63).round();
+        final bVal = ((style.color565 & 0x1F) * 255 / 31).round();
+        final hexRgb =
+            '#${rVal.toRadixString(16).padLeft(2, '0')}${gVal.toRadixString(16).padLeft(2, '0')}${bVal.toRadixString(16).padLeft(2, '0')}'
+                .toUpperCase();
 
         return ListView(
           padding: const EdgeInsets.all(16),
@@ -129,7 +159,9 @@ class _PesanPageState extends State<PesanPage> {
                 label: const Text('Ulangi'),
               ),
               child: _LedPreviewBanner(
-                key: ValueKey('$_selectedIdx-$_previewReplayKey-${style.effect}-${style.speed}'),
+                key: ValueKey(
+                  '$_selectedIdx-$_previewReplayKey-${style.effect}-${style.speed}-${style.size}-${style.flags}',
+                ),
                 text: ctrl.text.isEmpty ? 'Pratinjau Teks ${slot.label}' : ctrl.text,
                 style: style,
               ),
@@ -188,11 +220,34 @@ class _PesanPageState extends State<PesanPage> {
             const SizedBox(height: 14),
             SectionCard(
               title: 'Tampilan & Animasi Teks',
-              subtitle: 'Warna RGB565, font, dan efek disimpan langsung ke controller',
+              subtitle: 'Warna RGB565, ukuran, pelangi, bingkai & efek disimpan ke controller',
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Warna Teks', style: TextStyle(fontWeight: FontWeight.w600)),
+                  Row(
+                    children: [
+                      const Text('Warna Teks RGB', style: TextStyle(fontWeight: FontWeight.w600)),
+                      const Spacer(),
+                      Container(
+                        width: 18,
+                        height: 18,
+                        decoration: BoxDecoration(
+                          color: style.color,
+                          borderRadius: BorderRadius.circular(4),
+                          border: Border.all(color: context.statusColors.border),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        '$hexRgb ($rVal,$gVal,$bVal)',
+                        style: TextStyle(
+                          fontFamily: 'monospace',
+                          fontSize: 12,
+                          color: context.statusColors.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
                   const SizedBox(height: 8),
                   Wrap(
                     spacing: 10,
@@ -222,7 +277,7 @@ class _PesanPageState extends State<PesanPage> {
                   const SizedBox(height: 8),
                   Row(
                     children: [
-                      const Text('Hue'),
+                      const SizedBox(width: 28, child: Text('Hue')),
                       Expanded(
                         child: Slider(
                           value: hue,
@@ -239,12 +294,24 @@ class _PesanPageState extends State<PesanPage> {
                       ),
                     ],
                   ),
+                  _sliderRgb('R', rVal, Colors.redAccent, (nextR) {
+                    final c565 = MessageStyle.colorToRgb565(Color.fromARGB(255, nextR, gVal, bVal));
+                    setState(() => _styles[_selectedIdx] = style.copyWith(color565: c565));
+                  }),
+                  _sliderRgb('G', gVal, Colors.green, (nextG) {
+                    final c565 = MessageStyle.colorToRgb565(Color.fromARGB(255, rVal, nextG, bVal));
+                    setState(() => _styles[_selectedIdx] = style.copyWith(color565: c565));
+                  }),
+                  _sliderRgb('B', bVal, Colors.blueAccent, (nextB) {
+                    final c565 = MessageStyle.colorToRgb565(Color.fromARGB(255, rVal, gVal, nextB));
+                    setState(() => _styles[_selectedIdx] = style.copyWith(color565: c565));
+                  }),
                   const SizedBox(height: 8),
                   Row(
                     children: [
                       Expanded(
                         child: DropdownButtonFormField<int>(
-                          initialValue: style.font,
+                          initialValue: style.font.clamp(0, 3),
                           isExpanded: true,
                           decoration: const InputDecoration(labelText: 'Font Panel'),
                           items: const [
@@ -275,31 +342,52 @@ class _PesanPageState extends State<PesanPage> {
                       const SizedBox(width: 10),
                       Expanded(
                         child: DropdownButtonFormField<int>(
-                          initialValue: style.effect,
+                          initialValue: style.size.clamp(1, 4),
                           isExpanded: true,
-                          decoration: const InputDecoration(labelText: 'Efek'),
+                          decoration: const InputDecoration(labelText: 'Ukuran Teks'),
                           items: const [
-                            DropdownMenuItem(
-                              value: 0,
-                              child: Text('Geser Kiri', overflow: TextOverflow.ellipsis),
-                            ),
-                            DropdownMenuItem(
-                              value: 1,
-                              child: Text('Diam / Statis', overflow: TextOverflow.ellipsis),
-                            ),
-                            DropdownMenuItem(
-                              value: 2,
-                              child: Text('Berkedip', overflow: TextOverflow.ellipsis),
-                            ),
+                            DropdownMenuItem(value: 1, child: Text('1x Normal', overflow: TextOverflow.ellipsis)),
+                            DropdownMenuItem(value: 2, child: Text('2x Besar', overflow: TextOverflow.ellipsis)),
+                            DropdownMenuItem(value: 3, child: Text('3x Ekstra', overflow: TextOverflow.ellipsis)),
+                            DropdownMenuItem(value: 4, child: Text('4x Penuh', overflow: TextOverflow.ellipsis)),
                           ],
                           onChanged: (v) {
                             if (v != null) {
-                              setState(() => _styles[_selectedIdx] = style.copyWith(effect: v));
+                              setState(() => _styles[_selectedIdx] = style.copyWith(size: v));
                             }
                           },
                         ),
                       ),
                     ],
+                  ),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<int>(
+                    initialValue: style.effect.clamp(0, 3),
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Efek Gerak'),
+                    items: const [
+                      DropdownMenuItem(
+                        value: 0,
+                        child: Text('Geser Kiri', overflow: TextOverflow.ellipsis),
+                      ),
+                      DropdownMenuItem(
+                        value: 1,
+                        child: Text('Diam / Statis', overflow: TextOverflow.ellipsis),
+                      ),
+                      DropdownMenuItem(
+                        value: 2,
+                        child: Text('Berkedip', overflow: TextOverflow.ellipsis),
+                      ),
+                      DropdownMenuItem(
+                        value: 3,
+                        child: Text('Bolak-Balik', overflow: TextOverflow.ellipsis),
+                      ),
+                    ],
+                    onChanged: (v) {
+                      if (v != null) {
+                        setState(() => _styles[_selectedIdx] = style.copyWith(effect: v));
+                      }
+                    },
                   ),
                   const SizedBox(height: 10),
                   Row(
@@ -324,6 +412,26 @@ class _PesanPageState extends State<PesanPage> {
                     value: style.isBold,
                     onChanged: (v) {
                       final nextFlags = v ? (style.flags | 1) : (style.flags & ~1);
+                      setState(() => _styles[_selectedIdx] = style.copyWith(flags: nextFlags));
+                    },
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Warna Pelangi RGB (Dinamis)'),
+                    subtitle: const Text('Teks berubah warna spektrum RGB otomatis'),
+                    value: style.isRainbow,
+                    onChanged: (v) {
+                      final nextFlags = v ? (style.flags | 2) : (style.flags & ~2);
+                      setState(() => _styles[_selectedIdx] = style.copyWith(flags: nextFlags));
+                    },
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Bingkai Tepi Panel (Mode 7)'),
+                    subtitle: const Text('Bingkai kotak penuh di sekeliling panel LED'),
+                    value: style.hasBorder,
+                    onChanged: (v) {
+                      final nextFlags = v ? (style.flags | 4) : (style.flags & ~4);
                       setState(() => _styles[_selectedIdx] = style.copyWith(flags: nextFlags));
                     },
                   ),
@@ -389,14 +497,16 @@ class _LedPreviewBannerState extends State<_LedPreviewBanner> with SingleTickerP
 
   @override
   Widget build(BuildContext context) {
-    final fontSize = switch (widget.style.font) {
-      0 => 15.0,
-      1 => 22.0,
-      2 => 20.0,
-      _ => 18.0,
+    final baseFont = switch (widget.style.font) {
+      0 => 14.0,
+      1 => 19.0,
+      2 => 18.0,
+      _ => 16.0,
     };
+    final fontSize = (baseFont * (1.0 + (widget.style.size.clamp(1, 4) - 1) * 0.25)).clamp(14.0, 32.0);
+    final textColor = widget.style.isRainbow ? Colors.white : widget.style.color;
     final textStyle = TextStyle(
-      color: widget.style.color,
+      color: textColor,
       fontSize: fontSize,
       fontWeight: widget.style.isBold ? FontWeight.w900 : FontWeight.w600,
       fontFamily: widget.style.font == 2 ? 'monospace' : null,
@@ -406,38 +516,77 @@ class _LedPreviewBannerState extends State<_LedPreviewBanner> with SingleTickerP
       ],
     );
 
+    Widget buildLabel({bool singleLine = true}) {
+      final t = Text(
+        widget.text,
+        style: textStyle,
+        maxLines: singleLine ? 1 : null,
+        softWrap: !singleLine,
+        overflow: singleLine ? TextOverflow.visible : TextOverflow.ellipsis,
+      );
+      if (!widget.style.isRainbow) return t;
+      return ShaderMask(
+        shaderCallback: (bounds) => const LinearGradient(
+          colors: [
+            Color(0xFFFF3333),
+            Color(0xFFFACC15),
+            Color(0xFF4ADE80),
+            Color(0xFF22D3EE),
+            Color(0xFFE879F9),
+          ],
+        ).createShader(bounds),
+        child: t,
+      );
+    }
+
+    final borderColor = widget.style.hasBorder
+        ? (widget.style.isRainbow ? const Color(0xFF22D3EE) : widget.style.color)
+        : const Color(0xFF334155);
+
     return Container(
-      height: 64,
+      height: 68,
       width: double.infinity,
       clipBehavior: Clip.hardEdge,
       decoration: BoxDecoration(
         color: const Color(0xFF070A0F),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFF334155)),
+        border: Border.all(color: borderColor, width: widget.style.hasBorder ? 2 : 1),
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
           if (widget.style.effect == 1) {
-            return Center(
-              child: Text(widget.text, style: textStyle, overflow: TextOverflow.ellipsis),
-            );
+            return Center(child: buildLabel(singleLine: false));
           }
           if (widget.style.effect == 2) {
             return Center(
               child: AnimatedOpacity(
                 opacity: _blinkVisible ? 1 : 0,
                 duration: const Duration(milliseconds: 120),
-                child: Text(widget.text, style: textStyle, overflow: TextOverflow.ellipsis),
+                child: buildLabel(singleLine: false),
               ),
+            );
+          }
+          if (widget.style.effect == 3) {
+            return AnimatedBuilder(
+              animation: _anim,
+              builder: (context, child) {
+                final t = _anim.value <= 0.5 ? _anim.value * 2 : (1 - _anim.value) * 2;
+                final dx = (t - 0.5) * 48;
+                return Center(
+                  child: Transform.translate(offset: Offset(dx, 0), child: buildLabel()),
+                );
+              },
             );
           }
           return AnimatedBuilder(
             animation: _anim,
             builder: (context, child) {
               final dx = constraints.maxWidth - (_anim.value * (constraints.maxWidth + 320));
-              return Transform.translate(
-                offset: Offset(dx, 18),
-                child: Text(widget.text, style: textStyle, maxLines: 1, softWrap: false),
+              return Center(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Transform.translate(offset: Offset(dx, 0), child: buildLabel()),
+                ),
               );
             },
           );

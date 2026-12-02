@@ -889,7 +889,7 @@ bool applyJsonSettingsPatch(
     EEPROM.put(24, Prm.JM);
   }
   if (doc.containsKey("display_mode")) {
-    uint8_t mode = (uint8_t)constrain(doc["display_mode"].as<int>(), 0, 6);
+    uint8_t mode = (uint8_t)constrain(doc["display_mode"].as<int>(), 0, 7);
     EEPROM.put(966, mode);
     setDisplayMode(mode);
   }
