@@ -17,6 +17,7 @@ import {
   PortalRole,
   PortalUser,
   SyncedDevice,
+  buildDefaultApSsid,
 } from '@jws/shared';
 
 export interface StoredPortalUser extends PortalUser {
@@ -311,6 +312,26 @@ export class PortalStore {
       .toUpperCase()
       .slice(0, 16);
     return `${rawHex.slice(0, 4)}-${rawHex.slice(4, 8)}-${rawHex.slice(8, 12)}-${rawHex.slice(12, 16)}`;
+  }
+
+  /** Turunkan sandi WiFi AP standar unik per chip menggunakan HMAC-SHA256. */
+  generateDefaultApPassword(deviceId: string): string {
+    const normalizedId = deviceId.trim().toUpperCase() || 'JWS-000000-0000';
+    const hex8 = crypto
+      .createHmac('sha256', this.db.licenseSecret)
+      .update(`wifi-ap:${normalizedId}`)
+      .digest('hex')
+      .toUpperCase()
+      .slice(0, 8);
+    return `JWS@${hex8}`;
+  }
+
+  withWifiDefaults(lic: DeviceLicense): DeviceLicense {
+    return {
+      ...lic,
+      defaultApSsid: buildDefaultApSsid(lic.deviceName, lic.deviceId),
+      defaultApPassword: this.generateDefaultApPassword(lic.deviceId),
+    };
   }
 
   signDeviceDownload(deviceId: string, firmwareId: string): string {

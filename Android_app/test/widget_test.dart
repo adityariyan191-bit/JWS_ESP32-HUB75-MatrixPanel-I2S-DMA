@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jws_al_barokah/main.dart';
 import 'package:jws_al_barokah/models/jws_models.dart';
+import 'package:jws_al_barokah/services/jws_client.dart';
 import 'package:jws_al_barokah/services/jws_protocol.dart';
+import 'package:jws_al_barokah/services/platform_bridge.dart';
 import 'package:jws_al_barokah/state/auth_controller.dart';
 import 'package:jws_al_barokah/state/jws_controller.dart';
 import 'package:jws_al_barokah/theme/app_theme.dart';
@@ -10,6 +12,77 @@ import 'package:jws_al_barokah/utils/prayer_calculator.dart';
 import 'package:jws_al_barokah/pages/app_update_page.dart';
 import 'package:jws_al_barokah/widgets/pinout_config_section.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _StubBridge extends PlatformBridge {
+  @override
+  Future<bool> bindCurrentWifi() async => true;
+
+  @override
+  Future<void> unbindWifi() async {}
+
+  @override
+  Future<String?> getCurrentSsid() async => 'MSJ AL-BAROKAH_JWS-A4CF12-89B0';
+
+  @override
+  Future<Map<String, dynamic>> getAppVersionInfo() async => {
+        'versionName': '1.3.0',
+        'versionCode': 5,
+      };
+
+  @override
+  Future<String?> getUpdateCacheDir() async => null;
+}
+
+class _StubClient extends JwsClient {
+  bool licensed;
+  PortalManifest manifest;
+
+  _StubClient({this.licensed = false})
+      : manifest = const PortalManifest(
+          protocolVersion: '2026.11',
+          compatible: true,
+          compatibilityReason: 'OK',
+          latestApp: PortalReleaseSummary(
+            id: 'apk-5',
+            version: '1.3.0',
+            versionCode: 5,
+            sha256: 'abc',
+            sizeBytes: 2048,
+            downloadUrl: 'http://127.0.0.1:4000/api/public/download/app/apk-5',
+            changelog: 'Sama versi terpasang',
+            minCompatibleVersion: 'v1.6.1',
+            createdAt: '2026-12-02T00:15:00.000Z',
+          ),
+        );
+
+  @override
+  Future<bool> testConnection() async => true;
+
+  @override
+  Future<JwsSettings> fetchSettings() async =>
+      const JwsSettings(apSsid: 'MSJ AL-BAROKAH_JWS-A4CF12-89B0');
+
+  @override
+  Future<JwsDeviceInfo> fetchInfo() async => JwsDeviceInfo(
+        ssid: 'MSJ AL-BAROKAH_JWS-A4CF12-89B0',
+        deviceId: 'JWS-A4CF12-89B0',
+        isLicensed: licensed,
+        mode: 'AP',
+        nextBootMode: 'AP',
+      );
+
+  @override
+  Future<JwsAudioSettings> fetchAudio() async => JwsAudioSettings.defaults();
+
+  @override
+  Future<Map<String, dynamic>> activateDevice(String code) async {
+    licensed = true;
+    return {'status': 'activated', 'is_licensed': true};
+  }
+
+  @override
+  Future<PortalManifest> fetchPortalManifest(String portalUrl) async => manifest;
+}
 
 void main() {
   group('PrayerCalculator', () {
@@ -206,6 +279,14 @@ void main() {
       expect(infoSsid.ssid, ssidMasjid);
       expect(infoSsid.apCustom, isFalse);
       expect(infoSsid.defaultApSsid, ssidMasjid);
+
+      final pw1 = JwsProtocol.deriveDefaultApPassword('jws-a4cf12-89b0');
+      final pw2 = JwsProtocol.deriveDefaultApPassword('JWS-A4CF12-89B0');
+      final pwBeda = JwsProtocol.deriveDefaultApPassword('JWS-123456-ABCD');
+      expect(pw1, matches(RegExp(r'^JWS@[0-9A-F]{8}$')));
+      expect(pw1, pw2);
+      expect(pw1, isNot(pwBeda));
+      expect(pw1.length, greaterThanOrEqualTo(8));
     });
   });
 
@@ -329,14 +410,16 @@ void main() {
     });
   });
 
-  testWidgets('menampilkan LoginPage, masuk sebagai Admin, dan menegakkan menu RBAC', (tester) async {
+  testWidgets('mengunci menu sebelum aktivasi lalu membuka RBAC sesudah aktivasi', (tester) async {
     SharedPreferences.setMockInitialValues({});
     late AuthController auth;
     late JwsController jws;
+    final stubClient = _StubClient(licensed: false);
+    final stubBridge = _StubBridge();
     await tester.runAsync(() async {
       final prefs = await SharedPreferences.getInstance();
       auth = AuthController(prefs);
-      jws = JwsController(prefs);
+      jws = JwsController(prefs, platformBridge: stubBridge, jwsClient: stubClient);
       await auth.init();
       await jws.init();
     });
@@ -345,7 +428,36 @@ void main() {
     expect(find.text('JWS Al-JANNAH'), findsOneWidget);
     expect(find.text('Masuk'), findsOneWidget);
 
+    // 1. Login tanpa terhubung ke perangkat: hanya Koneksi WiFi & Update Aplikasi OTA yang terbuka
     await tester.runAsync(() => auth.login('Super@admin', 'admin1234'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.text('Langkah 1: Sambungkan WiFi Perangkat JWS'), findsOneWidget);
+    expect(find.text('Kontrol Cepat Panel'), findsNothing);
+
+    await tester.tap(find.byIcon(Icons.menu));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Dashboard'), findsNothing);
+    expect(find.text('Pengaturan Sistem'), findsNothing);
+    expect(find.text('Firmware & OTA'), findsNothing);
+    expect(find.text('Kelola Akun'), findsNothing);
+    expect(find.text('Koneksi WiFi'), findsWidgets);
+    expect(find.text('Update Aplikasi OTA'), findsOneWidget);
+
+    Navigator.of(tester.element(find.byType(Drawer))).pop();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    // 2. Terhubung ke perangkat UNLICENSED: otomatis diarahkan ke Aktivasi Lisensi, menu setting tetap terkunci
+    await tester.runAsync(() => jws.syncAll());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text('Aktivasi Lisensi Perangkat Diperlukan'), findsOneWidget);
+    expect(find.text('JWS-A4CF12-89B0'), findsOneWidget);
+
+    // 3. Aktivasi lisensi berhasil -> Dashboard & seluruh menu RBAC Admin terbuka
+    await tester.runAsync(() => jws.activateDeviceLicense('1111-2222-3333-4444'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
 
@@ -431,17 +543,19 @@ void main() {
     expect(find.text('Unggah Config (.json)'), findsOneWidget);
   });
 
-  testWidgets('merender lembar Update Aplikasi OTA bebas overflow di 360px', (tester) async {
+  testWidgets('merender Update Aplikasi OTA dan menonaktifkan tombol unduh saat sudah terbaru', (tester) async {
     tester.view.physicalSize = const Size(360, 780);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
     SharedPreferences.setMockInitialValues({});
+    final stubClient = _StubClient();
+    final stubBridge = _StubBridge();
     late JwsController jws;
     String? updateCacheDir;
     await tester.runAsync(() async {
       final prefs = await SharedPreferences.getInstance();
-      jws = JwsController(prefs);
+      jws = JwsController(prefs, platformBridge: stubBridge, jwsClient: stubClient);
       await jws.init();
       await jws.setPortalUrl('http://192.168.100.103:4000');
       updateCacheDir = await jws.platform.getUpdateCacheDir();
@@ -489,6 +603,62 @@ void main() {
     await tester.pump();
     expect(find.text('Update Aplikasi Android (OTA)'), findsOneWidget);
     expect(find.text('Cek Versi Terbaru di Server'), findsOneWidget);
-    expect(find.text('Unduh & Pasang Update OTA'), findsOneWidget);
+
+    // Cek saat server punya versi sama (1.3.0 build 5) -> tombol unduh nonaktif
+    await tester.tap(find.text('Cek Versi Terbaru di Server'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pump();
+    await tester.scrollUntilVisible(
+      find.text('Aplikasi Sudah Versi Terbaru'),
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pump();
+    final sameVerBtn = tester.widget<FilledButton>(
+      find.ancestor(
+        of: find.text('Aplikasi Sudah Versi Terbaru'),
+        matching: find.bySubtype<FilledButton>(),
+      ),
+    );
+    expect(sameVerBtn.onPressed, isNull);
+
+    // Server merilis versi baru (1.4.0 build 6) -> tombol unduh aktif menyala
+    stubClient.manifest = const PortalManifest(
+      protocolVersion: '2026.11',
+      compatible: true,
+      compatibilityReason: 'OK',
+      latestApp: PortalReleaseSummary(
+        id: 'apk-6',
+        version: '1.4.0',
+        versionCode: 6,
+        sha256: 'def',
+        sizeBytes: 4096,
+        downloadUrl: '/api/public/download/app/apk-6',
+        changelog: 'Rilis baru',
+        minCompatibleVersion: 'v1.6.1',
+        createdAt: '2026-12-02T12:00:00.000Z',
+      ),
+    );
+    await tester.scrollUntilVisible(
+      find.text('Cek Versi Terbaru di Server'),
+      -120,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('Cek Versi Terbaru di Server'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pump();
+    await tester.scrollUntilVisible(
+      find.text('Unduh & Pasang Update v1.4.0'),
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pump();
+    final newerVerBtn = tester.widget<FilledButton>(
+      find.ancestor(
+        of: find.text('Unduh & Pasang Update v1.4.0'),
+        matching: find.bySubtype<FilledButton>(),
+      ),
+    );
+    expect(newerVerBtn.onPressed, isNotNull);
   });
 }

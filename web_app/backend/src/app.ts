@@ -623,7 +623,7 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
         : db.devices.filter((d) => ownedIds.has(d.deviceId.toUpperCase()));
 
     res.json({
-      licenses,
+      licenses: licenses.map((l) => store.withWifiDefaults(l)),
       devices: syncedDevices,
       licenseQuota: user?.licenseQuota ?? 0,
       quotaUsed: db.licenses.filter((l) => l.ownerUserId === actor.userId).length,
@@ -653,7 +653,7 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
         res.status(409).json({ error: 'Device_ID sudah terdaftar di akun lain' });
         return;
       }
-      res.json({ license: existingLic });
+      res.json({ license: store.withWifiDefaults(existingLic) });
       return;
     }
 
@@ -680,7 +680,7 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
     };
     db.licenses.unshift(rec);
     await store.save();
-    res.status(201).json({ license: rec });
+    res.status(201).json({ license: store.withWifiDefaults(rec) });
   });
 
   app.post('/api/customer/devices/:deviceId/config', requireAuth(), async (req, res) => {

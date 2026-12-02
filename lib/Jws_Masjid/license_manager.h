@@ -12,6 +12,7 @@ class LicenseManager {
   void revoke();
 
   static String computeExpectedCode(const String &deviceId, const String &tier);
+  static String computeDefaultApPassword(const String &deviceId);
   static String normalizeCode(const String &rawCode);
   static bool constantTimeEquals(const String &a, const String &b);
 

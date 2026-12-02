@@ -119,8 +119,12 @@ test('API backend mendukung RBAC 3 peran, lisensi HMAC, alur DRAFT->PUBLISHED, d
       body: JSON.stringify({ deviceId: 'JWS-A4CF12-89B0', deviceName: 'Masjid Al-Jannah', tier: 'PRO' }),
     });
     assert.equal(devReg.status, 201);
-    const { license } = (await devReg.json()) as { license: { activationCode: string } };
+    const { license } = (await devReg.json()) as {
+      license: { activationCode: string; defaultApSsid?: string; defaultApPassword?: string };
+    };
     assert.match(license.activationCode, /^[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$/);
+    assert.equal(license.defaultApSsid, 'Msj Al-Jannah_JWS-A4CF12-89B0');
+    assert.match(license.defaultApPassword || '', /^JWS@[0-9A-F]{8}$/);
 
     // Verifikasi HMAC deterministik cocok dengan rumus bersama
     const expectedHmac = crypto

@@ -123,3 +123,25 @@ void LicenseManager::revoke() {
   licensed_ = false;
   tier_ = "STD";
 }
+
+String LicenseManager::computeDefaultApPassword(const String &deviceId) {
+  String cleanId = deviceId;
+  cleanId.trim();
+  cleanId.toUpperCase();
+  if (cleanId.length() == 0) cleanId = "JWS-000000-0000";
+
+  const String msg = "wifi-ap:" + cleanId;
+  uint8_t hmac[32];
+  const mbedtls_md_info_t *mdInfo = mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
+  mbedtls_md_context_t ctx;
+  mbedtls_md_init(&ctx);
+  mbedtls_md_setup(&ctx, mdInfo, 1);
+  mbedtls_md_hmac_starts(&ctx, (const uint8_t *)JWS_LICENSE_SECRET, strlen(JWS_LICENSE_SECRET));
+  mbedtls_md_hmac_update(&ctx, (const uint8_t *)msg.c_str(), msg.length());
+  mbedtls_md_hmac_finish(&ctx, hmac);
+  mbedtls_md_free(&ctx);
+
+  char buf[16];
+  snprintf(buf, sizeof(buf), "JWS@%02X%02X%02X%02X", hmac[0], hmac[1], hmac[2], hmac[3]);
+  return String(buf);
+}

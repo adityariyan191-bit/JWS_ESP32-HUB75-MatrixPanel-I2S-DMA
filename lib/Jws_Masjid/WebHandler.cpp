@@ -99,10 +99,15 @@ void handlePostWifiConfig() {
     creds.staModeEnabled = wantSta && creds.hasStaCreds;
     changed = true;
   }
-  const String autoSsid = bangunSsidDefaultJws(bacaNamaMasjidAktif(), licenseManager.getDeviceId());
+  const String devId = licenseManager.getDeviceId();
+  const String autoSsid = bangunSsidDefaultJws(bacaNamaMasjidAktif(), devId);
+  const String autoPw = LicenseManager::computeDefaultApPassword(devId);
   const bool mintaAuto =
       doc.containsKey("ap_ssid_auto") &&
       ((doc["ap_ssid_auto"].as<int>() == 1) || (doc["ap_ssid_auto"].as<bool>() == true));
+  const bool mintaPwAuto =
+      doc.containsKey("ap_pw_auto") &&
+      ((doc["ap_pw_auto"].as<int>() == 1) || (doc["ap_pw_auto"].as<bool>() == true));
   if (mintaAuto) {
     creds.apSsid = autoSsid;
     creds.apCustom = false;
@@ -119,10 +124,21 @@ void handlePostWifiConfig() {
     }
     changed = true;
   }
-  if (doc.containsKey("ap_pw")) {
-    String p = doc["ap_pw"].as<String>();
-    if (p.length() >= 8) creds.apPassword = p;
+  if (mintaPwAuto) {
+    creds.apPassword = autoPw;
+    creds.apPwCustom = false;
     changed = true;
+  } else if (doc.containsKey("ap_pw")) {
+    String p = doc["ap_pw"].as<String>();
+    if (p.length() == 0) {
+      creds.apPassword = autoPw;
+      creds.apPwCustom = false;
+      changed = true;
+    } else if (p.length() >= 8) {
+      creds.apPassword = p;
+      creds.apPwCustom = (p != autoPw && p != DEFAULT_AP_PW);
+      changed = true;
+    }
   }
   if (doc.containsKey("hide_ssid")) {
     creds.hideSsid = (doc["hide_ssid"].as<int>() == 1) || (doc["hide_ssid"].as<bool>() == true);
@@ -263,6 +279,7 @@ void handlePostSettings() {
 }
 
 void handlePostConfigImport() {
+  if (!requireActivatedDevice()) return;
   if (!serverHTTP.hasArg("plain")) {
     serverHTTP.send(400, "application/json", "{\"error\":\"Body JSON tidak diterima\"}");
     return;
@@ -299,6 +316,7 @@ void handlePostConfigImport() {
 }
 
 void handlePostSystem() {
+  if (!requireActivatedDevice()) return;
   if (!serverHTTP.hasArg("plain")) {
     serverHTTP.send(400, "text/plain", "Body not received");
     return;
@@ -351,6 +369,7 @@ void handleGetInfo() {
 
   doc["ssid"] = wc.apSsid;
   doc["ap_custom"] = wc.apCustom;
+  doc["ap_pw_custom"] = wc.apPwCustom;
   doc["default_ap_ssid"] = bangunSsidDefaultJws(bacaNamaMasjidAktif(), licenseManager.getDeviceId());
   doc["sta_ssid"] = wc.staSsid;
   doc["has_wifi_creds"] = wc.hasStaCreds;

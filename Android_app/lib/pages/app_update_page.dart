@@ -279,9 +279,17 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
                   ],
                   const SizedBox(height: 14),
                   FilledButton.icon(
-                    onPressed: busy ? null : _unduhDanPasang,
+                    onPressed: (!busy && remote != null && adaBaru) ? _unduhDanPasang : null,
                     icon: const Icon(Icons.download_for_offline_rounded),
-                    label: Text(_installing ? 'Mengunduh APK...' : 'Unduh & Pasang Update OTA'),
+                    label: Text(
+                      _installing
+                          ? 'Mengunduh APK...'
+                          : (remote == null
+                              ? 'Cek Versi di Server Dulu'
+                              : (adaBaru
+                                  ? 'Unduh & Pasang Update v${remote.version}'
+                                  : 'Aplikasi Sudah Versi Terbaru')),
+                    ),
                   ),
                 ],
               ),

@@ -1,8 +1,27 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
+
 class JwsProtocol {
   static const String defaultSsid = 'AL_JANNAH_JWS';
   static const String defaultMasjidName = 'MASJID AL-JANNAH';
   static const String defaultPassword = '123456789';
+  static const String licenseSecret = 'JWS-ALJANNAH-2026-HMAC-SECRET';
   static const String defaultIp = '11.11.11.11';
+
+  /// Menurunkan sandi WiFi AP standar unik per chip menggunakan HMAC-SHA256.
+  static String deriveDefaultApPassword(String deviceId) {
+    final cleanId = deviceId.trim().toUpperCase();
+    final id = cleanId.isNotEmpty ? cleanId : 'JWS-000000-0000';
+    final hmac = Hmac(sha256, utf8.encode(licenseSecret));
+    final digest = hmac.convert(utf8.encode('wifi-ap:$id')).bytes;
+    final hex8 = digest
+        .take(4)
+        .map((b) => b.toRadixString(16).padLeft(2, '0'))
+        .join()
+        .toUpperCase();
+    return 'JWS@$hex8';
+  }
   static const int defaultPort = 137;
   static const int tcpConnectTimeoutMs = 5000;
   static const int tcpReadTimeoutMs = 3000;

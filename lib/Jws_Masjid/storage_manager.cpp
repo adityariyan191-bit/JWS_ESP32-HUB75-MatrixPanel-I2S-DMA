@@ -450,16 +450,20 @@ String bangunSsidDefaultJws(const String &namaMasjid, const String &deviceId) {
 }
 
 void loadWifiCreds(WifiCreds &out) {
-  const String defaultDinamis = bangunSsidDefaultJws(bacaNamaMasjidAktif(), licenseManager.getDeviceId());
+  const String devId = licenseManager.getDeviceId();
+  const String defaultDinamis = bangunSsidDefaultJws(bacaNamaMasjidAktif(), devId);
+  const String pwStandar = LicenseManager::computeDefaultApPassword(devId);
   Preferences prefs;
   if (prefs.begin(kWifiNs, true)) {
     bool initialized = prefs.isKey("ap_ssid") || prefs.isKey("has_creds");
     if (initialized) {
       out.apSsid = prefs.getString("ap_ssid", "");
-      out.apPassword = prefs.getString("ap_pw", DEFAULT_AP_PW);
+      out.apPassword = prefs.getString("ap_pw", "");
       out.hideSsid = prefs.getBool("hide_ssid", false);
       const bool hasCustomFlag = prefs.isKey("ap_custom");
       out.apCustom = prefs.getBool("ap_custom", false);
+      const bool hasPwCustomFlag = prefs.isKey("ap_pw_custom");
+      out.apPwCustom = prefs.getBool("ap_pw_custom", false);
       out.staSsid = prefs.getString("sta_ssid", "");
       out.staPassword = prefs.getString("sta_pw", "");
       out.hasStaCreds = prefs.getBool("has_creds", out.staSsid.length() > 0);
@@ -480,8 +484,16 @@ void loadWifiCreds(WifiCreds &out) {
         out.apCustom = false;
         perluSimpan = true;
       }
-      if (out.apPassword.length() < 8) {
-        out.apPassword = DEFAULT_AP_PW;
+      if (!hasPwCustomFlag && out.apPassword.length() >= 8 && out.apPassword != DEFAULT_AP_PW && out.apPassword != pwStandar) {
+        out.apPwCustom = true;
+        perluSimpan = true;
+      }
+      if (!out.apPwCustom && (out.apPassword.length() < 8 || out.apPassword == DEFAULT_AP_PW)) {
+        out.apPassword = pwStandar;
+        perluSimpan = true;
+      } else if (out.apPassword.length() < 8) {
+        out.apPassword = pwStandar;
+        out.apPwCustom = false;
         perluSimpan = true;
       }
       if (!out.hasStaCreds || out.staSsid.length() == 0) out.staModeEnabled = false;
@@ -500,9 +512,11 @@ void loadWifiCreds(WifiCreds &out) {
   String eStaPw = bacaEEPROMString(1240, 63);
 
   const bool punyaCustomLama = (eAp.length() > 0 && eAp != DEFAULT_AP_SSID && eAp != defaultDinamis);
+  const bool punyaPwCustomLama = (eApPw.length() >= 8 && eApPw != DEFAULT_AP_PW && eApPw != pwStandar);
   out.apCustom = punyaCustomLama;
   out.apSsid = punyaCustomLama ? eAp : defaultDinamis;
-  out.apPassword = eApPw.length() >= 8 ? eApPw : DEFAULT_AP_PW;
+  out.apPwCustom = punyaPwCustomLama;
+  out.apPassword = punyaPwCustomLama ? eApPw : pwStandar;
   out.hideSsid = EEPROMReadint(920) == 1;
   out.staSsid = (eSta != "null") ? eSta : "";
   out.staPassword = eStaPw;
@@ -517,15 +531,19 @@ bool saveWifiCreds(const WifiCreds &in, bool mirrorEeprom) {
   bool ok = false;
   const bool hasSta = in.staSsid.length() > 0;
   const bool nextStaMode = hasSta && in.staModeEnabled;
+  const String devId = licenseManager.getDeviceId();
   const String safeApSsid = in.apSsid.length() > 0
                                 ? in.apSsid
-                                : bangunSsidDefaultJws(bacaNamaMasjidAktif(), licenseManager.getDeviceId());
-  const String safeApPw = in.apPassword.length() >= 8 ? in.apPassword : String(DEFAULT_AP_PW);
+                                : bangunSsidDefaultJws(bacaNamaMasjidAktif(), devId);
+  const String safeApPw = in.apPassword.length() >= 8
+                              ? in.apPassword
+                              : LicenseManager::computeDefaultApPassword(devId);
   if (prefs.begin(kWifiNs, false)) {
     prefs.putString("ap_ssid", safeApSsid);
     prefs.putString("ap_pw", safeApPw);
     prefs.putBool("hide_ssid", in.hideSsid);
     prefs.putBool("ap_custom", in.apCustom);
+    prefs.putBool("ap_pw_custom", in.apPwCustom);
     prefs.putString("sta_ssid", in.staSsid);
     prefs.putString("sta_pw", in.staPassword);
     prefs.putBool("has_creds", hasSta);
@@ -727,9 +745,10 @@ void populateJwsConfigJson(JsonDocument &doc, bool includeNetwork) {
     WifiCreds wc;
     loadWifiCreds(wc);
     doc["ssid"] = wc.apSsid;
-    doc["password"] = wc.apPassword;
+    doc["password"] = licenseManager.isActivated() ? wc.apPassword : String("");
     doc["hide_ssid"] = wc.hideSsid ? 1 : 0;
     doc["ap_custom"] = wc.apCustom ? 1 : 0;
+    doc["ap_pw_custom"] = wc.apPwCustom ? 1 : 0;
     doc["sta_ssid"] = wc.staSsid;
     doc["sta_mode"] = wc.staModeEnabled ? 1 : 0;
 
@@ -971,15 +990,21 @@ bool applyJsonSettingsPatch(
         doc.containsKey("sta_mode") ||
         doc.containsKey("ap_ssid") || doc.containsKey("ap_pw") ||
         doc.containsKey("ssid") || doc.containsKey("password") ||
-        doc.containsKey("hide_ssid") || doc.containsKey("ap_ssid_auto")) {
+        doc.containsKey("hide_ssid") || doc.containsKey("ap_ssid_auto") ||
+        doc.containsKey("ap_pw_auto")) {
       WifiCreds wc;
       loadWifiCreds(wc);
+      const String devId = licenseManager.getDeviceId();
       const String targetMasjid =
           (masjidBerubah && masjidBaru.length() > 0) ? masjidBaru : bacaNamaMasjidAktif();
-      const String autoSsid = bangunSsidDefaultJws(targetMasjid, licenseManager.getDeviceId());
+      const String autoSsid = bangunSsidDefaultJws(targetMasjid, devId);
+      const String autoPw = LicenseManager::computeDefaultApPassword(devId);
       const bool mintaAuto =
           doc.containsKey("ap_ssid_auto") &&
           ((doc["ap_ssid_auto"].as<int>() == 1) || (doc["ap_ssid_auto"].as<bool>() == true));
+      const bool mintaPwAuto =
+          doc.containsKey("ap_pw_auto") &&
+          ((doc["ap_pw_auto"].as<int>() == 1) || (doc["ap_pw_auto"].as<bool>() == true));
 
       if (doc.containsKey("sta_ssid")) {
         wc.staSsid = doc["sta_ssid"].as<String>();
@@ -1022,11 +1047,26 @@ bool applyJsonSettingsPatch(
           apSsidDiubahEksplisit = true;
         }
       }
-      if (doc.containsKey("ap_pw") || doc.containsKey("password")) {
-        String p = (doc["ap_pw"] | doc["password"]).as<String>();
-        if (p.length() >= 8 && p != wc.apPassword) {
-          wc.apPassword = p;
+      if (mintaPwAuto) {
+        wc.apPwCustom = false;
+        if (autoPw != wc.apPassword) {
+          wc.apPassword = autoPw;
           outShouldRestart = true;
+        }
+      } else if (doc.containsKey("ap_pw") || doc.containsKey("password")) {
+        String p = (doc["ap_pw"] | doc["password"]).as<String>();
+        if (p.length() == 0) {
+          wc.apPwCustom = false;
+          if (autoPw != wc.apPassword) {
+            wc.apPassword = autoPw;
+            outShouldRestart = true;
+          }
+        } else if (p.length() >= 8) {
+          wc.apPwCustom = (p != autoPw && p != DEFAULT_AP_PW);
+          if (p != wc.apPassword) {
+            wc.apPassword = p;
+            outShouldRestart = true;
+          }
         }
       }
       if (doc.containsKey("hide_ssid")) {

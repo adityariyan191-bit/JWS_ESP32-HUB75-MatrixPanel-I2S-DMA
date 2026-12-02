@@ -21,6 +21,8 @@ export interface DeviceLicense {
   deviceName: string;
   tier: LicenseTier;
   activationCode: string;
+  defaultApSsid?: string;
+  defaultApPassword?: string;
   revoked: boolean;
   hardwareVariant: string;
   createdAt: string;

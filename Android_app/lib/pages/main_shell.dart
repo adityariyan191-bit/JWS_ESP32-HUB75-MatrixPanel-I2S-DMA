@@ -5,6 +5,7 @@ import '../state/jws_controller.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
 import 'alarm_page.dart';
+import 'aktivasi_page.dart';
 import 'app_update_page.dart';
 import 'audio_page.dart';
 import 'auth_pages.dart';
@@ -46,6 +47,7 @@ class _MainShellState extends State<MainShell> {
   static const List<_NavItem> _allItems = [
     _NavItem(id: 0, title: 'Dashboard', icon: Icons.dashboard_rounded),
     _NavItem(id: 1, title: 'Koneksi WiFi', icon: Icons.wifi_rounded),
+    _NavItem(id: 11, title: 'Aktivasi Lisensi', icon: Icons.verified_user_rounded),
     _NavItem(id: 2, title: 'Jadwal Shalat', icon: Icons.schedule_rounded),
     _NavItem(id: 3, title: 'Durasi Iqomah', icon: Icons.timer_outlined),
     _NavItem(id: 4, title: 'Pesan Berjalan', icon: Icons.campaign_rounded),
@@ -57,16 +59,29 @@ class _MainShellState extends State<MainShell> {
     _NavItem(id: 10, title: 'Update Aplikasi OTA', icon: Icons.system_update_alt_rounded),
   ];
 
-  int _activeId = 0;
+  int _activeId = 1;
+  bool _prevButuhAktivasi = false;
+  bool _prevTeraktivasi = false;
 
   void _navigateTo(int id) {
     setState(() => _activeId = id);
   }
 
-  Widget _buildBody() {
+  Widget _buildBody({required bool teraktivasi, required bool butuhAktivasi}) {
+    if (_activeId == 10) return AppUpdatePage(jws: widget.jws);
+    if (_activeId == 1) {
+      return WifiPage(
+        jws: widget.jws,
+        onOpenActivation: butuhAktivasi ? () => _navigateTo(11) : null,
+      );
+    }
+    if (!teraktivasi) {
+      return butuhAktivasi
+          ? AktivasiPage(jws: widget.jws, onOpenWifi: () => _navigateTo(1))
+          : WifiPage(jws: widget.jws);
+    }
     return switch (_activeId) {
       0 => DashboardPage(jws: widget.jws, onNavigate: _navigateTo),
-      1 => WifiPage(jws: widget.jws),
       2 => WaktuPage(jws: widget.jws),
       3 => IqomahPage(jws: widget.jws),
       4 => PesanPage(jws: widget.jws),
@@ -79,7 +94,6 @@ class _MainShellState extends State<MainShell> {
           onOpenAppUpdatePage: () => _navigateTo(10),
         ),
       9 => AccountManagerPage(auth: widget.auth),
-      10 => AppUpdatePage(jws: widget.jws),
       _ => DashboardPage(jws: widget.jws, onNavigate: _navigateTo),
     };
   }
@@ -90,14 +104,29 @@ class _MainShellState extends State<MainShell> {
       listenable: Listenable.merge([widget.auth, widget.jws]),
       builder: (context, _) {
         final user = widget.auth.currentUser;
+        final terhubungPenuh = widget.jws.isConnected && widget.jws.isDataLoaded;
+        final teraktivasi = terhubungPenuh && widget.jws.deviceInfo.isLicensed;
+        final butuhAktivasi = terhubungPenuh && !widget.jws.deviceInfo.isLicensed;
+
+        if (butuhAktivasi && !_prevButuhAktivasi && _activeId != 10) {
+          _activeId = 11;
+        } else if (teraktivasi && !_prevTeraktivasi && (_activeId == 11 || _activeId == 1)) {
+          _activeId = 0;
+        }
+        _prevButuhAktivasi = butuhAktivasi;
+        _prevTeraktivasi = teraktivasi;
+
         final visibleItems = _allItems.where((item) {
+          if (item.id == 1 || item.id == 10) return true;
+          if (item.id == 11) return butuhAktivasi;
+          if (!teraktivasi) return false;
           if (item.adminOnly && !widget.auth.isAdmin) return false;
           if (item.systemRoleOnly && !widget.auth.canManageSystem) return false;
           return true;
         }).toList();
 
         if (!visibleItems.any((i) => i.id == _activeId)) {
-          _activeId = 0;
+          _activeId = butuhAktivasi ? 11 : (teraktivasi ? 0 : 1);
         }
 
         final activeItem = visibleItems.firstWhere((i) => i.id == _activeId);
@@ -237,7 +266,7 @@ class _MainShellState extends State<MainShell> {
               ),
             ),
           ),
-          body: _buildBody(),
+          body: _buildBody(teraktivasi: teraktivasi, butuhAktivasi: butuhAktivasi),
         );
       },
     );

@@ -26,7 +26,7 @@ Panduan kerja terperinci bagi agen AI untuk seluruh pengembangan di `Android_app
     - `SUPER_ADMIN` & `PROGRAMMER` dipetakan ke `UserRole.admin`.
     - `CUSTOMER` dipetakan ke `UserRole.manager`.
     - Setelah verifikasi Portal berhasil, akun di-cache lokal ter-hash (`SHA-256 + salt`) sehingga sesi berikutnya tetap bisa masuk luring saat HP terhubung ke WiFi AP ESP32 tanpa internet.
-- **Penjagaan Ganda UI**: sembunyikan menu terlarang di `MainShell` **DAN** kunci akses di dalam widget `FirmwarePage`, `AccountManagerPage`, serta `SistemPage`.
+- **Penjagaan Ganda UI & Aktivasi**: sebelum perangkat terhubung dan teraktivasi (`isLicensed == true`), `MainShell` mengunci semua menu setting/dasbor dan hanya mengizinkan `Koneksi WiFi` (otomatis memakai sandi AP standar unit `JwsProtocol.deriveDefaultApPassword`), `Aktivasi Lisensi`, dan `Update Aplikasi OTA`. Setelah aktif, sembunyikan menu terlarang di `MainShell` **DAN** kunci akses di dalam widget `FirmwarePage`, `AccountManagerPage`, serta `SistemPage`.
 
 ---
 

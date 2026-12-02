@@ -7,7 +7,7 @@ Dokumen ini mencatat mekanisme perpindahan mode WiFi **Single-Mode** (`JWS_MODE_
 ## 1. Prinsip Kerja Saat Ini
 
 1. **Awal Menyala Selalu Mode AP (`<Nama Masjid/Mushola>_JWS-XXXXXX-XXXX` / `11.11.11.11`)**:
-   - Pada `setup()` di `src/main.cpp`, firmware memuat kredensial WiFi dari NVS namespace `wifi_creds` melalui `loadWifiCreds()`.
+   - Pada `setup()` di `src/main.cpp`, firmware memuat kredensial WiFi dari NVS namespace `wifi_creds` melalui `loadWifiCreds()`. Sandi WiFi AP bawaan diturunkan unik per unit (`JWS@XXXXXXXX` lewat `HMAC-SHA256`) sehingga tidak memakai `123456789` generik, sementara Aplikasi Android resmi terhubung otomatis saat mengetuk SSID `<Masjid>_JWS-XXXXXX-XXXX`.
    - Perangkat hanya masuk ke **`JWS_MODE_STA`** apabila seluruh syarat terpenuhi:
      - `hasStaCreds == true`
      - `staSsid.length() > 0`

@@ -237,6 +237,12 @@ export function PanelAkses({ token, users, licenses, onReload, onToast }: Props)
               <div className="muted" style={{ fontSize: '0.82rem' }}>
                 Pemilik: {lic.ownerEmail} • {lic.deviceName}
               </div>
+              {(lic.defaultApSsid || lic.defaultApPassword) && (
+                <div className="muted mono" style={{ fontSize: '0.78rem', overflowWrap: 'anywhere' }}>
+                  {lic.defaultApSsid ? `SSID: ${lic.defaultApSsid}` : ''}
+                  {lic.defaultApPassword ? ` • Sandi WiFi: ${lic.defaultApPassword}` : ''}
+                </div>
+              )}
               <div className="code-box mono">{lic.activationCode}</div>
               <button
                 type="button"

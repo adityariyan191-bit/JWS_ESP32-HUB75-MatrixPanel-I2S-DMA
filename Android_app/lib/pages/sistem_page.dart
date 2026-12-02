@@ -31,6 +31,7 @@ class _SistemPageState extends State<SistemPage> {
 
   bool _hideSsid = false;
   bool _apCustomManual = false;
+  bool _apPwCustomManual = false;
   List<WifiNetworkItem> _espNetworks = [];
   bool _scanningEsp = false;
 
@@ -64,6 +65,7 @@ class _SistemPageState extends State<SistemPage> {
   void _fillFromSettings(JwsSettings s) {
     _lastSynced = s;
     _apCustomManual = s.apCustom;
+    _apPwCustomManual = s.apPwCustom;
     _apSsidCtrl.text = s.apSsid;
     _apPwCtrl.text = s.apPassword;
     if (widget.jws.deviceInfo.staSsid.isNotEmpty) {
@@ -167,6 +169,7 @@ class _SistemPageState extends State<SistemPage> {
         staPassword: _staPwCtrl.text,
         restartNow: restartNow,
         apSsidAuto: !_apCustomManual,
+        apPwAuto: !_apPwCustomManual,
       );
       if (_hideSsid != widget.jws.settings.hideSsid && !restartNow) {
         await widget.jws.client.saveSystem({'hide_ssid': _hideSsid ? 1 : 0});
@@ -393,8 +396,36 @@ class _SistemPageState extends State<SistemPage> {
                     controller: _apPwCtrl,
                     maxLength: 63,
                     obscureText: true,
-                    decoration: const InputDecoration(labelText: 'Password AP (min. 8 karakter)'),
+                    decoration: InputDecoration(
+                      labelText: 'Password AP (min. 8 karakter)',
+                      helperMaxLines: 2,
+                      helperText: devId.isNotEmpty
+                          ? 'Sandi standar unit: ${JwsProtocol.deriveDefaultApPassword(devId)}'
+                          : 'Bawaan pabrik memakai sandi standar unik per unit',
+                    ),
+                    onChanged: (v) {
+                      final stdPw =
+                          devId.isNotEmpty ? JwsProtocol.deriveDefaultApPassword(devId) : '';
+                      final isCustom = stdPw.isEmpty || v != stdPw;
+                      if (isCustom != _apPwCustomManual) {
+                        setState(() => _apPwCustomManual = isCustom);
+                      }
+                    },
                   ),
+                  if (devId.isNotEmpty)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: () {
+                          setState(() {
+                            _apPwCustomManual = false;
+                            _apPwCtrl.text = JwsProtocol.deriveDefaultApPassword(devId);
+                          });
+                        },
+                        icon: const Icon(Icons.key_rounded, size: 16),
+                        label: const Text('Pakai Sandi Standar Unit'),
+                      ),
+                    ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('Sembunyikan SSID AP'),

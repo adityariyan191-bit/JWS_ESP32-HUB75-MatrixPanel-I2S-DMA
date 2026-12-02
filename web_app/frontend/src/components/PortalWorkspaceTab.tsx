@@ -472,7 +472,8 @@ export function PortalWorkspaceTab({
                       {synced ? ` • FW ${synced.firmwareVersion} • Mode ${synced.mode || 'STA'}` : ''}
                     </div>
                     <div className="muted mono" style={{ fontSize: '0.78rem', overflowWrap: 'anywhere' }}>
-                      SSID AP Default: {buildDefaultApSsid(lic.deviceName, lic.deviceId)}
+                      SSID AP Default: {lic.defaultApSsid || buildDefaultApSsid(lic.deviceName, lic.deviceId)}
+                      {lic.defaultApPassword ? ` • Sandi Standar: ${lic.defaultApPassword}` : ''}
                     </div>
                     <div className="code-box mono">Activation Code: {lic.activationCode}</div>
                   </div>

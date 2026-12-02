@@ -8,8 +8,13 @@ import '../widgets/common_widgets.dart';
 
 class WifiPage extends StatefulWidget {
   final JwsController jws;
+  final VoidCallback? onOpenActivation;
 
-  const WifiPage({super.key, required this.jws});
+  const WifiPage({
+    super.key,
+    required this.jws,
+    this.onOpenActivation,
+  });
 
   @override
   State<WifiPage> createState() => _WifiPageState();
@@ -61,21 +66,64 @@ class _WifiPageState extends State<WifiPage> {
       await _connect(item.ssid, savedPw);
       return;
     }
-    final defaultHint = JwsProtocol.isJwsApSsid(item.ssid, knownSsid: widget.jws.settings.apSsid)
-        ? JwsProtocol.defaultPassword
+    final tagDevId = JwsProtocol.extractDeviceIdFromSsid(item.ssid);
+    final isLegacyDefault = item.ssid == JwsProtocol.defaultSsid;
+    if (tagDevId != null || isLegacyDefault) {
+      final standardPw = tagDevId != null
+          ? JwsProtocol.deriveDefaultApPassword(tagDevId)
+          : JwsProtocol.defaultPassword;
+      final ok = await widget.jws.connectToControllerWifi(item.ssid, standardPw);
+      if (!mounted) return;
+      if (ok) {
+        showAppSnackBar(context, 'Terhubung otomatis ke ${item.ssid}', isSuccess: true);
+        return;
+      }
+      showAppSnackBar(
+        context,
+        'Sandi standar belum cocok. Masukkan sandi WiFi ${item.ssid} secara manual.',
+        isError: true,
+      );
+    }
+
+    final standardFallback = tagDevId != null
+        ? JwsProtocol.deriveDefaultApPassword(tagDevId)
         : '';
-    final pwCtrl = TextEditingController(text: defaultHint);
+    final pwCtrl = TextEditingController();
     final pw = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('Sambungkan ke ${item.ssid}'),
-        content: TextField(
-          controller: pwCtrl,
-          obscureText: true,
-          decoration: const InputDecoration(
-            labelText: 'Password WiFi',
-            hintText: 'Minimal 8 karakter',
-          ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              controller: pwCtrl,
+              obscureText: true,
+              decoration: const InputDecoration(
+                labelText: 'Password WiFi',
+                hintText: 'Minimal 8 karakter',
+              ),
+            ),
+            if (tagDevId != null || isLegacyDefault) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  if (standardFallback.isNotEmpty)
+                    ActionChip(
+                      label: const Text('Sandi Standar Unit'),
+                      onPressed: () => pwCtrl.text = standardFallback,
+                    ),
+                  ActionChip(
+                    label: const Text('Sandi Lama (123456789)'),
+                    onPressed: () => pwCtrl.text = JwsProtocol.defaultPassword,
+                  ),
+                ],
+              ),
+            ],
+          ],
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
@@ -86,6 +134,7 @@ class _WifiPageState extends State<WifiPage> {
         ],
       ),
     );
+    pwCtrl.dispose();
     if (pw != null) {
       await _connect(item.ssid, pw);
     }
@@ -110,6 +159,34 @@ class _WifiPageState extends State<WifiPage> {
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            if (!jws.isConnected || !jws.deviceInfo.isLicensed) ...[
+              SectionCard(
+                title: jws.isConnected
+                    ? 'Langkah Berikutnya: Aktivasi Lisensi'
+                    : 'Langkah 1: Sambungkan WiFi Perangkat JWS',
+                subtitle: jws.isConnected
+                    ? 'Controller tersambung (${jws.deviceInfo.deviceId}), tetapi lisensi belum aktif.'
+                    : 'Pindai WiFi lalu ketuk SSID JWS (<Masjid>_JWS-XXXXXX-XXXX). Aplikasi otomatis memakai sandi WiFi standar perangkat.',
+                trailing: StatusPill(
+                  label: jws.isConnected ? 'Butuh Aktivasi' : 'Terkunci',
+                  color: context.statusColors.warning,
+                ),
+                child: widget.onOpenActivation != null
+                    ? SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          onPressed: widget.onOpenActivation,
+                          icon: const Icon(Icons.verified_user_rounded),
+                          label: const Text('Buka Halaman Aktivasi Lisensi'),
+                        ),
+                      )
+                    : const Text(
+                        'Setelah terhubung & kode aktivasi dari Admin dimasukkan, seluruh menu pengaturan JWS otomatis terbuka.',
+                        style: TextStyle(fontSize: 12.5),
+                      ),
+              ),
+              const SizedBox(height: 14),
+            ],
             SectionCard(
               title: 'Target Koneksi Controller',
               subtitle: 'IP default AP ESP32: 11.11.11.11 • Port TCP: 137',

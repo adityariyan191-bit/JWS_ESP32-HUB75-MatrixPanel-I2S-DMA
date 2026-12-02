@@ -170,7 +170,7 @@ export function daftarRuteAdmin(
   });
 
   app.get('/api/admin/licenses', requireAuth(['SUPER_ADMIN']), (_req, res) => {
-    res.json({ licenses: store.snapshot.licenses });
+    res.json({ licenses: store.snapshot.licenses.map((l) => store.withWifiDefaults(l)) });
   });
 
   app.post('/api/admin/licenses/override', requireAuth(['SUPER_ADMIN']), async (req, res) => {
@@ -205,7 +205,7 @@ export function daftarRuteAdmin(
     if (idx >= 0) db.licenses[idx] = rec;
     else db.licenses.unshift(rec);
     await store.save();
-    res.status(201).json({ license: rec });
+    res.status(201).json({ license: store.withWifiDefaults(rec) });
   });
 
   app.post('/api/admin/licenses/:deviceId/revoke', requireAuth(['SUPER_ADMIN']), async (req, res) => {
@@ -218,7 +218,7 @@ export function daftarRuteAdmin(
     const revoked = Boolean((req.body as { revoked?: boolean })?.revoked ?? true);
     lic.revoked = revoked;
     await store.save();
-    res.json({ license: lic });
+    res.json({ license: store.withWifiDefaults(lic) });
   });
 
   app.post('/api/admin/app', requireAuth(['SUPER_ADMIN']), async (req, res) => {

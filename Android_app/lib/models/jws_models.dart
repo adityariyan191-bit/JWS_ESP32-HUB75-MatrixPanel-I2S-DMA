@@ -711,6 +711,7 @@ class JwsSettings {
   final String apPassword;
   final bool hideSsid;
   final bool apCustom;
+  final bool apPwCustom;
   final int pcbConfig; // 1..4 preset, 5 = custom GPIO
   final JwsPinoutConfig pins;
   final int panelWidth;
@@ -747,6 +748,7 @@ class JwsSettings {
     this.apPassword = '123456789',
     this.hideSsid = false,
     this.apCustom = false,
+    this.apPwCustom = false,
     this.pcbConfig = 2,
     this.pins = const JwsPinoutConfig(),
     this.panelWidth = 64,
@@ -784,6 +786,7 @@ class JwsSettings {
     String? apPassword,
     bool? hideSsid,
     bool? apCustom,
+    bool? apPwCustom,
     int? pcbConfig,
     JwsPinoutConfig? pins,
     int? panelWidth,
@@ -820,6 +823,7 @@ class JwsSettings {
       apPassword: apPassword ?? this.apPassword,
       hideSsid: hideSsid ?? this.hideSsid,
       apCustom: apCustom ?? this.apCustom,
+      apPwCustom: apPwCustom ?? this.apPwCustom,
       pcbConfig: pcbConfig ?? this.pcbConfig,
       pins: pins ?? this.pins,
       panelWidth: panelWidth ?? this.panelWidth,
@@ -875,6 +879,8 @@ class JwsSettings {
       hideSsid: ((json['hide_ssid'] as num?)?.toInt() ?? 0) == 1,
       apCustom: json['ap_custom'] == true ||
           (json['ap_custom'] is num && (json['ap_custom'] as num).toInt() == 1),
+      apPwCustom: json['ap_pw_custom'] == true ||
+          (json['ap_pw_custom'] is num && (json['ap_pw_custom'] as num).toInt() == 1),
       pcbConfig: pcb,
       pins: JwsPinoutConfig.fromJson(
         (json['pins'] as Map?)?.cast<String, dynamic>(),
@@ -957,6 +963,7 @@ class JwsDeviceInfo {
   final int flashSizeBytes;
   final String ssid;
   final bool apCustom;
+  final bool apPwCustom;
   final String defaultApSsid;
   final String staSsid;
   final bool hasWifiCreds;
@@ -983,6 +990,7 @@ class JwsDeviceInfo {
     this.flashSizeBytes = 0,
     this.ssid = 'AL_JANNAH_JWS',
     this.apCustom = false,
+    this.apPwCustom = false,
     this.defaultApSsid = '',
     this.staSsid = '',
     this.hasWifiCreds = false,
@@ -1020,6 +1028,8 @@ class JwsDeviceInfo {
         ssid: json['ssid']?.toString() ?? 'AL_JANNAH_JWS',
         apCustom: json['ap_custom'] == true ||
             (json['ap_custom'] is num && (json['ap_custom'] as num).toInt() == 1),
+        apPwCustom: json['ap_pw_custom'] == true ||
+            (json['ap_pw_custom'] is num && (json['ap_pw_custom'] as num).toInt() == 1),
         defaultApSsid: json['default_ap_ssid']?.toString() ?? '',
         staSsid: json['sta_ssid']?.toString() ?? '',
         hasWifiCreds: json['has_wifi_creds'] == true,

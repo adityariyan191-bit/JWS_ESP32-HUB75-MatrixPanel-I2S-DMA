@@ -4,9 +4,58 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:jws_al_barokah/main.dart';
 import 'package:jws_al_barokah/models/jws_models.dart';
+import 'package:jws_al_barokah/services/jws_client.dart';
 import 'package:jws_al_barokah/services/jws_protocol.dart';
+import 'package:jws_al_barokah/services/platform_bridge.dart';
 import 'package:jws_al_barokah/state/auth_controller.dart';
 import 'package:jws_al_barokah/state/jws_controller.dart';
+
+class _AuditStubBridge extends PlatformBridge {
+  @override
+  Future<bool> bindCurrentWifi() async => true;
+
+  @override
+  Future<void> unbindWifi() async {}
+
+  @override
+  Future<String?> getCurrentSsid() async => 'MSJ AL-BAROKAH_JWS-A4CF12-89B0';
+
+  @override
+  Future<Map<String, dynamic>> getAppVersionInfo() async => {
+        'versionName': '1.3.0',
+        'versionCode': 5,
+      };
+}
+
+class _AuditStubClient extends JwsClient {
+  bool licensed;
+  _AuditStubClient({this.licensed = false});
+
+  @override
+  Future<bool> testConnection() async => true;
+
+  @override
+  Future<JwsSettings> fetchSettings() async =>
+      const JwsSettings(apSsid: 'MSJ AL-BAROKAH_JWS-A4CF12-89B0');
+
+  @override
+  Future<JwsDeviceInfo> fetchInfo() async => JwsDeviceInfo(
+        ssid: 'MSJ AL-BAROKAH_JWS-A4CF12-89B0',
+        deviceId: 'JWS-A4CF12-89B0',
+        isLicensed: licensed,
+        mode: 'AP',
+        nextBootMode: 'AP',
+      );
+
+  @override
+  Future<JwsAudioSettings> fetchAudio() async => JwsAudioSettings.defaults();
+
+  @override
+  Future<Map<String, dynamic>> activateDevice(String code) async {
+    licensed = true;
+    return {'status': 'activated', 'is_licensed': true};
+  }
+}
 
 Future<void> _pumpFrames(WidgetTester tester) async {
   await tester.pump();
@@ -22,11 +71,13 @@ Future<void> _auditViewport(WidgetTester tester, Size size) async {
   late SharedPreferences prefs;
   late AuthController auth;
   late JwsController jws;
+  final stubClient = _AuditStubClient(licensed: false);
+  final stubBridge = _AuditStubBridge();
 
   await tester.runAsync(() async {
     prefs = await SharedPreferences.getInstance();
     auth = AuthController(prefs);
-    jws = JwsController(prefs);
+    jws = JwsController(prefs, platformBridge: stubBridge, jwsClient: stubClient);
     await auth.init();
     await jws.init();
   });
@@ -40,6 +91,15 @@ Future<void> _auditViewport(WidgetTester tester, Size size) async {
     final err = await auth.login(AuthController.superAdminEmail, 'admin1234');
     expect(err, isNull);
   });
+  await _pumpFrames(tester);
+
+  // Periksa halaman Aktivasi Lisensi bebas overflow saat perangkat terhubung tetapi belum diaktivasi
+  await tester.runAsync(() => jws.syncAll());
+  await _pumpFrames(tester);
+  expect(find.text('Aktivasi Lisensi Perangkat Diperlukan'), findsOneWidget);
+
+  // Aktivasi perangkat agar seluruh 11 halaman dapat diaudit overflow-nya
+  await tester.runAsync(() => jws.activateDeviceLicense('1111-2222-3333-4444'));
   await _pumpFrames(tester);
 
   const navTitles = [

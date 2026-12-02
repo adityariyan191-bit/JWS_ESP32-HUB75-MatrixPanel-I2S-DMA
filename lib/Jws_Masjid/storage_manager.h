@@ -7,7 +7,8 @@ struct WifiCreds {
   String apSsid = DEFAULT_AP_SSID;
   String apPassword = DEFAULT_AP_PW;
   bool hideSsid = false;
-  bool apCustom = false; // false = otomatis mengikuti Nama Masjid + ID Aktivasi
+  bool apCustom = false;   // false = otomatis mengikuti Nama Masjid + ID Aktivasi
+  bool apPwCustom = false; // false = otomatis mengikuti sandi AP standar chip
   String staSsid;
   String staPassword;
   bool hasStaCreds = false;
