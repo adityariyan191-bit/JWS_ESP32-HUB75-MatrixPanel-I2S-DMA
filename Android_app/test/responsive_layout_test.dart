@@ -102,13 +102,26 @@ Future<void> _auditViewport(WidgetTester tester, Size size) async {
   await tester.runAsync(() => jws.activateDeviceLicense('1111-2222-3333-4444'));
   await _pumpFrames(tester);
 
-  const navTitles = [
-    'Dashboard',
-    'Koneksi WiFi',
-    'Jadwal Shalat',
+  // Uji 5 tab utama di Bottom NavigationBar serta 6 tab lanjutan di Drawer
+  const bottomLabels = ['Beranda', 'Jadwal', 'Pesan', 'Audio', 'WiFi'];
+  for (final label in bottomLabels) {
+    final dest = find.descendant(
+      of: find.byType(NavigationBar),
+      matching: find.text(label),
+    );
+    expect(dest, findsOneWidget, reason: 'Menu bawah $label harus ada di NavigationBar');
+    await tester.tap(dest);
+    await _pumpFrames(tester);
+
+    final scrollable = find.byType(Scrollable);
+    if (scrollable.evaluate().isNotEmpty) {
+      await tester.drag(scrollable.first, const Offset(0, -650), warnIfMissed: false);
+      await _pumpFrames(tester);
+    }
+  }
+
+  const drawerTitles = [
     'Durasi Iqomah',
-    'Pesan Berjalan',
-    'Audio & MP3',
     'Alarm & Jadwal',
     'Pengaturan Sistem',
     'Update Firmware JWS',
@@ -116,7 +129,7 @@ Future<void> _auditViewport(WidgetTester tester, Size size) async {
     'Update Aplikasi OTA',
   ];
 
-  for (final title in navTitles) {
+  for (final title in drawerTitles) {
     final scaffoldState = tester.state<ScaffoldState>(find.byType(Scaffold).first);
     scaffoldState.openDrawer();
     await _pumpFrames(tester);

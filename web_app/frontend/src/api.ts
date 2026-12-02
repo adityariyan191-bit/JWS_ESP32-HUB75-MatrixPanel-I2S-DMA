@@ -57,6 +57,77 @@ export function formatWaktuRilis(iso?: string): string {
   }).format(d);
 }
 
+export interface SavedLoginAccount {
+  email: string;
+  name: string;
+  role: PortalRole;
+  lastLoginAt: string;
+  token?: string;
+}
+
+const SAVED_ACCOUNTS_KEY = 'jws_saved_accounts';
+
+export function bacaRiwayatLogin(): SavedLoginAccount[] {
+  try {
+    const raw = localStorage.getItem(SAVED_ACCOUNTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (item): item is SavedLoginAccount =>
+          Boolean(item && typeof item === 'object' && typeof (item as SavedLoginAccount).email === 'string'),
+      )
+      .slice(0, 5);
+  } catch {
+    return [];
+  }
+}
+
+function tulisRiwayatLogin(list: SavedLoginAccount[]): SavedLoginAccount[] {
+  const sliced = list.slice(0, 5);
+  try {
+    localStorage.setItem(SAVED_ACCOUNTS_KEY, JSON.stringify(sliced));
+  } catch {
+    // Abaikan kuota penyimpanan peramban penuh
+  }
+  return sliced;
+}
+
+export function simpanRiwayatLogin(
+  user: PortalUser,
+  token?: string,
+  rememberSession = true,
+): SavedLoginAccount[] {
+  const current = bacaRiwayatLogin().filter(
+    (item) => item.email.toLowerCase() !== user.email.toLowerCase(),
+  );
+  const entry: SavedLoginAccount = {
+    email: user.email,
+    name: user.name,
+    role: user.role,
+    lastLoginAt: new Date().toISOString(),
+    token: rememberSession ? token : undefined,
+  };
+  return tulisRiwayatLogin([entry, ...current]);
+}
+
+export function cabutTokenRiwayatLogin(email: string): SavedLoginAccount[] {
+  const updated = bacaRiwayatLogin().map((item) =>
+    item.email.toLowerCase() === email.toLowerCase()
+      ? { email: item.email, name: item.name, role: item.role, lastLoginAt: item.lastLoginAt }
+      : item,
+  );
+  return tulisRiwayatLogin(updated);
+}
+
+export function hapusRiwayatLogin(email: string): SavedLoginAccount[] {
+  const updated = bacaRiwayatLogin().filter(
+    (item) => item.email.toLowerCase() !== email.toLowerCase(),
+  );
+  return tulisRiwayatLogin(updated);
+}
+
 export class ApiError extends Error {
   readonly status: number;
 

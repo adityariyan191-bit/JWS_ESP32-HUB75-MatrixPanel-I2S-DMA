@@ -9,7 +9,13 @@ import type {
   SyncedDevice,
 } from '@jws/shared';
 import { CheckCircle2, LogOut, ShieldAlert, Trash2, Upload } from 'lucide-react';
-import { formatBytes, formatWaktuRilis, portalApi, type PublicManifest } from '../api';
+import {
+  formatBytes,
+  formatWaktuRilis,
+  portalApi,
+  type PublicManifest,
+  type SavedLoginAccount,
+} from '../api';
 import { AuthPortalView } from './AuthPortalView';
 import { PanelAkses } from './admin/PanelAkses';
 import { PanelArmada } from './admin/PanelArmada';
@@ -20,12 +26,25 @@ interface Props {
   manifest: PublicManifest;
   token: string | null;
   user: PortalUser | null;
-  onLogin: (token: string, user?: PortalUser) => void;
+  savedAccounts?: SavedLoginAccount[];
+  onLogin: (token: string, user?: PortalUser, remember?: boolean) => void;
+  onResumeSavedAccount?: (account: SavedLoginAccount) => void;
+  onRemoveSavedAccount?: (email: string) => void;
   onLogout: () => void;
   onRefresh: () => Promise<void>;
 }
 
-export function AdminTab({ manifest, token, user, onLogin, onLogout, onRefresh }: Props) {
+export function AdminTab({
+  manifest,
+  token,
+  user,
+  savedAccounts = [],
+  onLogin,
+  onResumeSavedAccount,
+  onRemoveSavedAccount,
+  onLogout,
+  onRefresh,
+}: Props) {
   const [loginBusy, setLoginBusy] = useState(false);
   const [loginErr, setLoginErr] = useState('');
 
@@ -102,12 +121,12 @@ export function AdminTab({ manifest, token, user, onLogin, onLogout, onRefresh }
     void loadAdminData();
   }, [loadAdminData]);
 
-  const handleLogin = async (loginEmail: string, loginPass: string) => {
+  const handleLogin = async (loginEmail: string, loginPass: string, remember = true) => {
     setLoginErr('');
     setLoginBusy(true);
     try {
       const res = await portalApi.login(loginEmail, loginPass);
-      onLogin(res.token, res.user);
+      onLogin(res.token, res.user, remember);
     } catch (err) {
       setLoginErr(err instanceof Error ? err.message : 'Login gagal');
     } finally {
@@ -121,6 +140,9 @@ export function AdminTab({ manifest, token, user, onLogin, onLogout, onRefresh }
         mode="admin"
         manifest={manifest}
         initialEmail="admin@aljannah.id"
+        savedAccounts={savedAccounts}
+        onResumeAccount={onResumeSavedAccount}
+        onRemoveAccount={onRemoveSavedAccount}
         busy={loginBusy}
         error={loginErr}
         onLogin={handleLogin}

@@ -20,17 +20,21 @@ import 'wifi_page.dart';
 class _NavItem {
   final int id;
   final String title;
+  final String shortLabel;
   final IconData icon;
   final bool adminOnly;
   final bool systemRoleOnly;
+  final bool primaryNav;
 
   const _NavItem({
     required this.id,
     required this.title,
+    String? shortLabel,
     required this.icon,
     this.adminOnly = false,
     this.systemRoleOnly = false,
-  });
+    this.primaryNav = false,
+  }) : shortLabel = shortLabel ?? title;
 }
 
 class MainShell extends StatefulWidget {
@@ -45,18 +49,59 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   static const List<_NavItem> _allItems = [
-    _NavItem(id: 0, title: 'Dashboard', icon: Icons.dashboard_rounded),
-    _NavItem(id: 1, title: 'Koneksi WiFi', icon: Icons.wifi_rounded),
-    _NavItem(id: 11, title: 'Aktivasi Lisensi', icon: Icons.verified_user_rounded),
-    _NavItem(id: 2, title: 'Jadwal Shalat', icon: Icons.schedule_rounded),
+    _NavItem(
+      id: 0,
+      title: 'Dashboard',
+      shortLabel: 'Beranda',
+      icon: Icons.dashboard_rounded,
+      primaryNav: true,
+    ),
+    _NavItem(
+      id: 2,
+      title: 'Jadwal Shalat',
+      shortLabel: 'Jadwal',
+      icon: Icons.schedule_rounded,
+      primaryNav: true,
+    ),
+    _NavItem(
+      id: 4,
+      title: 'Pesan Berjalan',
+      shortLabel: 'Pesan',
+      icon: Icons.campaign_rounded,
+      primaryNav: true,
+    ),
+    _NavItem(
+      id: 5,
+      title: 'Audio & MP3',
+      shortLabel: 'Audio',
+      icon: Icons.music_note_rounded,
+      primaryNav: true,
+    ),
+    _NavItem(
+      id: 1,
+      title: 'Koneksi WiFi',
+      shortLabel: 'WiFi',
+      icon: Icons.wifi_rounded,
+      primaryNav: true,
+    ),
+    _NavItem(id: 11, title: 'Aktivasi Lisensi', shortLabel: 'Aktivasi', icon: Icons.verified_user_rounded),
     _NavItem(id: 3, title: 'Durasi Iqomah', icon: Icons.timer_outlined),
-    _NavItem(id: 4, title: 'Pesan Berjalan', icon: Icons.campaign_rounded),
-    _NavItem(id: 5, title: 'Audio & MP3', icon: Icons.music_note_rounded),
     _NavItem(id: 6, title: 'Alarm & Jadwal', icon: Icons.alarm_rounded),
     _NavItem(id: 7, title: 'Pengaturan Sistem', icon: Icons.settings_rounded, systemRoleOnly: true),
-    _NavItem(id: 8, title: 'Update Firmware JWS', icon: Icons.system_update_rounded, systemRoleOnly: true),
+    _NavItem(
+      id: 8,
+      title: 'Update Firmware JWS',
+      shortLabel: 'Firmware',
+      icon: Icons.system_update_rounded,
+      systemRoleOnly: true,
+    ),
     _NavItem(id: 9, title: 'Kelola Akun', icon: Icons.manage_accounts_rounded, adminOnly: true),
-    _NavItem(id: 10, title: 'Update Aplikasi OTA', icon: Icons.system_update_alt_rounded),
+    _NavItem(
+      id: 10,
+      title: 'Update Aplikasi OTA',
+      shortLabel: 'Update',
+      icon: Icons.system_update_alt_rounded,
+    ),
   ];
 
   int _activeId = 1;
@@ -140,6 +185,17 @@ class _MainShellState extends State<MainShell> {
         if (!visibleItems.any((i) => i.id == _activeId)) {
           _activeId = butuhAktivasi ? 11 : (teraktivasi ? 0 : 1);
         }
+
+        // 5 menu utama dipindahkan dari sidebar ke navbar bawah; pra-koneksi tampilkan menu yang terbuka saja
+        final bottomItems = teraktivasi
+            ? visibleItems.where((i) => i.primaryNav).take(5).toList()
+            : visibleItems;
+        final bottomIds = bottomItems.map((i) => i.id).toSet();
+        final drawerItems =
+            visibleItems.where((i) => !bottomIds.contains(i.id)).toList();
+
+        final activeBottomIdx = bottomItems.indexWhere((i) => i.id == _activeId);
+        final inBottomNav = activeBottomIdx >= 0;
 
         final activeItem = visibleItems.firstWhere((i) => i.id == _activeId);
         final brightness = Theme.of(context).brightness;
@@ -237,7 +293,17 @@ class _MainShellState extends State<MainShell> {
                     child: ListView(
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       children: [
-                        ...visibleItems.map((item) {
+                        if (drawerItems.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                            child: Text(
+                              'Menu lanjutan terbuka setelah terhubung & aktivasi perangkat.',
+                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: context.statusColors.textMuted,
+                                  ),
+                            ),
+                          ),
+                        ...drawerItems.map((item) {
                           final selected = item.id == _activeId;
                           return ListTile(
                             selected: selected,
@@ -278,6 +344,42 @@ class _MainShellState extends State<MainShell> {
               ),
             ),
           ),
+          bottomNavigationBar: bottomItems.length >= 2
+              ? Container(
+                  decoration: BoxDecoration(
+                    border: Border(top: BorderSide(color: context.statusColors.border)),
+                  ),
+                  child: NavigationBar(
+                    selectedIndex: inBottomNav ? activeBottomIdx : 0,
+                    indicatorColor: inBottomNav
+                        ? AppTheme.primaryAmber.withValues(alpha: 0.24)
+                        : Colors.transparent,
+                    labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+                    onDestinationSelected: (idx) {
+                      if (idx >= 0 && idx < bottomItems.length) {
+                        _navigateTo(bottomItems[idx].id);
+                      }
+                    },
+                    destinations: [
+                      for (final item in bottomItems)
+                        NavigationDestination(
+                          icon: Badge(
+                            isLabelVisible:
+                                item.id == 10 && widget.jws.hasAppUpdateAvailable,
+                            child: Icon(item.icon),
+                          ),
+                          selectedIcon: Icon(
+                            item.icon,
+                            color: inBottomNav
+                                ? AppTheme.primaryAmberDark
+                                : context.statusColors.textMuted,
+                          ),
+                          label: item.shortLabel,
+                        ),
+                    ],
+                  ),
+                )
+              : null,
           body: _buildBody(teraktivasi: teraktivasi, butuhAktivasi: butuhAktivasi),
         );
       },

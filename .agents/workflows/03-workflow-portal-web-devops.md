@@ -14,8 +14,9 @@ Panduan langkah demi langkah bagi agen AI saat menyunting `web_app/` (`shared`, 
   - Cache statis produksi: `/assets/*` memakai `maxAge: '7d', immutable: true`, sedangkan `index.html` memakai `Cache-Control: no-cache`.
 - `web_app/frontend/` (`@jws/frontend`): React 19 + Vite SPA:
   - Gunakan `React.lazy` + `<Suspense>` di `App.tsx` untuk tab sekunder (`PortalWorkspaceTab`, `AdminTab`, `PricingTab`, `SyncTab`).
+  - Topbar (`App.tsx` + `styles.css`): susunan SaaS 3 zona (`brand` kiri, rel pill `.nav-cluster` 4 menu halaman di tengah, aksi interaktif `Masuk` / `Daftar` CTA / menu profil `.account-popover` & riwayat akun `jws_saved_accounts` di kanan) + `.mobile-drawer` responsif di `<= 1040px`.
   - Pecah panel kompleks Admin Studio ke `components/admin/` (`PanelAkses.tsx`, `PanelHarga.tsx`, `PanelDomain.tsx`, `PanelArmada.tsx`).
-  - Gunakan `AuthPortalView.tsx` untuk tampilan login split-screen profesional SaaS pada `Update & OTA` dan `Admin Studio` (ikon dalam input, tombol tampilkan sandi, segmented pill toggle, responsif `order: -1` pada mobile `< 960px`, dan dock unduhan APK publik).
+  - Gunakan `AuthPortalView.tsx` untuk tampilan login split-screen profesional SaaS pada `Update & OTA` dan `Admin Studio` (ikon dalam input, tombol tampilkan sandi, segmented pill toggle, pemilih **Riwayat Login Perangkat Ini** `jws_saved_accounts` + opsi simpan sesi, responsif `order: -1` pada mobile `< 960px`, dan dock unduhan APK publik).
 
 ---
 
@@ -31,7 +32,7 @@ Sebelum menyatakan perubahan UI web selesai, pastikan seluruh persyaratan `.agen
 1. `document.documentElement.scrollWidth <= window.innerWidth` (`0` scroll horizontal di semua tab, termasuk sub-panel Admin Studio).
 2. Tinggi utama mengisi penuh viewport (`scrollHeight >= innerHeight` / `100dvh`).
 3. Tidak ada tombol atau elemen interaktif bertumpuk (`getBoundingClientRect` bebas interseksi).
-4. CSS topbar `.topbar-actions .menu-toggle` tetap `display: none` di atas `900px` dan `inline-flex` di bawah `900px` (pastikan spesifisitas mengalahkan `.tab-btn`).
+4. CSS topbar `.topbar-actions .menu-toggle` tetap `display: none` di atas `1040px` dan `inline-flex` pada `<= 1040px`.
 5. Periksa visual tangkapan layar pada tab yang diubah (terutama desktop `1366px` & HP `360px`).
 
 ---

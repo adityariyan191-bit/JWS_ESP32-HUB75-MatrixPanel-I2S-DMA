@@ -8,20 +8,52 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/jws_models.dart';
 
+class LoginHistoryEntry {
+  final String email;
+  final String username;
+  final String roleLabel;
+  final String lastLoginAt;
+
+  const LoginHistoryEntry({
+    required this.email,
+    required this.username,
+    required this.roleLabel,
+    required this.lastLoginAt,
+  });
+
+  factory LoginHistoryEntry.fromJson(Map<String, dynamic> json) =>
+      LoginHistoryEntry(
+        email: json['email']?.toString() ?? '',
+        username: json['username']?.toString() ?? '',
+        roleLabel: json['roleLabel']?.toString() ?? 'Operator',
+        lastLoginAt: json['lastLoginAt']?.toString() ?? '',
+      );
+
+  Map<String, dynamic> toJson() => {
+        'email': email,
+        'username': username,
+        'roleLabel': roleLabel,
+        'lastLoginAt': lastLoginAt,
+      };
+}
+
 class AuthController extends ChangeNotifier {
   static const String _usersKey = 'users_list_v2';
   static const String _sessionKey = 'logged_in_user_id';
   static const String _themeKey = 'app_theme_mode';
+  static const String _loginHistoryKey = 'login_history_v1';
   static const String superAdminEmail = 'Super@admin';
 
   final SharedPreferences _prefs;
   List<UserAccount> _users = [];
+  List<LoginHistoryEntry> _loginHistory = [];
   UserAccount? _currentUser;
   ThemeMode _themeMode = ThemeMode.system;
 
   AuthController(this._prefs);
 
   List<UserAccount> get users => List.unmodifiable(_users);
+  List<LoginHistoryEntry> get loginHistory => List.unmodifiable(_loginHistory);
   UserAccount? get currentUser => _currentUser;
   bool get isLoggedIn => _currentUser != null;
   bool get isAdmin => _currentUser?.role.isAdmin ?? false;
@@ -33,6 +65,7 @@ class AuthController extends ChangeNotifier {
   Future<void> init() async {
     _loadTheme();
     _loadUsers();
+    _loadLoginHistory();
     await _seedSuperAdmin();
     _restoreSession();
     notifyListeners();
@@ -88,6 +121,59 @@ class AuthController extends ChangeNotifier {
     );
   }
 
+  void _loadLoginHistory() {
+    final raw = _prefs.getString(_loginHistoryKey);
+    if (raw == null || raw.isEmpty) {
+      _loginHistory = [];
+      return;
+    }
+    try {
+      final list = jsonDecode(raw) as List<dynamic>;
+      _loginHistory = list
+          .whereType<Map<String, dynamic>>()
+          .map(LoginHistoryEntry.fromJson)
+          .where((e) => e.email.isNotEmpty)
+          .take(5)
+          .toList();
+    } catch (_) {
+      _loginHistory = [];
+    }
+  }
+
+  Future<void> _saveLoginHistory() async {
+    await _prefs.setString(
+      _loginHistoryKey,
+      jsonEncode(_loginHistory.map((e) => e.toJson()).toList()),
+    );
+  }
+
+  Future<void> _recordLoginHistory(UserAccount account) async {
+    _loginHistory.removeWhere(
+      (e) => e.email.toLowerCase() == account.email.toLowerCase(),
+    );
+    _loginHistory.insert(
+      0,
+      LoginHistoryEntry(
+        email: account.email,
+        username: account.username,
+        roleLabel: account.role.label,
+        lastLoginAt: DateTime.now().toIso8601String(),
+      ),
+    );
+    if (_loginHistory.length > 5) {
+      _loginHistory = _loginHistory.sublist(0, 5);
+    }
+    await _saveLoginHistory();
+  }
+
+  Future<void> removeLoginHistory(String email) async {
+    _loginHistory.removeWhere(
+      (e) => e.email.toLowerCase() == email.trim().toLowerCase(),
+    );
+    await _saveLoginHistory();
+    notifyListeners();
+  }
+
   Future<void> _seedSuperAdmin() async {
     final exists = _users.any(
       (u) => u.email.toLowerCase() == superAdminEmail.toLowerCase(),
@@ -138,6 +224,7 @@ class AuthController extends ChangeNotifier {
     String password, {
     Future<Map<String, dynamic>> Function(String email, String password)?
         portalLogin,
+    bool saveHistory = true,
   }) async {
     final cleanEmail = email.trim();
     if (cleanEmail.isEmpty || password.isEmpty) {
@@ -150,6 +237,9 @@ class AuthController extends ChangeNotifier {
     if (user != null && hashPassword(password, user.salt) == user.passwordHash) {
       _currentUser = user;
       await _prefs.setString(_sessionKey, user.id);
+      if (saveHistory) {
+        await _recordLoginHistory(user);
+      }
       notifyListeners();
       return null;
     }
@@ -190,6 +280,9 @@ class AuthController extends ChangeNotifier {
         _currentUser = cachedUser;
         await _saveUsers();
         await _prefs.setString(_sessionKey, cachedUser.id);
+        if (saveHistory) {
+          await _recordLoginHistory(cachedUser);
+        }
         notifyListeners();
         return null;
       } on HttpException catch (e) {

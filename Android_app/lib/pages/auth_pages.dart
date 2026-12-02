@@ -19,13 +19,25 @@ class LoginPage extends StatefulWidget {
 class _LoginPageState extends State<LoginPage> {
   final _emailCtrl = TextEditingController();
   final _passCtrl = TextEditingController();
+  final _passFocus = FocusNode();
   bool _obscure = true;
   bool _loading = false;
+  bool _rememberHistory = true;
+
+  @override
+  void initState() {
+    super.initState();
+    final history = widget.auth.loginHistory;
+    if (_emailCtrl.text.isEmpty && history.isNotEmpty) {
+      _emailCtrl.text = history.first.email;
+    }
+  }
 
   @override
   void dispose() {
     _emailCtrl.dispose();
     _passCtrl.dispose();
+    _passFocus.dispose();
     super.dispose();
   }
 
@@ -35,6 +47,7 @@ class _LoginPageState extends State<LoginPage> {
       _emailCtrl.text,
       _passCtrl.text,
       portalLogin: widget.jws?.loginPortalAccount,
+      saveHistory: _rememberHistory,
     );
     if (!mounted) return;
     setState(() => _loading = false);
@@ -118,6 +131,7 @@ class _LoginPageState extends State<LoginPage> {
                           const SizedBox(height: 14),
                           TextField(
                             controller: _passCtrl,
+                            focusNode: _passFocus,
                             obscureText: _obscure,
                             textInputAction: TextInputAction.done,
                             onSubmitted: (_) => _submit(),
@@ -134,7 +148,55 @@ class _LoginPageState extends State<LoginPage> {
                               ),
                             ),
                           ),
-                          const SizedBox(height: 20),
+                          const SizedBox(height: 8),
+                          CheckboxListTile(
+                            value: _rememberHistory,
+                            onChanged: (v) =>
+                                setState(() => _rememberHistory = v ?? true),
+                            controlAffinity: ListTileControlAffinity.leading,
+                            contentPadding: EdgeInsets.zero,
+                            dense: true,
+                            title: const Text(
+                              'Simpan di riwayat login perangkat ini',
+                              style: TextStyle(fontSize: 12.5),
+                            ),
+                          ),
+                          if (widget.auth.loginHistory.isNotEmpty) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              'Riwayat Login Tersimpan:',
+                              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                    color: context.statusColors.textMuted,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                            ),
+                            const SizedBox(height: 6),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: [
+                                for (final item in widget.auth.loginHistory)
+                                  InputChip(
+                                    avatar: const Icon(Icons.person_rounded, size: 16),
+                                    label: Text(
+                                      '${item.username} (${item.email})',
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    onPressed: () {
+                                      setState(() {
+                                        _emailCtrl.text = item.email;
+                                      });
+                                      _passFocus.requestFocus();
+                                    },
+                                    onDeleted: () async {
+                                      await widget.auth.removeLoginHistory(item.email);
+                                      if (mounted) setState(() {});
+                                    },
+                                  ),
+                              ],
+                            ),
+                          ],
+                          const SizedBox(height: 16),
                           FilledButton(
                             onPressed: _loading ? null : _submit,
                             child: _loading

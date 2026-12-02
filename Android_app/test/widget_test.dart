@@ -433,13 +433,18 @@ void main() {
     expect(find.text('JWS Al-JANNAH'), findsOneWidget);
     expect(find.text('Masuk'), findsOneWidget);
 
-    // 1. Login tanpa terhubung ke perangkat: hanya Koneksi WiFi & Update Aplikasi OTA yang terbuka
+    // 1. Login tanpa terhubung ke perangkat: navbar bawah hanya tampilkan menu pra-koneksi aman
     await tester.runAsync(() => auth.login('Super@admin', 'admin1234'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
 
     expect(find.text('Langkah 1: Sambungkan WiFi Perangkat JWS'), findsOneWidget);
     expect(find.text('Kontrol Cepat Panel'), findsNothing);
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.descendant(of: find.byType(NavigationBar), matching: find.text('WiFi')), findsOneWidget);
+    expect(find.descendant(of: find.byType(NavigationBar), matching: find.text('Firmware')), findsOneWidget);
+    expect(find.descendant(of: find.byType(NavigationBar), matching: find.text('Update')), findsOneWidget);
+    expect(find.descendant(of: find.byType(NavigationBar), matching: find.text('Beranda')), findsNothing);
 
     await tester.tap(find.byIcon(Icons.menu));
     await tester.pump();
@@ -447,10 +452,6 @@ void main() {
     expect(find.text('Dashboard'), findsNothing);
     expect(find.text('Pengaturan Sistem'), findsNothing);
     expect(find.text('Kelola Akun'), findsNothing);
-    expect(find.text('Koneksi WiFi'), findsWidgets);
-    expect(find.text('Update Aplikasi OTA'), findsOneWidget);
-    // Update Firmware JWS terbuka pra-koneksi untuk Langkah 1 (unduh kapsul saat HP online)
-    expect(find.text('Update Firmware JWS'), findsOneWidget);
 
     Navigator.of(tester.element(find.byType(Drawer))).pop();
     await tester.pump(const Duration(milliseconds: 300));
@@ -462,13 +463,20 @@ void main() {
     expect(find.text('Aktivasi Lisensi Perangkat Diperlukan'), findsOneWidget);
     expect(find.text('JWS-A4CF12-89B0'), findsOneWidget);
 
-    // 3. Aktivasi lisensi berhasil -> Dashboard & seluruh menu RBAC Admin terbuka
+    // 3. Aktivasi lisensi berhasil -> Dashboard + 5 menu inti di navbar bawah + menu lanjutan di sidebar
     await tester.runAsync(() => jws.activateDeviceLicense('1111-2222-3333-4444'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
 
     expect(find.text('Dashboard'), findsOneWidget);
     expect(find.text('Kontrol Cepat Panel'), findsOneWidget);
+
+    for (final label in ['Beranda', 'Jadwal', 'Pesan', 'Audio', 'WiFi']) {
+      expect(
+        find.descendant(of: find.byType(NavigationBar), matching: find.text(label)),
+        findsOneWidget,
+      );
+    }
 
     await tester.tap(find.byIcon(Icons.menu));
     await tester.pump();
@@ -478,15 +486,17 @@ void main() {
       matching: find.byType(Scrollable),
     );
     await tester.scrollUntilVisible(find.text('Kelola Akun'), 150, scrollable: drawerScrollable);
-    expect(find.text('Update Firmware JWS'), findsOneWidget);
-    expect(find.text('Kelola Akun'), findsOneWidget);
-    expect(find.text('Pengaturan Sistem'), findsOneWidget);
+    expect(find.descendant(of: find.byType(Drawer), matching: find.text('Update Firmware JWS')), findsOneWidget);
+    expect(find.descendant(of: find.byType(Drawer), matching: find.text('Kelola Akun')), findsOneWidget);
+    expect(find.descendant(of: find.byType(Drawer), matching: find.text('Pengaturan Sistem')), findsOneWidget);
+    expect(find.descendant(of: find.byType(Drawer), matching: find.text('Dashboard')), findsNothing);
 
-    // Tutup laci navigasi lalu keluar melalui menu Keluar
+    // Tutup laci navigasi lalu keluar melalui menu Keluar -> riwayat login tetap tersimpan
     await tester.scrollUntilVisible(find.text('Keluar'), 150, scrollable: drawerScrollable);
     await tester.runAsync(() => auth.logout());
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
+    expect(auth.loginHistory.any((h) => h.email == 'Super@admin'), isTrue);
 
     await tester.runAsync(() async {
       await auth.register(
@@ -757,5 +767,41 @@ void main() {
       ),
     );
     expect(flashBtn.onPressed, isNull);
+  });
+
+  testWidgets('Riwayat login tersimpan di LoginPage dan NavigationBar mengganti halaman aktif', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final auth = AuthController(prefs);
+    await tester.runAsync(() => auth.init());
+    final jws = JwsController(
+      prefs,
+      platformBridge: _StubBridge(),
+      jwsClient: _StubClient(licensed: true),
+    );
+    await tester.runAsync(() => jws.init());
+
+    await tester.pumpWidget(JwsAlBarokahApp(auth: auth, jws: jws));
+    await tester.runAsync(() => auth.login('Super@admin', 'admin1234'));
+    await tester.runAsync(() => jws.syncAll());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    // Navigasi antar menu inti via Bottom NavigationBar
+    await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Jadwal')));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text('Jadwal Shalat'), findsOneWidget);
+
+    await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Pesan')));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text('Pesan Berjalan'), findsOneWidget);
+
+    // Keluar lalu pastikan LoginPage menampilkan chip riwayat login tersimpan
+    await tester.runAsync(() => auth.logout());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.text('Riwayat Login Tersimpan:'), findsOneWidget);
+    expect(find.text('Super Admin (Super@admin)'), findsOneWidget);
   });
 }

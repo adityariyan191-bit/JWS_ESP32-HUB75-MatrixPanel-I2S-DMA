@@ -1,20 +1,28 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
+  Check,
   Cpu,
   Download,
   Eye,
   EyeOff,
+  History,
   KeyRound,
   Lock,
   Mail,
   ShieldCheck,
   Sliders,
   Smartphone,
+  Trash2,
   User,
 } from 'lucide-react';
-import { formatBytes, formatWaktuRilis, type PublicManifest } from '../api';
+import {
+  formatBytes,
+  formatWaktuRilis,
+  type PublicManifest,
+  type SavedLoginAccount,
+} from '../api';
 
 interface AuthPortalViewProps {
   mode: 'portal' | 'admin';
@@ -22,10 +30,13 @@ interface AuthPortalViewProps {
   initialEmail?: string;
   initialAuthTab?: 'login' | 'register';
   authIntentSeq?: number;
+  savedAccounts?: SavedLoginAccount[];
+  onResumeAccount?: (account: SavedLoginAccount) => void;
+  onRemoveAccount?: (email: string) => void;
   busy?: boolean;
   error?: string;
-  onLogin: (email: string, password: string) => Promise<void>;
-  onRegister?: (name: string, email: string, password: string) => Promise<void>;
+  onLogin: (email: string, password: string, remember?: boolean) => Promise<void>;
+  onRegister?: (name: string, email: string, password: string, remember?: boolean) => Promise<void>;
 }
 
 /** Tampilan login split-screen profesional responsif untuk Portal & Super Admin Studio. */
@@ -35,6 +46,9 @@ export function AuthPortalView({
   initialEmail = '',
   initialAuthTab = 'login',
   authIntentSeq = 0,
+  savedAccounts = [],
+  onResumeAccount,
+  onRemoveAccount,
   busy = false,
   error = '',
   onLogin,
@@ -43,21 +57,45 @@ export function AuthPortalView({
   const isPortal = mode === 'portal';
   const [authTab, setAuthTab] = useState<'login' | 'register'>(initialAuthTab);
   const [name, setName] = useState('');
-  const [email, setEmail] = useState(initialEmail);
+  const [email, setEmail] = useState(
+    initialEmail || savedAccounts[0]?.email || '',
+  );
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
+  const [pickedHint, setPickedHint] = useState('');
+  const passInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     setAuthTab(initialAuthTab);
   }, [initialAuthTab, authIntentSeq]);
 
+  useEffect(() => {
+    if (initialEmail) {
+      setEmail(initialEmail);
+      setPickedHint('');
+    }
+  }, [initialEmail, authIntentSeq]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isPortal && authTab === 'register' && onRegister) {
-      await onRegister(name, email, password);
+      await onRegister(name, email, password, rememberMe);
     } else {
-      await onLogin(email, password);
+      await onLogin(email, password, rememberMe);
     }
+  };
+
+  const handlePickSavedAccount = (acc: SavedLoginAccount) => {
+    if (acc.token && onResumeAccount) {
+      onResumeAccount(acc);
+      return;
+    }
+    setAuthTab('login');
+    setEmail(acc.email);
+    setPassword('');
+    setPickedHint(`Email ${acc.email} dipilih — masukkan kata sandi untuk melanjutkan.`);
+    window.setTimeout(() => passInputRef.current?.focus(), 40);
   };
 
   return (
@@ -252,6 +290,65 @@ export function AuthPortalView({
           </div>
         )}
 
+        {savedAccounts.length > 0 && authTab === 'login' && (
+          <div className="saved-history-box" aria-label="Riwayat Login Tersimpan">
+            <div className="row between" style={{ marginBottom: 8 }}>
+              <span className="saved-history-label">
+                <History size={14} /> Riwayat Login Perangkat Ini
+              </span>
+              <span className="muted" style={{ fontSize: '0.73rem' }}>
+                {savedAccounts.length} akun tersimpan
+              </span>
+            </div>
+            <div className="saved-history-list">
+              {savedAccounts.map((acc) => (
+                <div
+                  key={acc.email}
+                  role="button"
+                  tabIndex={0}
+                  className={`saved-account-card ${
+                    email.trim().toLowerCase() === acc.email.toLowerCase() ? 'selected' : ''
+                  }`}
+                  onClick={() => handlePickSavedAccount(acc)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handlePickSavedAccount(acc);
+                    }
+                  }}
+                >
+                  <div className="account-avatar sm">
+                    {(acc.name || acc.email).slice(0, 2).toUpperCase()}
+                  </div>
+                  <div className="saved-account-meta">
+                    <strong>{acc.name || acc.email}</strong>
+                    <span>
+                      {acc.email} &bull; {acc.role}
+                    </span>
+                  </div>
+                  <span className={`pill ${acc.token ? 'pill-success' : 'pill-info'}`}>
+                    {acc.token ? '1-Klik Masuk' : 'Pilih'}
+                  </span>
+                  {onRemoveAccount && (
+                    <button
+                      type="button"
+                      className="saved-account-del"
+                      title={`Hapus ${acc.email} dari riwayat perangkat`}
+                      aria-label={`Hapus ${acc.email}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onRemoveAccount(acc.email);
+                      }}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         <form onSubmit={handleSubmit} className="stack" style={{ gap: 16 }}>
           {isPortal && authTab === 'register' && (
             <div className="field">
@@ -280,7 +377,10 @@ export function AuthPortalView({
                 type="email"
                 autoComplete="email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  setPickedHint('');
+                }}
                 placeholder={isPortal ? 'nama@masjid.id' : 'admin@aljannah.id'}
                 required
               />
@@ -292,6 +392,7 @@ export function AuthPortalView({
             <div className="input-wrap">
               <Lock size={16} className="input-icon-left" />
               <input
+                ref={passInputRef}
                 id={`auth-pass-${mode}`}
                 className="input input-with-left input-with-right"
                 type={showPass ? 'text' : 'password'}
@@ -312,6 +413,24 @@ export function AuthPortalView({
               </button>
             </div>
           </div>
+
+          <label className="remember-check">
+            <input
+              type="checkbox"
+              checked={rememberMe}
+              onChange={(e) => setRememberMe(e.target.checked)}
+            />
+            <span className="remember-box" aria-hidden="true">
+              {rememberMe && <Check size={12} />}
+            </span>
+            <span>Simpan sesi &amp; riwayat akun di perangkat ini</span>
+          </label>
+
+          {pickedHint && !error && (
+            <div className="alert" style={{ color: 'var(--info)', fontSize: '0.84rem' }}>
+              {pickedHint}
+            </div>
+          )}
 
           {error && (
             <div className="auth-error" role="alert">

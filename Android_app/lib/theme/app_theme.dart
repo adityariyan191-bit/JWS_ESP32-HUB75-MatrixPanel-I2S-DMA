@@ -204,6 +204,27 @@ class AppTheme {
         thumbColor: primaryAmber,
         inactiveTrackColor: border,
       ),
+      navigationBarTheme: NavigationBarThemeData(
+        height: 66,
+        backgroundColor: surface,
+        surfaceTintColor: Colors.transparent,
+        indicatorColor: primaryAmber.withValues(alpha: 0.24),
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          final terpilih = states.contains(WidgetState.selected);
+          return TextStyle(
+            fontSize: 11.5,
+            fontWeight: terpilih ? FontWeight.w700 : FontWeight.w600,
+            color: terpilih ? textMain : textMuted,
+          );
+        }),
+        iconTheme: WidgetStateProperty.resolveWith((states) {
+          final terpilih = states.contains(WidgetState.selected);
+          return IconThemeData(
+            size: 22,
+            color: terpilih ? primaryAmberDark : textMuted,
+          );
+        }),
+      ),
     );
   }
 }

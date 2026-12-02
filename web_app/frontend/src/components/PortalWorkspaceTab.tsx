@@ -20,7 +20,13 @@ import {
   Smartphone,
   Upload,
 } from 'lucide-react';
-import { formatBytes, formatWaktuRilis, portalApi, type PublicManifest } from '../api';
+import {
+  formatBytes,
+  formatWaktuRilis,
+  portalApi,
+  type PublicManifest,
+  type SavedLoginAccount,
+} from '../api';
 import { AuthPortalView } from './AuthPortalView';
 
 interface Props {
@@ -28,8 +34,12 @@ interface Props {
   token: string | null;
   user: PortalUser | null;
   initialAuthTab?: 'login' | 'register';
+  initialEmail?: string;
   authIntentSeq?: number;
-  onAuth: (token: string, user: PortalUser) => void;
+  savedAccounts?: SavedLoginAccount[];
+  onAuth: (token: string, user: PortalUser, remember?: boolean) => void;
+  onResumeSavedAccount?: (account: SavedLoginAccount) => void;
+  onRemoveSavedAccount?: (email: string) => void;
   onLogout: () => void;
   onRefreshManifest: () => Promise<void>;
 }
@@ -39,8 +49,12 @@ export function PortalWorkspaceTab({
   token,
   user,
   initialAuthTab = 'login',
+  initialEmail = '',
   authIntentSeq = 0,
+  savedAccounts = [],
   onAuth,
+  onResumeSavedAccount,
+  onRemoveSavedAccount,
   onLogout,
   onRefreshManifest,
 }: Props) {
@@ -106,12 +120,12 @@ export function PortalWorkspaceTab({
     void loadWorkspace();
   }, [loadWorkspace]);
 
-  const handleLogin = async (loginEmail: string, loginPass: string) => {
+  const handleLogin = async (loginEmail: string, loginPass: string, remember = true) => {
     setAuthError('');
     setBusy(true);
     try {
       const res = await portalApi.login(loginEmail, loginPass);
-      onAuth(res.token, res.user);
+      onAuth(res.token, res.user, remember);
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'Autentikasi gagal');
     } finally {
@@ -119,12 +133,17 @@ export function PortalWorkspaceTab({
     }
   };
 
-  const handleRegister = async (regName: string, regEmail: string, regPass: string) => {
+  const handleRegister = async (
+    regName: string,
+    regEmail: string,
+    regPass: string,
+    remember = true,
+  ) => {
     setAuthError('');
     setBusy(true);
     try {
       const res = await portalApi.register(regName, regEmail, regPass);
-      onAuth(res.token, res.user);
+      onAuth(res.token, res.user, remember);
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'Pendaftaran akun gagal');
     } finally {
@@ -137,8 +156,12 @@ export function PortalWorkspaceTab({
       <AuthPortalView
         mode="portal"
         manifest={manifest}
+        initialEmail={initialEmail}
         initialAuthTab={initialAuthTab}
         authIntentSeq={authIntentSeq}
+        savedAccounts={savedAccounts}
+        onResumeAccount={onResumeSavedAccount}
+        onRemoveAccount={onRemoveSavedAccount}
         busy={busy}
         error={authError}
         onLogin={handleLogin}
