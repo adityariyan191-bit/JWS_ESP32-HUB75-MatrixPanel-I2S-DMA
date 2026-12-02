@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/jws_models.dart';
+import '../services/jws_protocol.dart';
 import '../state/auth_controller.dart';
 import '../state/jws_controller.dart';
 import '../theme/app_theme.dart';
@@ -29,6 +30,7 @@ class _SistemPageState extends State<SistemPage> {
   late final TextEditingController _cloudUrlCtrl;
 
   bool _hideSsid = false;
+  bool _apCustomManual = false;
   List<WifiNetworkItem> _espNetworks = [];
   bool _scanningEsp = false;
 
@@ -61,6 +63,7 @@ class _SistemPageState extends State<SistemPage> {
 
   void _fillFromSettings(JwsSettings s) {
     _lastSynced = s;
+    _apCustomManual = s.apCustom;
     _apSsidCtrl.text = s.apSsid;
     _apPwCtrl.text = s.apPassword;
     if (widget.jws.deviceInfo.staSsid.isNotEmpty) {
@@ -163,6 +166,7 @@ class _SistemPageState extends State<SistemPage> {
         staSsid: staSsid.isNotEmpty ? staSsid : null,
         staPassword: _staPwCtrl.text,
         restartNow: restartNow,
+        apSsidAuto: !_apCustomManual,
       );
       if (_hideSsid != widget.jws.settings.hideSsid && !restartNow) {
         await widget.jws.client.saveSystem({'hide_ssid': _hideSsid ? 1 : 0});
@@ -234,6 +238,7 @@ class _SistemPageState extends State<SistemPage> {
         panelScan: _panelScan,
         panelDriver: _panelDriver,
         cloudUrl: _cloudUrlCtrl.text,
+        apSsidAuto: !_apCustomManual,
       );
       if (mounted) {
         showAppSnackBar(
@@ -312,6 +317,13 @@ class _SistemPageState extends State<SistemPage> {
         if (!identical(_lastSynced, widget.jws.settings) && widget.jws.isDataLoaded) {
           _fillFromSettings(widget.jws.settings);
         }
+        final devId = widget.jws.deviceInfo.deviceId;
+        final namaRef = _masjidCtrl.text.trim().isNotEmpty
+            ? _masjidCtrl.text
+            : (widget.jws.settings.messages['n_masjid'] ?? JwsProtocol.defaultMasjidName);
+        final autoSsidPreview = devId.isNotEmpty
+            ? JwsProtocol.buildDefaultApSsid(namaRef, deviceId: devId)
+            : '';
 
         return ListView(
           padding: const EdgeInsets.all(16),
@@ -347,8 +359,35 @@ class _SistemPageState extends State<SistemPage> {
                   TextField(
                     controller: _apSsidCtrl,
                     maxLength: 31,
-                    decoration: const InputDecoration(labelText: 'SSID Hotspot AP Controller'),
+                    decoration: InputDecoration(
+                      labelText: 'SSID Hotspot AP Controller',
+                      helperMaxLines: 2,
+                      helperText: autoSsidPreview.isNotEmpty
+                          ? 'Default Masjid+ID: $autoSsidPreview'
+                          : 'Format default: <Nama Masjid>_JWS-XXXXXX-XXXX',
+                    ),
+                    onChanged: (v) {
+                      final trimmed = v.trim();
+                      final isCustom = autoSsidPreview.isEmpty || trimmed != autoSsidPreview;
+                      if (isCustom != _apCustomManual) {
+                        setState(() => _apCustomManual = isCustom);
+                      }
+                    },
                   ),
+                  if (autoSsidPreview.isNotEmpty)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: () {
+                          setState(() {
+                            _apCustomManual = false;
+                            _apSsidCtrl.text = autoSsidPreview;
+                          });
+                        },
+                        icon: const Icon(Icons.auto_fix_high_rounded, size: 16),
+                        label: const Text('Pakai Nama Masjid + ID Aktivasi'),
+                      ),
+                    ),
                   const SizedBox(height: 8),
                   TextField(
                     controller: _apPwCtrl,
@@ -648,7 +687,13 @@ class _SistemPageState extends State<SistemPage> {
                   TextField(
                     controller: _masjidCtrl,
                     maxLength: 69,
-                    decoration: const InputDecoration(labelText: 'Nama Masjid'),
+                    decoration: const InputDecoration(labelText: 'Nama Masjid / Mushola'),
+                    onChanged: (val) {
+                      if (!_apCustomManual && devId.isNotEmpty) {
+                        final nextSsid = JwsProtocol.buildDefaultApSsid(val, deviceId: devId);
+                        setState(() => _apSsidCtrl.text = nextSsid);
+                      }
+                    },
                   ),
                   const SizedBox(height: 8),
                   TextField(

@@ -196,11 +196,15 @@ class JwsClient {
     String? staSsid,
     String? staPassword,
     bool restartNow = false,
+    bool? apSsidAuto,
   }) async {
     final payload = <String, dynamic>{
       'ap_ssid': apSsid,
       'ap_pw': apPassword,
     };
+    if (apSsidAuto != null) {
+      payload['ap_ssid_auto'] = apSsidAuto ? 1 : 0;
+    }
     if (staSsid != null && staSsid.trim().isNotEmpty) {
       payload['sta_ssid'] = staSsid.trim();
       payload['sta_pw'] = staPassword ?? '';

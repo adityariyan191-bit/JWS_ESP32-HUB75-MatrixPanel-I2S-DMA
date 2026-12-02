@@ -3,6 +3,7 @@
 #include "Definition.h"
 #include "Tampilan.h"
 #include "gpio_switch.h"
+#include "license_manager.h"
 #include <EEPROM.h>
 #include <LittleFS.h>
 #include <Preferences.h>
@@ -333,23 +334,160 @@ bool beginStorage() {
   return gLittleFsMounted;
 }
 
+static String bersihkanNamaSsid(const String &raw) {
+  String out;
+  out.reserve(raw.length());
+  bool prevSpace = true;
+  for (size_t i = 0; i < raw.length(); ++i) {
+    char c = raw.charAt(i);
+    if (c < 0x20 || c > 0x7E) c = ' ';
+    if (c == ' ') {
+      if (!prevSpace) {
+        out += ' ';
+        prevSpace = true;
+      }
+    } else {
+      out += c;
+      prevSpace = false;
+    }
+  }
+  while (out.length() > 0) {
+    char b = out.charAt(out.length() - 1);
+    if (b == ' ' || b == '-' || b == '_' || b == '.' || b == '\'') {
+      out.remove(out.length() - 1);
+    } else {
+      break;
+    }
+  }
+  while (out.length() > 0) {
+    char a = out.charAt(0);
+    if (a == ' ' || a == '-' || a == '_') {
+      out.remove(0, 1);
+    } else {
+      break;
+    }
+  }
+  return out;
+}
+
+String bacaNamaMasjidAktif() {
+  String s = bacaEEPROMString(550, 69);
+  s.trim();
+  if (s.length() > 0) return s;
+
+  if (gLittleFsMounted && LittleFS.exists(JWS_CONFIG_PATH)) {
+    File f = LittleFS.open(JWS_CONFIG_PATH, FILE_READ);
+    if (f) {
+      StaticJsonDocument<64> filter;
+      filter["n_masjid"] = true;
+      StaticJsonDocument<192> doc;
+      if (deserializeJson(doc, f, DeserializationOption::Filter(filter)) == DeserializationError::Ok) {
+        String j = doc["n_masjid"] | "";
+        j.trim();
+        if (j.length() > 0) {
+          f.close();
+          return j;
+        }
+      }
+      f.close();
+    }
+  }
+  return String(DEFAULT_MASJID_NAME);
+}
+
+String bangunSsidDefaultJws(const String &namaMasjid, const String &deviceId) {
+  String id = deviceId;
+  id.trim();
+  id.toUpperCase();
+  if (id.length() == 0) id = "JWS-000000-0000";
+
+  const String suffix = "_" + id;
+  const int maxTotal = 31;
+  const int maxPrefix = max(4, maxTotal - (int)suffix.length());
+
+  String prefix = bersihkanNamaSsid(namaMasjid);
+  if (prefix.length() == 0) {
+    prefix = bersihkanNamaSsid(String(DEFAULT_MASJID_NAME));
+  }
+  if ((int)prefix.length() > maxPrefix) {
+    String upper = prefix;
+    upper.toUpperCase();
+    const bool semuaKapital = (prefix.length() > 1 && isupper((unsigned char)prefix.charAt(1)));
+    struct PetaSingkat {
+      const char *src;
+      const char *kap;
+      const char *mix;
+    };
+    const PetaSingkat peta[] = {
+      {"MASJID JAMI' ", "MSJ ", "Msj "},
+      {"MASJID JAMI ", "MSJ ", "Msj "},
+      {"MASJID AGUNG ", "MSJ ", "Msj "},
+      {"MASJID RAYA ", "MSJ ", "Msj "},
+      {"MASJID ", "MSJ ", "Msj "},
+      {"MUSHOLLA ", "MSH ", "Msh "},
+      {"MUSHOLA ", "MSH ", "Msh "},
+      {"MUSALA ", "MSH ", "Msh "},
+      {"SURAU ", "SR ", "Sr "},
+      {"LANGGAR ", "LG ", "Lg "},
+    };
+    for (const auto &it : peta) {
+      if (upper.startsWith(it.src)) {
+        prefix = String(semuaKapital ? it.kap : it.mix) + prefix.substring(strlen(it.src));
+        break;
+      }
+    }
+    prefix = bersihkanNamaSsid(prefix);
+  }
+  if ((int)prefix.length() > maxPrefix) {
+    prefix = prefix.substring(0, maxPrefix);
+    prefix = bersihkanNamaSsid(prefix);
+  }
+  if (prefix.length() == 0) prefix = "JWS";
+
+  String ssid = prefix + suffix;
+  if ((int)ssid.length() > maxTotal) ssid = ssid.substring(0, maxTotal);
+  return ssid;
+}
+
 void loadWifiCreds(WifiCreds &out) {
+  const String defaultDinamis = bangunSsidDefaultJws(bacaNamaMasjidAktif(), licenseManager.getDeviceId());
   Preferences prefs;
   if (prefs.begin(kWifiNs, true)) {
     bool initialized = prefs.isKey("ap_ssid") || prefs.isKey("has_creds");
     if (initialized) {
-      out.apSsid = prefs.getString("ap_ssid", DEFAULT_AP_SSID);
+      out.apSsid = prefs.getString("ap_ssid", "");
       out.apPassword = prefs.getString("ap_pw", DEFAULT_AP_PW);
       out.hideSsid = prefs.getBool("hide_ssid", false);
+      const bool hasCustomFlag = prefs.isKey("ap_custom");
+      out.apCustom = prefs.getBool("ap_custom", false);
       out.staSsid = prefs.getString("sta_ssid", "");
       out.staPassword = prefs.getString("sta_pw", "");
       out.hasStaCreds = prefs.getBool("has_creds", out.staSsid.length() > 0);
       out.staModeEnabled = prefs.getBool("sta_mode", false);
       out.staVerifiedOk = prefs.getBool("sta_ok", false);
       prefs.end();
-      if (out.apSsid.length() == 0) out.apSsid = DEFAULT_AP_SSID;
-      if (out.apPassword.length() < 8) out.apPassword = DEFAULT_AP_PW;
+
+      bool perluSimpan = false;
+      if (!hasCustomFlag && out.apSsid.length() > 0 && out.apSsid != DEFAULT_AP_SSID && out.apSsid != defaultDinamis) {
+        out.apCustom = true;
+        perluSimpan = true;
+      }
+      if (!out.apCustom && (out.apSsid.length() == 0 || out.apSsid == DEFAULT_AP_SSID)) {
+        out.apSsid = defaultDinamis;
+        perluSimpan = true;
+      } else if (out.apSsid.length() == 0) {
+        out.apSsid = defaultDinamis;
+        out.apCustom = false;
+        perluSimpan = true;
+      }
+      if (out.apPassword.length() < 8) {
+        out.apPassword = DEFAULT_AP_PW;
+        perluSimpan = true;
+      }
       if (!out.hasStaCreds || out.staSsid.length() == 0) out.staModeEnabled = false;
+      if (perluSimpan) {
+        saveWifiCreds(out, true);
+      }
       return;
     }
     prefs.end();
@@ -361,7 +499,9 @@ void loadWifiCreds(WifiCreds &out) {
   String eSta = bacaEEPROMString(1200, 31);
   String eStaPw = bacaEEPROMString(1240, 63);
 
-  out.apSsid = eAp.length() > 0 ? eAp : DEFAULT_AP_SSID;
+  const bool punyaCustomLama = (eAp.length() > 0 && eAp != DEFAULT_AP_SSID && eAp != defaultDinamis);
+  out.apCustom = punyaCustomLama;
+  out.apSsid = punyaCustomLama ? eAp : defaultDinamis;
   out.apPassword = eApPw.length() >= 8 ? eApPw : DEFAULT_AP_PW;
   out.hideSsid = EEPROMReadint(920) == 1;
   out.staSsid = (eSta != "null") ? eSta : "";
@@ -369,7 +509,7 @@ void loadWifiCreds(WifiCreds &out) {
   out.hasStaCreds = out.staSsid.length() > 0;
   out.staModeEnabled = false;
   out.staVerifiedOk = false;
-  saveWifiCreds(out, false);
+  saveWifiCreds(out, true);
 }
 
 bool saveWifiCreds(const WifiCreds &in, bool mirrorEeprom) {
@@ -377,10 +517,15 @@ bool saveWifiCreds(const WifiCreds &in, bool mirrorEeprom) {
   bool ok = false;
   const bool hasSta = in.staSsid.length() > 0;
   const bool nextStaMode = hasSta && in.staModeEnabled;
+  const String safeApSsid = in.apSsid.length() > 0
+                                ? in.apSsid
+                                : bangunSsidDefaultJws(bacaNamaMasjidAktif(), licenseManager.getDeviceId());
+  const String safeApPw = in.apPassword.length() >= 8 ? in.apPassword : String(DEFAULT_AP_PW);
   if (prefs.begin(kWifiNs, false)) {
-    prefs.putString("ap_ssid", in.apSsid.length() > 0 ? in.apSsid : DEFAULT_AP_SSID);
-    prefs.putString("ap_pw", in.apPassword.length() >= 8 ? in.apPassword : DEFAULT_AP_PW);
+    prefs.putString("ap_ssid", safeApSsid);
+    prefs.putString("ap_pw", safeApPw);
     prefs.putBool("hide_ssid", in.hideSsid);
+    prefs.putBool("ap_custom", in.apCustom);
     prefs.putString("sta_ssid", in.staSsid);
     prefs.putString("sta_pw", in.staPassword);
     prefs.putBool("has_creds", hasSta);
@@ -390,8 +535,8 @@ bool saveWifiCreds(const WifiCreds &in, bool mirrorEeprom) {
     ok = true;
   }
 
-  ssid_str = in.apSsid.length() > 0 ? in.apSsid : DEFAULT_AP_SSID;
-  pw_str = in.apPassword.length() >= 8 ? in.apPassword : DEFAULT_AP_PW;
+  ssid_str = safeApSsid;
+  pw_str = safeApPw;
   hide_ssid_val = in.hideSsid;
 
   if (mirrorEeprom) {
@@ -584,6 +729,7 @@ void populateJwsConfigJson(JsonDocument &doc, bool includeNetwork) {
     doc["ssid"] = wc.apSsid;
     doc["password"] = wc.apPassword;
     doc["hide_ssid"] = wc.hideSsid ? 1 : 0;
+    doc["ap_custom"] = wc.apCustom ? 1 : 0;
     doc["sta_ssid"] = wc.staSsid;
     doc["sta_mode"] = wc.staModeEnabled ? 1 : 0;
 
@@ -743,9 +889,14 @@ bool applyJsonSettingsPatch(
     EEPROM.put(addr, s);
   };
 
+  bool masjidBerubah = false;
+  String masjidBaru;
   if (doc.containsKey("n_masjid")) {
-    writeEepromFixedString(550, 70, doc["n_masjid"].as<String>());
+    masjidBaru = doc["n_masjid"].as<String>();
+    masjidBaru.trim();
+    writeEepromFixedString(550, 70, masjidBaru);
     writeMsgStyle(620, "pesan");
+    masjidBerubah = true;
   }
   if (doc.containsKey("info1")) {
     writeEepromFixedString(100, 140, doc["info1"].as<String>());
@@ -773,6 +924,7 @@ bool applyJsonSettingsPatch(
     EEPROM.put(1100, PrmAudio);
   }
 
+  bool apSsidDiubahEksplisit = false;
   if (allowSystemFields) {
     if (doc.containsKey("panel_width")) {
       int v = doc["panel_width"].as<int>();
@@ -819,9 +971,16 @@ bool applyJsonSettingsPatch(
         doc.containsKey("sta_mode") ||
         doc.containsKey("ap_ssid") || doc.containsKey("ap_pw") ||
         doc.containsKey("ssid") || doc.containsKey("password") ||
-        doc.containsKey("hide_ssid")) {
+        doc.containsKey("hide_ssid") || doc.containsKey("ap_ssid_auto")) {
       WifiCreds wc;
       loadWifiCreds(wc);
+      const String targetMasjid =
+          (masjidBerubah && masjidBaru.length() > 0) ? masjidBaru : bacaNamaMasjidAktif();
+      const String autoSsid = bangunSsidDefaultJws(targetMasjid, licenseManager.getDeviceId());
+      const bool mintaAuto =
+          doc.containsKey("ap_ssid_auto") &&
+          ((doc["ap_ssid_auto"].as<int>() == 1) || (doc["ap_ssid_auto"].as<bool>() == true));
+
       if (doc.containsKey("sta_ssid")) {
         wc.staSsid = doc["sta_ssid"].as<String>();
         wc.staSsid.trim();
@@ -837,12 +996,30 @@ bool applyJsonSettingsPatch(
         bool wantSta = (doc["sta_mode"].as<int>() == 1) || (doc["sta_mode"].as<bool>() == true);
         wc.staModeEnabled = wantSta && wc.hasStaCreds;
       }
-      if (doc.containsKey("ap_ssid") || doc.containsKey("ssid")) {
+      if (mintaAuto) {
+        wc.apCustom = false;
+        if (autoSsid != wc.apSsid) {
+          wc.apSsid = autoSsid;
+          outShouldRestart = true;
+        }
+        apSsidDiubahEksplisit = true;
+      } else if (doc.containsKey("ap_ssid") || doc.containsKey("ssid")) {
         String s = (doc["ap_ssid"] | doc["ssid"]).as<String>();
         s.trim();
-        if (s.length() > 0 && s != wc.apSsid) {
-          wc.apSsid = s;
-          outShouldRestart = true;
+        if (s.length() == 0) {
+          wc.apCustom = false;
+          if (autoSsid != wc.apSsid) {
+            wc.apSsid = autoSsid;
+            outShouldRestart = true;
+          }
+          apSsidDiubahEksplisit = true;
+        } else {
+          wc.apCustom = (s != autoSsid && s != DEFAULT_AP_SSID);
+          if (s != wc.apSsid) {
+            wc.apSsid = s;
+            outShouldRestart = true;
+          }
+          apSsidDiubahEksplisit = true;
         }
       }
       if (doc.containsKey("ap_pw") || doc.containsKey("password")) {
@@ -872,6 +1049,22 @@ bool applyJsonSettingsPatch(
     }
   }
 
+  if (persist && !apSsidDiubahEksplisit && masjidBerubah) {
+    WifiCreds wc;
+    loadWifiCreds(wc);
+    if (!wc.apCustom || wc.apSsid == DEFAULT_AP_SSID) {
+      String autoSsid = bangunSsidDefaultJws(masjidBaru, licenseManager.getDeviceId());
+      if (autoSsid != wc.apSsid) {
+        wc.apSsid = autoSsid;
+        wc.apCustom = false;
+        saveWifiCreds(wc, true);
+        if (allowSystemFields && gpioSwitch.initialMode() == JWS_MODE_AP) {
+          outShouldRestart = true;
+        }
+      }
+    }
+  }
+
   if (persist) {
     EEPROM.commit();
     SavePrm();
@@ -884,8 +1077,9 @@ bool applyJsonSettingsPatch(
 
 void loadDefaultConfig() {
   set_default_prm();
-  writeEepromFixedString(550, 70, "MASJID AL-JANNAH");
-  writeEepromFixedString(100, 140, "Selamat Datang di Masjid Al-JANNAH");
+  writeEepromFixedString(550, 70, DEFAULT_MASJID_NAME);
+  String infoAwal = String("Selamat Datang di ") + DEFAULT_MASJID_NAME;
+  writeEepromFixedString(100, 140, infoAwal);
   writeEepromFixedString(250, 140, "Luruskan dan rapatkan shaf sholat");
   writeEepromFixedString(400, 140, "Matikan atau senyapkan ponsel Anda");
   writeEepromFixedString(630, 70, "Ayo Sholat");
@@ -894,6 +1088,12 @@ void loadDefaultConfig() {
   setDisplayMode(0);
   EEPROM.commit();
   SavePrm();
+  WifiCreds wc;
+  loadWifiCreds(wc);
+  if (!wc.apCustom) {
+    wc.apSsid = bangunSsidDefaultJws(DEFAULT_MASJID_NAME, licenseManager.getDeviceId());
+    saveWifiCreds(wc, true);
+  }
   saveJwsConfigToLittleFs();
 }
 
@@ -901,6 +1101,10 @@ bool loadJwsConfig() {
   beginStorage();
   if (!gLittleFsMounted || !LittleFS.exists(JWS_CONFIG_PATH)) {
     SavePrm();
+    if (bacaEEPROMString(550, 69).length() == 0) {
+      loadDefaultConfig();
+      return true;
+    }
     return saveJwsConfigToLittleFs();
   }
 

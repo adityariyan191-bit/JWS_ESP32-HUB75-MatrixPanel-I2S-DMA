@@ -136,14 +136,14 @@ export function LandingTab({ manifest, isLoggedIn = false, userRole, onNavigate 
           </div>
 
           <div className="led-matrix-grid">
-            <div className="row between">
+            <div className="row between" style={{ flexWrap: 'wrap', gap: 8 }}>
               <div className="led-clock">{clockStr}</div>
-              <div style={{ textAlign: 'right' }}>
+              <div style={{ textAlign: 'right', minWidth: 0, overflowWrap: 'anywhere' }}>
                 <div style={{ color: '#38bdf8', fontWeight: 700, fontSize: '0.85rem' }}>
                   {dateStr}
                 </div>
                 <div style={{ color: '#a3e635', fontSize: '0.78rem', fontWeight: 600 }}>
-                  Mode WiFi AP: AL_JANNAH_JWS
+                  WiFi AP: MSJ AL-JANNAH_JWS-A4CF12-89B0
                 </div>
               </div>
             </div>
@@ -295,8 +295,8 @@ export function LandingTab({ manifest, isLoggedIn = false, userRole, onNavigate 
               <strong>2. Aplikasi Flutter Android</strong>
             </div>
             <span>
-              Unduh `.bin` dari portal saat online, lalu flash ke JWS secara offline lewat WiFi{' '}
-              <code className="mono">AL_JANNAH_JWS</code>.
+              Unduh `.bin` dari portal saat online, lalu flash ke JWS secara offline lewat WiFi AP{' '}
+              <code className="mono">&lt;Masjid&gt;_JWS-XXXXXX-XXXX</code>.
             </span>
           </div>
 

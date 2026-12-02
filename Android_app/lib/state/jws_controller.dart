@@ -477,10 +477,45 @@ class JwsController extends ChangeNotifier {
       final updatedStyles = Map<String, MessageStyle>.from(_settings.messageStyles);
       updatedMsgs[slot.jsonKey] = text;
       updatedStyles[slot.jsonKey] = style;
+      String? nextApSsid;
+      if (slot.jsonKey == 'n_masjid' &&
+          !_settings.apCustom &&
+          _deviceInfo.deviceId.isNotEmpty) {
+        nextApSsid = JwsProtocol.buildDefaultApSsid(text, deviceId: _deviceInfo.deviceId);
+      }
       _settings = _settings.copyWith(
         messages: updatedMsgs,
         messageStyles: updatedStyles,
+        apSsid: nextApSsid,
       );
+      if (nextApSsid != null) {
+        _deviceInfo = JwsDeviceInfo(
+          version: _deviceInfo.version,
+          versionCode: _deviceInfo.versionCode,
+          uptimeSeconds: _deviceInfo.uptimeSeconds,
+          freeHeapBytes: _deviceInfo.freeHeapBytes,
+          flashSizeBytes: _deviceInfo.flashSizeBytes,
+          ssid: nextApSsid,
+          apCustom: _deviceInfo.apCustom,
+          defaultApSsid: nextApSsid,
+          staSsid: _deviceInfo.staSsid,
+          hasWifiCreds: _deviceInfo.hasWifiCreds,
+          mode: _deviceInfo.mode,
+          nextBootMode: _deviceInfo.nextBootMode,
+          staVerified: _deviceInfo.staVerified,
+          switchPin: _deviceInfo.switchPin,
+          pcbConfig: _deviceInfo.pcbConfig,
+          bootCount: _deviceInfo.bootCount,
+          deviceId: _deviceInfo.deviceId,
+          isLicensed: _deviceInfo.isLicensed,
+          licenseTier: _deviceInfo.licenseTier,
+          cloudUrl: _deviceInfo.cloudUrl,
+          autoOta: _deviceInfo.autoOta,
+          staConnected: _deviceInfo.staConnected,
+          hijriStr: _deviceInfo.hijriStr,
+          jawaStr: _deviceInfo.jawaStr,
+        );
+      }
       notifyListeners();
     } finally {
       _setBusy(false);
@@ -629,11 +664,13 @@ class JwsController extends ChangeNotifier {
     required int panelScan,
     required int panelDriver,
     String? cloudUrl,
+    bool? apSsidAuto,
   }) {
     final payload = <String, dynamic>{
       if (masjidName.trim().isNotEmpty) 'n_masjid': masjidName.trim(),
       'ssid': apSsid.trim(),
       'password': apPassword,
+      if (apSsidAuto != null) 'ap_ssid_auto': apSsidAuto ? 1 : 0,
       'hide_ssid': hideSsid ? 1 : 0,
       if (staSsid != null && staSsid.trim().isNotEmpty) 'sta_ssid': staSsid.trim(),
       if (staSsid != null && staSsid.trim().isNotEmpty) 'sta_pw': staPassword ?? '',

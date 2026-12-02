@@ -55,7 +55,7 @@ Setiap input pinout dari HTTP `/api/system`, `/api/config/import`, atau `/jws_co
 
 ## 4. Aturan Jaringan, Mode Tunggal AP/STA, & File Config
 1. **DILARANG** memakai `WiFi.mode(WIFI_AP_STA)`.
-2. Saat awal nyala (NVS `sta_mode == false` atau `has_creds == false`), ESP32 selalu masuk **Mode AP (`AL_JANNAH_JWS` / `11.11.11.11`)**.
+2. Saat awal nyala (NVS `sta_mode == false` atau `has_creds == false`), ESP32 selalu masuk **Mode AP (`<Nama Masjid>_JWS-XXXXXX-XXXX` / `11.11.11.11`)**.
 3. `POST /api/wifi` dan `POST /api/wifi/config` menyimpan kredensial router (`sta_ssid`, `sta_pw`, `sta_mode = true`) ke NVS `wifi_creds` lalu merespons `200 OK` (`next_boot_mode: "STA"`, `restart_required: true`) — tidak restart otomatis kecuali `"restart_now": true` atau memakai `POST /api/wifi/mode` / `ZRB` / `ZST`.
 4. Jika kredensial router baru (`sta_ok == false`) gagal terhubung selama `>= 45 detik` setelah restart ke STA, perangkat otomatis fallback `sta_mode = false` dan restart kembali ke Mode AP agar tidak terkunci.
 3. `POST /api/config/import` adalah endpoint transaksi Setup Awal 1-Langkah / impor file `jws_config.json` (`DynamicJsonDocument(6144)`): validasi `pins` dahulu (`400` jika tidak aman), baru simpan parameter sholat, pesan, audio, panel, pinout, WiFi, & Cloud. Hanya panggil `ESP.restart()` bila field hardware/panel/AP berubah.

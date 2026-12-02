@@ -319,3 +319,57 @@ export const DEFAULT_DOMAIN_SETTINGS: DomainCloudflareSettings = {
   lastCfSyncAt: null,
   lastCfStatus: null,
 };
+
+export const DEFAULT_MASJID_NAME = 'MASJID AL-JANNAH';
+
+function bersihkanNamaSsid(raw: string): string {
+  return raw
+    .replace(/[^\x20-\x7E]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^[ \-_]+/, '')
+    .replace(/[ \-_.']+$/, '');
+}
+
+/** Bentuk SSID AP default `<Nama Masjid/Mushola>_<Device_ID>` maks 31 karakter. */
+export function buildDefaultApSsid(masjidName: string, deviceId?: string): string {
+  const rawId = (deviceId || '').trim().toUpperCase();
+  const cleanId = rawId.length > 0 ? rawId : 'JWS-000000-0000';
+  const suffix = `_${cleanId}`;
+  const maxTotal = 31;
+  const maxPrefix = Math.max(4, maxTotal - suffix.length);
+
+  let prefix = bersihkanNamaSsid(masjidName || '');
+  if (!prefix) {
+    prefix = DEFAULT_MASJID_NAME;
+  }
+  if (prefix.length > maxPrefix) {
+    const upper = prefix.toUpperCase();
+    const semuaKapital = prefix.length > 1 && /[A-Z]/.test(prefix[1]);
+    const peta: Array<[string, string, string]> = [
+      ["MASJID JAMI' ", 'MSJ ', 'Msj '],
+      ['MASJID JAMI ', 'MSJ ', 'Msj '],
+      ['MASJID AGUNG ', 'MSJ ', 'Msj '],
+      ['MASJID RAYA ', 'MSJ ', 'Msj '],
+      ['MASJID ', 'MSJ ', 'Msj '],
+      ['MUSHOLLA ', 'MSH ', 'Msh '],
+      ['MUSHOLA ', 'MSH ', 'Msh '],
+      ['MUSALA ', 'MSH ', 'Msh '],
+      ['SURAU ', 'SR ', 'Sr '],
+      ['LANGGAR ', 'LG ', 'Lg '],
+    ];
+    for (const [src, kap, mix] of peta) {
+      if (upper.startsWith(src)) {
+        prefix = `${semuaKapital ? kap : mix}${prefix.slice(src.length)}`;
+        break;
+      }
+    }
+    prefix = bersihkanNamaSsid(prefix);
+  }
+  if (prefix.length > maxPrefix) {
+    prefix = bersihkanNamaSsid(prefix.slice(0, maxPrefix));
+  }
+  if (!prefix) {
+    prefix = 'JWS';
+  }
+  return `${prefix}${suffix}`.slice(0, maxTotal);
+}

@@ -154,7 +154,7 @@ class ConnectionStatusBanner extends StatelessWidget {
       accent = status.danger;
       icon = Icons.wifi_off_rounded;
       title = 'Belum Terhubung ke WiFi Controller';
-      desc = 'Sambungkan ponsel ke SSID AL_JANNAH_JWS atau IP ${jws.ipAddress}.';
+      desc = 'Sambungkan ponsel ke WiFi JWS (<Masjid>_JWS-... / AL_JANNAH_JWS) atau IP ${jws.ipAddress}.';
     } else if (!jws.isDataLoaded) {
       accent = status.warning;
       icon = Icons.sync_problem_rounded;

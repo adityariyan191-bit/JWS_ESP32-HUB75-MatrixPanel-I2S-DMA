@@ -151,8 +151,8 @@ JamDanMenit waktuMagrib;
 
 WiFiServer server(137);
 WiFiClient client;
-String ssid_str = "AL_JANNAH_JWS";
-String pw_str = "123456789";
+String ssid_str = DEFAULT_AP_SSID;
+String pw_str = DEFAULT_AP_PW;
 bool hide_ssid_val = false;
 IPAddress ip(11, 11, 11, 11);
 IPAddress netmask(255, 255, 255, 0);

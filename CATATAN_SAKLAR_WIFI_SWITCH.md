@@ -6,7 +6,7 @@ Dokumen ini mencatat mekanisme perpindahan mode WiFi **Single-Mode** (`JWS_MODE_
 
 ## 1. Prinsip Kerja Saat Ini
 
-1. **Awal Menyala Selalu Mode AP (`AL_JANNAH_JWS` / `11.11.11.11`)**:
+1. **Awal Menyala Selalu Mode AP (`<Nama Masjid/Mushola>_JWS-XXXXXX-XXXX` / `11.11.11.11`)**:
    - Pada `setup()` di `src/main.cpp`, firmware memuat kredensial WiFi dari NVS namespace `wifi_creds` melalui `loadWifiCreds()`.
    - Perangkat hanya masuk ke **`JWS_MODE_STA`** apabila seluruh syarat terpenuhi:
      - `hasStaCreds == true`

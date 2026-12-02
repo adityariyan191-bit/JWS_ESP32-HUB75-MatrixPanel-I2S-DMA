@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import type {
-  DeviceLicense,
-  FirmwareRelease,
-  LicenseTier,
-  PendingJwsConfig,
-  PortalUser,
-  SyncedDevice,
+import {
+  buildDefaultApSsid,
+  type DeviceLicense,
+  type FirmwareRelease,
+  type LicenseTier,
+  type PendingJwsConfig,
+  type PortalUser,
+  type SyncedDevice,
 } from '@jws/shared';
 import {
   CheckCircle2,
@@ -470,6 +471,9 @@ export function PortalWorkspaceTab({
                       {lic.deviceName}
                       {synced ? ` • FW ${synced.firmwareVersion} • Mode ${synced.mode || 'STA'}` : ''}
                     </div>
+                    <div className="muted mono" style={{ fontSize: '0.78rem', overflowWrap: 'anywhere' }}>
+                      SSID AP Default: {buildDefaultApSsid(lic.deviceName, lic.deviceId)}
+                    </div>
                     <div className="code-box mono">Activation Code: {lic.activationCode}</div>
                   </div>
                 );
@@ -526,6 +530,10 @@ export function PortalWorkspaceTab({
                 value={cfgMasjid}
                 onChange={(e) => setCfgMasjid(e.target.value)}
               />
+              <span className="muted mono" style={{ fontSize: '0.76rem', overflowWrap: 'anywhere' }}>
+                SSID AP Default:{' '}
+                {buildDefaultApSsid(cfgMasjid, selectedDevId || 'JWS-A4CF12-89B0')}
+              </span>
             </div>
             <div className="field">
               <label>Pesan Running Text Info 1</label>

@@ -61,7 +61,9 @@ class _WifiPageState extends State<WifiPage> {
       await _connect(item.ssid, savedPw);
       return;
     }
-    final defaultHint = item.ssid == JwsProtocol.defaultSsid ? JwsProtocol.defaultPassword : '';
+    final defaultHint = JwsProtocol.isJwsApSsid(item.ssid, knownSsid: widget.jws.settings.apSsid)
+        ? JwsProtocol.defaultPassword
+        : '';
     final pwCtrl = TextEditingController(text: defaultHint);
     final pw = await showDialog<String>(
       context: context,
@@ -219,7 +221,7 @@ class _WifiPageState extends State<WifiPage> {
             const SizedBox(height: 14),
             SectionCard(
               title: 'Pemindaian WiFi Sekitar',
-              subtitle: 'Pilih SSID controller (contoh: AL_JANNAH_JWS)',
+              subtitle: 'Pilih SSID controller (<Nama Masjid>_JWS-XXXXXX-XXXX atau AL_JANNAH_JWS)',
               trailing: FilledButton.icon(
                 onPressed: _scanning ? null : _scan,
                 icon: _scanning
@@ -241,8 +243,11 @@ class _WifiPageState extends State<WifiPage> {
                     )
                   : Column(
                       children: _networks.map((item) {
-                        final isTarget = item.ssid == JwsProtocol.defaultSsid ||
-                            item.ssid == jws.settings.apSsid;
+                        final isTarget = JwsProtocol.isJwsApSsid(
+                          item.ssid,
+                          knownSsid: jws.settings.apSsid,
+                        );
+                        final tagDevId = JwsProtocol.extractDeviceIdFromSsid(item.ssid);
                         final isCurrent = item.ssid == jws.connectedSsid;
 
                         return Container(
@@ -281,6 +286,7 @@ class _WifiPageState extends State<WifiPage> {
                             ),
                             subtitle: Text(
                               '${item.signalLabel} (${item.rssi} dBm) • ${item.secure ? "Terproteksi" : "Terbuka"}'
+                              '${tagDevId != null ? " • ID: $tagDevId" : ""}'
                               '${item.isSaved ? " • Sandi tersimpan" : ""}',
                             ),
                             trailing: Icon(

@@ -175,6 +175,37 @@ void main() {
       expect(reparsed.pins.switchPin, 35);
       expect(reparsed.pins.relay, 23);
       expect(JwsProtocol.setDisplayMode(3), 'YMD3');
+
+      final ssidMasjid = JwsProtocol.buildDefaultApSsid(
+        'MASJID AL-BAROKAH',
+        deviceId: 'jws-a4cf12-89b0',
+      );
+      expect(ssidMasjid, 'MSJ AL-BAROKAH_JWS-A4CF12-89B0');
+      expect(ssidMasjid.length, lessThanOrEqualTo(31));
+
+      final ssidMushola = JwsProtocol.buildDefaultApSsid(
+        'Mushola Nurul Iman',
+        deviceId: 'JWS-123456-ABCD',
+      );
+      expect(ssidMushola, 'Msh Nurul Iman_JWS-123456-ABCD');
+      expect(ssidMushola.length, lessThanOrEqualTo(31));
+
+      expect(
+        JwsProtocol.extractDeviceIdFromSsid(ssidMasjid),
+        'JWS-A4CF12-89B0',
+      );
+      expect(JwsProtocol.isJwsApSsid(ssidMasjid), isTrue);
+      expect(JwsProtocol.isJwsApSsid(JwsProtocol.defaultSsid), isTrue);
+      expect(JwsProtocol.isJwsApSsid('WiFi_Kantor'), isFalse);
+
+      final infoSsid = JwsDeviceInfo.fromJson({
+        'ssid': ssidMasjid,
+        'ap_custom': false,
+        'default_ap_ssid': ssidMasjid,
+      });
+      expect(infoSsid.ssid, ssidMasjid);
+      expect(infoSsid.apCustom, isFalse);
+      expect(infoSsid.defaultApSsid, ssidMasjid);
     });
   });
 

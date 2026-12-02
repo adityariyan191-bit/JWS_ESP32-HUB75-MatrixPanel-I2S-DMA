@@ -34,7 +34,8 @@ export function SyncTab({ manifest }: Props) {
           </div>
           <p className="muted" style={{ fontSize: '0.88rem', margin: 0 }}>
             Saat awal menyala tanpa kredensial router, ESP32 membuka hotspot{' '}
-            <code className="mono">AL_JANNAH_JWS</code> (<code className="mono">11.11.11.11</code>)
+            <code className="mono">&lt;Nama Masjid&gt;_JWS-XXXXXX-XXXX</code> (warisan:{' '}
+            <code className="mono">AL_JANNAH_JWS</code>, <code className="mono">11.11.11.11</code>)
             tanpa <code className="mono">WIFI_AP_STA</code> agar RAM stabil. Simpan WiFi lewat{' '}
             <code className="mono">POST /api/wifi</code> lalu restart untuk berpindah ke Mode STA.
           </p>

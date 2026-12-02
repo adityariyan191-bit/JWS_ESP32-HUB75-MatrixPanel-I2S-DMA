@@ -31,7 +31,10 @@
 #define JWS_CONFIG_PATH "/jws_config.json"
 #define JWS_CONFIG_TMP_PATH "/jws_config.tmp"
 
-#define DEFAULT_AP_SSID "AL_JANNAH_JWS"
+#ifndef DEFAULT_MASJID_NAME
+#define DEFAULT_MASJID_NAME "MASJID AL-JANNAH"
+#endif
+#define DEFAULT_AP_SSID "AL_JANNAH_JWS" // Fallback warisan bila SSID default belum dibentuk
 #define DEFAULT_AP_PW "123456789"
 #define DEFAULT_CLOUD_URL "https://jws.aljannah.my.id"
 

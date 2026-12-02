@@ -36,7 +36,7 @@ Aturan ini berlaku untuk seluruh monorepo **JWS Al-JANNAH** (Firmware ESP32 + An
 
 ### 3.1 Arsitektur Firmware (ESP32)
 - **Mode Tunggal Aktif (Awal Mode AP -> Konfigurasi WiFi -> Restart -> Mode STA)**:
-  - Dilarang memakai `WIFI_AP_STA` bersamaan. Saat awal nyala (belum ada `sta_ssid` atau `sta_mode == false`), ESP32 selalu menyala dalam **Mode AP (`AL_JANNAH_JWS` / `11.11.11.11`)**.
+  - Dilarang memakai `WIFI_AP_STA` bersamaan. Saat awal nyala (belum ada `sta_ssid` atau `sta_mode == false`), ESP32 selalu menyala dalam **Mode AP (`<Nama Masjid/Mushola>_JWS-XXXXXX-XXXX` / `11.11.11.11`, fallback `AL_JANNAH_JWS`)**.
   - `POST /api/wifi` dan `POST /api/wifi/config` menyimpan kredensial router (`sta_ssid`, `sta_pw`, `has_creds = true`, `sta_mode = true`) ke NVS `wifi_creds` dan mengembalikan `200 OK` (hanya restart bila `restart_now` diminta atau lewat `POST /api/wifi/mode`, `ZRB`/`ZST`, atau cabut-colok daya).
   - Setelah direstart dengan kredensial valid (`sta_mode = true`), ESP32 otomatis masuk **Mode STA (Sinkron Web)**. Bila kredensial baru gagal tersambung `>= 45 detik` (`sta_ok == false`), ESP32 otomatis fallback ke Mode AP agar tidak terkunci. Tombol fisik `BOOT` (`GPIO 0`, tahan `>= 3 detik` saat STA) atau `POST /api/wifi/mode` (`ZAP`) juga dapat memulihkan Mode AP kapan saja.
 - **Penyimpanan Terpisah (NVS + LittleFS + Cermin EEPROM)**:

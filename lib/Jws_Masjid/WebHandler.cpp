@@ -99,10 +99,24 @@ void handlePostWifiConfig() {
     creds.staModeEnabled = wantSta && creds.hasStaCreds;
     changed = true;
   }
-  if (doc.containsKey("ap_ssid")) {
+  const String autoSsid = bangunSsidDefaultJws(bacaNamaMasjidAktif(), licenseManager.getDeviceId());
+  const bool mintaAuto =
+      doc.containsKey("ap_ssid_auto") &&
+      ((doc["ap_ssid_auto"].as<int>() == 1) || (doc["ap_ssid_auto"].as<bool>() == true));
+  if (mintaAuto) {
+    creds.apSsid = autoSsid;
+    creds.apCustom = false;
+    changed = true;
+  } else if (doc.containsKey("ap_ssid")) {
     String s = doc["ap_ssid"].as<String>();
     s.trim();
-    if (s.length() > 0) creds.apSsid = s;
+    if (s.length() == 0) {
+      creds.apSsid = autoSsid;
+      creds.apCustom = false;
+    } else {
+      creds.apSsid = s;
+      creds.apCustom = (s != autoSsid && s != DEFAULT_AP_SSID);
+    }
     changed = true;
   }
   if (doc.containsKey("ap_pw")) {
@@ -121,13 +135,15 @@ void handlePostWifiConfig() {
     beepFeedback(80);
     const char *activeStr = (gpioSwitch.initialMode() == JWS_MODE_STA) ? "STA" : "AP";
     const char *nextStr = (creds.hasStaCreds && creds.staModeEnabled) ? "STA" : "AP";
-    Serial.printf("WiFi creds saved to NVS (active=%s, next=%s, sta_ssid=%s)\n",
-                  activeStr, nextStr, creds.staSsid.c_str());
+    Serial.printf("WiFi creds saved to NVS (active=%s, next=%s, ap_ssid=%s, sta_ssid=%s)\n",
+                  activeStr, nextStr, creds.apSsid.c_str(), creds.staSsid.c_str());
 
-    StaticJsonDocument<256> resp;
+    StaticJsonDocument<384> resp;
     resp["status"] = "saved";
     resp["mode"] = activeStr;
     resp["next_boot_mode"] = nextStr;
+    resp["ssid"] = creds.apSsid;
+    resp["ap_custom"] = creds.apCustom ? 1 : 0;
     resp["sta_mode"] = creds.staModeEnabled ? 1 : 0;
     resp["restart_required"] = (strcmp(activeStr, nextStr) != 0);
     resp["restarting"] = restartNow;
@@ -318,7 +334,7 @@ void handlePostSystem() {
 }
 
 void handleGetInfo() {
-  DynamicJsonDocument doc(1280);
+  DynamicJsonDocument doc(1536);
   WifiCreds wc;
   loadWifiCreds(wc);
   String cloudUrl;
@@ -334,6 +350,8 @@ void handleGetInfo() {
   doc["flash_size"] = ESP.getFlashChipSize();
 
   doc["ssid"] = wc.apSsid;
+  doc["ap_custom"] = wc.apCustom;
+  doc["default_ap_ssid"] = bangunSsidDefaultJws(bacaNamaMasjidAktif(), licenseManager.getDeviceId());
   doc["sta_ssid"] = wc.staSsid;
   doc["has_wifi_creds"] = wc.hasStaCreds;
   doc["mode"] = (gpioSwitch.initialMode() == JWS_MODE_STA) ? "STA" : "AP";

@@ -1,10 +1,83 @@
 class JwsProtocol {
   static const String defaultSsid = 'AL_JANNAH_JWS';
+  static const String defaultMasjidName = 'MASJID AL-JANNAH';
   static const String defaultPassword = '123456789';
   static const String defaultIp = '11.11.11.11';
   static const int defaultPort = 137;
   static const int tcpConnectTimeoutMs = 5000;
   static const int tcpReadTimeoutMs = 3000;
+
+  static final RegExp deviceIdPattern = RegExp(
+    r'JWS-[0-9A-F]{6}-[0-9A-F]{4}',
+    caseSensitive: false,
+  );
+
+  static String? extractDeviceIdFromSsid(String ssid) {
+    final m = deviceIdPattern.firstMatch(ssid);
+    return m?.group(0)?.toUpperCase();
+  }
+
+  static bool isJwsApSsid(String ssid, {String? knownSsid}) {
+    final clean = ssid.trim();
+    if (clean.isEmpty) return false;
+    if (clean == defaultSsid) return true;
+    if (knownSsid != null && knownSsid.isNotEmpty && clean == knownSsid) return true;
+    return deviceIdPattern.hasMatch(clean);
+  }
+
+  static String _bersihkanNamaSsid(String raw) {
+    return raw
+        .replaceAll(RegExp(r'[^\x20-\x7E]'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .replaceAll(RegExp(r'^[ \-_]+'), '')
+        .replaceAll(RegExp(r"[ \-_.']+$"), '');
+  }
+
+  /// Membentuk SSID AP default `<Nama Masjid/Mushola>_<Device_ID>` maks 31 karakter.
+  static String buildDefaultApSsid(String masjidName, {String? deviceId}) {
+    final rawId = (deviceId ?? '').trim().toUpperCase();
+    final cleanId = rawId.isNotEmpty ? rawId : 'JWS-000000-0000';
+    final suffix = '_$cleanId';
+    const maxTotal = 31;
+    final maxPrefix = (maxTotal - suffix.length) < 4 ? 4 : (maxTotal - suffix.length);
+
+    var prefix = _bersihkanNamaSsid(masjidName);
+    if (prefix.isEmpty) {
+      prefix = defaultMasjidName;
+    }
+    if (prefix.length > maxPrefix) {
+      final upper = prefix.toUpperCase();
+      final semuaKapital =
+          prefix.length > 1 && prefix.codeUnitAt(1) >= 65 && prefix.codeUnitAt(1) <= 90;
+      const peta = <List<String>>[
+        ["MASJID JAMI' ", 'MSJ ', 'Msj '],
+        ['MASJID JAMI ', 'MSJ ', 'Msj '],
+        ['MASJID AGUNG ', 'MSJ ', 'Msj '],
+        ['MASJID RAYA ', 'MSJ ', 'Msj '],
+        ['MASJID ', 'MSJ ', 'Msj '],
+        ['MUSHOLLA ', 'MSH ', 'Msh '],
+        ['MUSHOLA ', 'MSH ', 'Msh '],
+        ['MUSALA ', 'MSH ', 'Msh '],
+        ['SURAU ', 'SR ', 'Sr '],
+        ['LANGGAR ', 'LG ', 'Lg '],
+      ];
+      for (final row in peta) {
+        if (upper.startsWith(row[0])) {
+          prefix = '${semuaKapital ? row[1] : row[2]}${prefix.substring(row[0].length)}';
+          break;
+        }
+      }
+      prefix = _bersihkanNamaSsid(prefix);
+    }
+    if (prefix.length > maxPrefix) {
+      prefix = _bersihkanNamaSsid(prefix.substring(0, maxPrefix));
+    }
+    if (prefix.isEmpty) {
+      prefix = 'JWS';
+    }
+    final combined = '$prefix$suffix';
+    return combined.length > maxTotal ? combined.substring(0, maxTotal) : combined;
+  }
 
   static String setLatitude(double lat) => 'YLA${lat.toStringAsFixed(6)}';
   static String setLongitude(double lon) => 'YLO${lon.toStringAsFixed(6)}';

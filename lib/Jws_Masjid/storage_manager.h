@@ -7,6 +7,7 @@ struct WifiCreds {
   String apSsid = DEFAULT_AP_SSID;
   String apPassword = DEFAULT_AP_PW;
   bool hideSsid = false;
+  bool apCustom = false; // false = otomatis mengikuti Nama Masjid + ID Aktivasi
   String staSsid;
   String staPassword;
   bool hasStaCreds = false;
@@ -14,6 +15,8 @@ struct WifiCreds {
   bool staVerifiedOk = false;  // true setelah pernah sukses terhubung ke router
 };
 
+String bacaNamaMasjidAktif();
+String bangunSsidDefaultJws(const String &namaMasjid, const String &deviceId);
 bool beginStorage();
 void loadWifiCreds(WifiCreds &out);
 bool saveWifiCreds(const WifiCreds &in, bool mirrorEeprom = true);
