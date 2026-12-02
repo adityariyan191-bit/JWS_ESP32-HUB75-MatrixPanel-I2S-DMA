@@ -5,7 +5,7 @@ import '../state/jws_controller.dart';
 import '../theme/app_theme.dart';
 import 'common_widgets.dart';
 
-/// Kartu pemilih & pratinjau Multi-Mode Tampilan Panel LED HUB75 (0..5).
+/// Kartu pemilih & pratinjau Multi-Mode Tampilan Panel LED HUB75 (0..6).
 class DisplayModeSelectorCard extends StatelessWidget {
   final JwsController jws;
 
@@ -34,7 +34,7 @@ class DisplayModeSelectorCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final activeId = jws.settings.displayMode.clamp(0, 5);
+    final activeId = jws.settings.displayMode.clamp(0, 6);
     final activeOpt = JwsDisplayModeOption.presets[activeId];
     final masjidName = jws.settings.messages['n_masjid']?.trim().isNotEmpty == true
         ? jws.settings.messages['n_masjid']!.trim()
@@ -97,6 +97,7 @@ class DisplayModeSelectorCard extends StatelessWidget {
       3 => Icons.mosque_rounded,
       4 => Icons.nightlight_round,
       5 => Icons.autorenew_rounded,
+      6 => Icons.access_time_filled_rounded,
       _ => Icons.view_quilt_rounded,
     };
   }
@@ -331,6 +332,72 @@ class _LedModePreview extends StatelessWidget {
                             ],
                           ),
                         ),
+                      ] else if (effective == 6) ...[
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            RichText(
+                              text: const TextSpan(
+                                style: TextStyle(
+                                  fontFamily: 'monospace',
+                                  fontSize: 21,
+                                  fontWeight: FontWeight.w900,
+                                  height: 1.0,
+                                ),
+                                children: [
+                                  TextSpan(text: '15', style: TextStyle(color: Color(0xFFFF3333))),
+                                  TextSpan(text: ':', style: TextStyle(color: Color(0xFFFACC15))),
+                                  TextSpan(text: '13', style: TextStyle(color: Color(0xFFFF3333))),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: const [
+                                        Text(
+                                          'ASHAR',
+                                          style: TextStyle(
+                                            color: Color(0xFF4ADE80),
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                        SizedBox(width: 6),
+                                        Text(
+                                          '15:14',
+                                          style: TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    masjidName.toUpperCase(),
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      color: Color(0xFF22D3EE),
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
                       ] else ...[
                         const Wrap(
                           alignment: WrapAlignment.spaceBetween,
@@ -369,7 +436,7 @@ class _LedModePreview extends StatelessWidget {
               const Padding(
                 padding: EdgeInsets.only(top: 5),
                 child: Text(
-                  'AUTO CYCLE: Bergantian otomatis Mode 0 -> 1 -> 2 -> 3 tiap 20 detik',
+                  'AUTO CYCLE: Bergantian otomatis Mode 0, 1, 2, 3, 6 tiap 20 detik',
                   style: TextStyle(color: Color(0xFFFDBA21), fontSize: 9.5),
                 ),
               ),

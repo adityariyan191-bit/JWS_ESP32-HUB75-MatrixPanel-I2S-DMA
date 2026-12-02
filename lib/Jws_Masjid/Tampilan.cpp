@@ -29,7 +29,7 @@ uint8_t getDisplayMode() {
 }
 
 void setDisplayMode(uint8_t mode) {
-  gDisplayMode = (mode <= 5) ? mode : 0;
+  gDisplayMode = (mode <= 6) ? mode : 0;
 }
 
 enum GayaKaligrafiSisi : uint8_t {
@@ -622,6 +622,69 @@ static void gambarModeMinimalisMalam(uint16_t W, uint16_t H) {
   }
 }
 
+// Mode 6 (bagian 1): Jam merah penuh 30px + titik dua kuning berkedip (digambar setelah teks agar marquee terpotong rapi)
+static void gambarJamBesarPenuh(uint16_t W, uint16_t H) {
+  if (W < 120) return;
+  Disp->fillRect(0, 0, 57, H, HITAM);
+  const int16_t yBase = (H >= 48) ? (int16_t)(H / 2 + 16) : 33;
+  const int16_t yTop = yBase - 32;
+  const uint16_t warnaTitik = (now.Second() % 2 == 0) ? HITAM : KUNING;
+  Disp->fillRect(26, yTop + 9, 3, 1, warnaTitik);
+  Disp->fillRect(27, yTop + 8, 1, 3, warnaTitik);
+  Disp->fillRect(26, yTop + 20, 3, 1, warnaTitik);
+  Disp->fillRect(27, yTop + 19, 1, 3, warnaTitik);
+
+  char jam[3], menit[3];
+  snprintf(jam, sizeof(jam), "%02u", now.Hour() % 100);
+  snprintf(menit, sizeof(menit), "%02u", now.Minute() % 100);
+  Disp->setFont(&Angka_6x15);
+  Disp->setTextSize(2);
+  Disp->setTextColor(MERAH);
+  const int16_t xDigit[4] = {0, 13, 30, 43};
+  const char chrDigit[4] = {jam[0], jam[1], menit[0], menit[1]};
+  for (int i = 0; i < 4; i++) {
+    Disp->setCursor(xDigit[i], yBase);
+    Disp->print(chrDigit[i]);
+  }
+  Disp->setTextSize(1);
+}
+
+// Mode 6 (bagian 2): Baris atas kanan "ASHAR 15:14" hijau-putih tanpa kaligrafi sisi
+static void gambarModeJamBesarInfoTop(uint16_t W, uint16_t H) {
+  const int16_t rx = 57;
+  const int16_t rw = (int16_t)W - rx;
+  const uint16_t yBatas = (H >= 48) ? (H - 15) : 15;
+  Disp->fillRect(rx, 0, rw, yBatas, HITAM);
+
+  char namaS[6], jamS[8], sisaS[12];
+  uint8_t nextIdx = cariJadwalBerikutnya(namaS, sizeof(namaS), jamS, sizeof(jamS), sisaS, sizeof(sisaS));
+  const char *nama = namaPenuhUntukIdx(nextIdx);
+  char gabung[16];
+  snprintf(gabung, sizeof(gabung), "%s %s", nama, jamS);
+
+  Disp->setFont(&Font5x78pt7b);
+  if (rw >= 132) Disp->setTextSize(2);
+  else Disp->setTextSize(1, 2);
+
+  int16_t x1, y1;
+  uint16_t tw = 0, th = 0;
+  Disp->getTextBounds(gabung, 0, 0, &x1, &y1, &tw, &th);
+  if ((int16_t)tw > rw) {
+    nama = namaS;
+    snprintf(gabung, sizeof(gabung), "%s %s", nama, jamS);
+    Disp->getTextBounds(gabung, 0, 0, &x1, &y1, &tw, &th);
+  }
+  const int16_t tx = rx + (int16_t)max(0, ((int)rw - (int)tw) / 2);
+  const int16_t yAtas = (H >= 48) ? (int16_t)(H / 2 - 2) : 13;
+  Disp->setCursor(tx, yAtas);
+  Disp->setTextColor(HIJAU);
+  Disp->print(nama);
+  Disp->print(' ');
+  Disp->setTextColor(PUTIH);
+  Disp->print(jamS);
+  Disp->setTextSize(1);
+}
+
 void segarkanCacheTampilan() {
   for (int i = 0; i < 6; i++) {
     gCachePesan[i].valid = false;
@@ -760,8 +823,9 @@ void informasi(int address, int style_addr, int DrawAdd) {
   const uint16_t W = Disp->width();
   const uint16_t H = Disp->height();
   Disp->setTextWrap(false);
+  static const uint8_t kSiklusAuto[5] = {0, 1, 2, 3, 6};
   const uint8_t modeEfektif = (gDisplayMode == 5)
-      ? (uint8_t)((millis() / 20000UL) % 4)
+      ? kSiklusAuto[(millis() / 20000UL) % 5]
       : gDisplayMode;
   const uint8_t gayaEfektif =
       (modeEfektif == 1) ? SISI_BINGKAI_EMAS
@@ -772,17 +836,27 @@ void informasi(int address, int style_addr, int DrawAdd) {
   if ((modeEfektif == 0 || modeEfektif == 1 || modeEfektif == 3) && W >= 120) {
     areaLeft = margin;
     areaRight = (int16_t)W - margin;
+  } else if (modeEfektif == 6 && W >= 120) {
+    areaLeft = 57;
   }
   const int16_t areaW = max((int16_t)16, (int16_t)(areaRight - areaLeft));
 
-  // Mode 2 (Multi-Jadwal) pada H=32 hanya menyisakan 8px bawah; pakai Font5x7 jika bawaan Tahoma8
-  const uint8_t effFont = (modeEfektif == 2 && H <= 32 && W >= 120 && style.font == 1) ? 3 : style.font;
-  const uint8_t effSz = (H <= 32 && (style.font == 1 || (modeEfektif == 2 && W >= 120))) ? 1 : style.size;
-  if (!teksKosong && (effFont != style.font || effSz != style.size)) {
+  // Mode 2 & Mode 6 (jam besar penuh) pada H<=32 memakai Font5x7 agar bebas terpotong
+  const bool modeJamBesar = (modeEfektif == 6 && W >= 120);
+  const uint8_t effFont = ((modeEfektif == 2 && style.font == 1) || modeJamBesar) && H <= 32 && W >= 120
+                              ? 3
+                              : style.font;
+  const uint8_t effSz = (H <= 32 && (style.font == 1 || ((modeEfektif == 2 || modeJamBesar) && W >= 120)))
+                            ? 1
+                            : style.size;
+  const uint8_t effSzY = (modeJamBesar && H <= 32) ? 2 : effSz;
+  if (!teksKosong && (effFont != style.font || effSz != style.size || effSzY != effSz)) {
     int16_t x1, y1;
     uint16_t h;
     pilihFontPesan(effFont, effSz);
+    if (effSzY != effSz) Disp->setTextSize(effSz, effSzY);
     Disp->getTextBounds(teksPtr, 0, 0, &x1, &y1, &w, &h);
+    if (effSzY != effSz) Disp->setTextSize(1);
   }
 
   int16_t cursorX = areaLeft;
@@ -831,6 +905,15 @@ void informasi(int address, int style_addr, int DrawAdd) {
   } else if (modeEfektif == 4) {
     gambarModeMinimalisMalam(W, H);
     gambarTeks = false;
+  } else if (modeEfektif == 6) {
+    if (W < 120) {
+      gambarModeMinimalisMalam(W, H);
+      gambarTeks = false;
+    } else {
+      gambarModeJamBesarInfoTop(W, H);
+      uint16_t yTop = (H >= 48) ? (H - 14) : 15;
+      Disp->fillRect(areaLeft, yTop, areaW, H - yTop, HITAM);
+    }
   } else {
     if (W < 120) {
       if (H < 48) {
@@ -851,10 +934,12 @@ void informasi(int address, int style_addr, int DrawAdd) {
 
   if (gambarTeks) {
     pilihFontPesan(effFont, effSz);
-    Disp->setTextColor((modeEfektif <= 1 && style.color == KUNING) ? CIAN : style.color);
+    if (effSzY != effSz) Disp->setTextSize(effSz, effSzY);
+    Disp->setTextColor(((modeEfektif <= 1 || modeEfektif == 6) && style.color == KUNING) ? CIAN : style.color);
     int16_t yBase = (int16_t)(H - 1);
     if (H <= 32) {
       if (modeEfektif == 2 && W >= 120) yBase = 30; // Baris teks 24..30 tepat di bawah garis y=23
+      else if (modeJamBesar) yBase = 28;
       else if (effFont == 1) yBase = (modeEfektif == 0) ? 28 : 29;
       else if (effFont == 0) yBase = 28;
       else yBase = (effSz > 1) ? 30 : 27;
@@ -865,6 +950,7 @@ void informasi(int address, int style_addr, int DrawAdd) {
       Disp->setCursor(cursorX + 1, yBase);
       Disp->print(teksPtr);
     }
+    if (effSzY != effSz) Disp->setTextSize(1);
   }
   if (modeEfektif == 0) {
     if (W < 120) {
@@ -876,6 +962,8 @@ void informasi(int address, int style_addr, int DrawAdd) {
     gambarKaligrafiSisi(W, H, SISI_BINGKAI_EMAS, MASK_KEDUA);
   } else if (modeEfektif == 3) {
     gambarKaligrafiSisi(W, H, SISI_KUFI_BIRU, MASK_KEDUA);
+  } else if (modeEfektif == 6 && W >= 120) {
+    gambarJamBesarPenuh(W, H);
   }
 }
 

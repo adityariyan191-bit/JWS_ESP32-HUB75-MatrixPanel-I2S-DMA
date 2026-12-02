@@ -605,6 +605,7 @@ export function PortalWorkspaceTab({
                 <option value="3">3 — Kufi Biru &amp; Petugas Jum&apos;at</option>
                 <option value="4">4 — Minimalis Malam</option>
                 <option value="5">5 — Otomatis Bergantian (Auto Cycle)</option>
+                <option value="6">6 — Jam Besar &amp; Info (Tanpa Kaligrafi)</option>
               </select>
             </div>
             {cfgBundleExtra?.pcb_config && (

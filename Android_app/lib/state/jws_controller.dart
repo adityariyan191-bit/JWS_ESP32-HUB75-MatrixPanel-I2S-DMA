@@ -369,9 +369,9 @@ class JwsController extends ChangeNotifier {
     await client.sendCommand(JwsProtocol.setBrightness(clamped));
   }
 
-  /// Mengubah mode tata letak panel LED (0..5) secara instan lewat TCP:137 atau HTTP:80.
+  /// Mengubah mode tata letak panel LED (0..6) secara instan lewat TCP:137 atau HTTP:80.
   Future<void> setDisplayMode(int mode) async {
-    final clamped = mode.clamp(0, 5);
+    final clamped = mode.clamp(0, 6);
     _settings = _settings.copyWith(displayMode: clamped);
     notifyListeners();
     try {

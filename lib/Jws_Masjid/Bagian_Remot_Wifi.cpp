@@ -239,7 +239,7 @@ void OpenCon() {
       }
     }
     if (c1 == 'M' && c2 == 'D') {
-      uint8_t mode = (uint8_t)constrain((int)strtol(arg, nullptr, 10), 0, 5);
+      uint8_t mode = (uint8_t)constrain((int)strtol(arg, nullptr, 10), 0, 6);
       EEPROM.put(966, mode);
       EEPROM.commit();
       setDisplayMode(mode);
@@ -406,7 +406,7 @@ void SavePrm() {
   }
 
   uint8_t dm = EEPROMReadint(966);
-  setDisplayMode(dm <= 5 ? dm : 0);
+  setDisplayMode(dm <= 6 ? dm : 0);
   segarkanCacheTampilan();
   update_All_data();
 }

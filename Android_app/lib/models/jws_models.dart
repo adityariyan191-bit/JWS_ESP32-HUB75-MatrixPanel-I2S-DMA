@@ -678,7 +678,12 @@ class JwsDisplayModeOption {
     JwsDisplayModeOption(
       id: 5,
       label: 'Otomatis',
-      description: 'Berganti otomatis mode 0 -> 1 -> 2 -> 3 tiap 20 detik',
+      description: 'Berganti otomatis mode 0, 1, 2, 3, 6 tiap 20 detik',
+    ),
+    JwsDisplayModeOption(
+      id: 6,
+      label: 'Jam Besar & Info',
+      description: 'Jam merah tinggi penuh, jadwal berikutnya & info masjid tanpa kaligrafi sisi',
     ),
   ];
 }
@@ -689,7 +694,7 @@ class JwsSettings {
   final double altitude;
   final double timezone;
   final int brightness; // 0..255
-  final int displayMode; // 0..5 mode tampilan panel LED
+  final int displayMode; // 0..6 mode tampilan panel LED
   final int ihyati;
   final int koreksiHijriah;
   final bool buzzer;
@@ -852,7 +857,7 @@ class JwsSettings {
       altitude: (json['altitude'] as num?)?.toDouble() ?? 10.0,
       timezone: (tz != null && tz != 0.0) ? tz : 7.0,
       brightness: ((json['kecerahan'] as num?)?.toInt() ?? 220).clamp(0, 255),
-      displayMode: ((json['display_mode'] as num?)?.toInt() ?? 0).clamp(0, 5),
+      displayMode: ((json['display_mode'] as num?)?.toInt() ?? 0).clamp(0, 6),
       ihyati: ((json['ihyati'] as num?)?.toInt() ?? 2).clamp(0, 15),
       koreksiHijriah: ((json['ch'] as num?)?.toInt() ?? 0),
       buzzer: ((json['buzzer'] as num?)?.toInt() ?? 1) == 1,
