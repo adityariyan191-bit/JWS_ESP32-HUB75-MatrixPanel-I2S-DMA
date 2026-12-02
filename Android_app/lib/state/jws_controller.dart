@@ -337,6 +337,18 @@ class JwsController extends ChangeNotifier {
     await client.sendCommand(JwsProtocol.setBrightness(clamped));
   }
 
+  /// Mengubah mode tata letak panel LED (0..5) secara instan lewat TCP:137 atau HTTP:80.
+  Future<void> setDisplayMode(int mode) async {
+    final clamped = mode.clamp(0, 5);
+    _settings = _settings.copyWith(displayMode: clamped);
+    notifyListeners();
+    try {
+      await client.sendCommand(JwsProtocol.setDisplayMode(clamped));
+    } catch (_) {
+      await client.saveSettings({'display_mode': clamped});
+    }
+  }
+
   Future<void> togglePower() async {
     await client.sendCommand(JwsProtocol.togglePower);
   }
@@ -912,6 +924,7 @@ class JwsController extends ChangeNotifier {
           'updatedBy': 'android',
           'settingsSnapshot': {
             'kecerahan': _settings.brightness,
+            'display_mode': _settings.displayMode,
             'iqom1': _settings.iqomSubuh,
             'iqom4': _settings.iqomDzuhur,
             'iqom5': _settings.iqomAshar,

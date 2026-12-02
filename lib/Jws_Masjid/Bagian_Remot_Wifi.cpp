@@ -334,6 +334,12 @@ void OpenCon() {
     } else if (wifi.substring(1, 3).equals("MT")) {
       eeadd = 96;
       eeput = 1;
+    } else if (wifi.substring(1, 3).equals("MD")) {
+      uint8_t mode = (uint8_t)constrain(wifi.substring(3, wifi.length()).toInt(), 0, 5);
+      EEPROM.put(966, mode);
+      EEPROM.commit();
+      setDisplayMode(mode);
+      saveJwsConfigToLittleFs();
     } else if (wifi.substring(1, 3).equals("MP")) { // Perintah putar MP3
       int trackNumber = wifi.substring(3, wifi.length()).toInt();
       myDFPlayer.play(trackNumber);
@@ -454,6 +460,8 @@ void SavePrm() {
   Prm.k6 = EEPROMReadint(34);
   Prm.k7 = EEPROMReadint(35);
   Prm.MT = EEPROMReadint(96);
+  uint8_t dm = EEPROMReadint(966);
+  setDisplayMode(dm <= 5 ? dm : 0);
   segarkanCacheTampilan();
   update_All_data();
 }

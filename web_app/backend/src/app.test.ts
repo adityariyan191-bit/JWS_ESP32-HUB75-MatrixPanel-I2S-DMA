@@ -197,6 +197,7 @@ test('API backend mendukung RBAC 3 peran, lisensi HMAC, alur DRAFT->PUBLISHED, d
       body: JSON.stringify({
         n_masjid: 'MASJID AL-JANNAH PUSAT',
         iqom1: 12,
+        display_mode: 2,
         pcb_config: 5,
         pins: { r1: 2, switch_pin: 34 },
       }),
@@ -209,10 +210,11 @@ test('API backend mendukung RBAC 3 peran, lisensi HMAC, alur DRAFT->PUBLISHED, d
       body: JSON.stringify({ deviceId: 'JWS-A4CF12-89B0', firmwareVersion: 'v1.6.0', mode: 'STA' }),
     });
     const syncBody1 = (await espSync1.json()) as {
-      pendingConfig: { n_masjid: string; pcb_config?: number; configVersion: number } | null;
+      pendingConfig: { n_masjid: string; display_mode?: number; pcb_config?: number; configVersion: number } | null;
       license: { licensed: boolean; revoked: boolean; activationCode: string | null };
     };
     assert.equal(syncBody1.pendingConfig?.n_masjid, 'MASJID AL-JANNAH PUSAT');
+    assert.equal(syncBody1.pendingConfig?.display_mode, 2);
     assert.equal(syncBody1.pendingConfig?.pcb_config, 5);
     assert.equal(syncBody1.license?.licensed, true);
     assert.equal(syncBody1.license?.activationCode, license.activationCode);

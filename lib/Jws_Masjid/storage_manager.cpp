@@ -513,6 +513,7 @@ void populateJwsConfigJson(JsonDocument &doc, bool includeNetwork) {
   doc["buzzer"] = Prm.buzzer;
   doc["SO"] = Prm.SO;
   doc["JM"] = Prm.JM;
+  doc["display_mode"] = getDisplayMode();
 
   doc["iqom1"] = Iqomah[1];
   doc["iqom4"] = Iqomah[4];
@@ -691,6 +692,11 @@ bool applyJsonSettingsPatch(
     Prm.JM = doc["JM"].as<uint8_t>();
     EEPROM.put(24, Prm.JM);
   }
+  if (doc.containsKey("display_mode")) {
+    uint8_t mode = (uint8_t)constrain(doc["display_mode"].as<int>(), 0, 5);
+    EEPROM.put(966, mode);
+    setDisplayMode(mode);
+  }
 
   if (doc.containsKey("iqom1")) { Iqomah[1] = doc["iqom1"].as<uint8_t>(); EEPROM.put(26, Iqomah[1]); }
   if (doc.containsKey("iqom4")) { Iqomah[4] = doc["iqom4"].as<uint8_t>(); EEPROM.put(27, Iqomah[4]); }
@@ -857,6 +863,8 @@ void loadDefaultConfig() {
   writeEepromFixedString(400, 140, "Matikan atau senyapkan ponsel Anda");
   writeEepromFixedString(630, 70, "Ayo Sholat");
   writeEepromFixedString(710, 70, "Ayo Jumatan");
+  EEPROM.put(966, (uint8_t)0);
+  setDisplayMode(0);
   EEPROM.commit();
   SavePrm();
   saveJwsConfigToLittleFs();

@@ -742,6 +742,9 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
       ...(typeof body.kecerahan === 'number'
         ? { kecerahan: Math.max(5, Math.min(255, body.kecerahan)) }
         : {}),
+      ...(typeof body.display_mode === 'number'
+        ? { display_mode: Math.max(0, Math.min(5, Math.trunc(body.display_mode))) }
+        : {}),
       ...(typeof body.latitude === 'number' ? { latitude: body.latitude } : {}),
       ...(typeof body.longitude === 'number' ? { longitude: body.longitude } : {}),
       ...(typeof body.altitude === 'number' ? { altitude: body.altitude } : {}),

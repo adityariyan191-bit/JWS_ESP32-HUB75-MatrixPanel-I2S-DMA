@@ -157,7 +157,7 @@ void main() {
       const customPins = JwsPinoutConfig(switchPin: 35, relay: 23, buzz: 12);
       expect(customPins.validate(strictConflict: true), isNull);
 
-      final settings = const JwsSettings(pcbConfig: 5, pins: customPins);
+      final settings = const JwsSettings(pcbConfig: 5, pins: customPins, displayMode: 2);
       final rawJson = settings.toConfigJson(
         audio: JwsAudioSettings.defaults(),
         staSsid: 'RouterMasjid',
@@ -165,13 +165,16 @@ void main() {
         autoOta: true,
       );
       expect(rawJson['pcb_config'], 5);
+      expect(rawJson['display_mode'], 2);
       expect((rawJson['pins'] as Map)['switch_pin'], 35);
       expect(rawJson['sta_ssid'], 'RouterMasjid');
 
       final reparsed = JwsSettings.fromJson(rawJson);
       expect(reparsed.pcbConfig, 5);
+      expect(reparsed.displayMode, 2);
       expect(reparsed.pins.switchPin, 35);
       expect(reparsed.pins.relay, 23);
+      expect(JwsProtocol.setDisplayMode(3), 'YMD3');
     });
   });
 

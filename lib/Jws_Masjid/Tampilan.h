@@ -27,5 +27,7 @@ void check_azzan();
 void drawQori(int DrawAdd);
 void drawTarkhim(int DrawAdd);
 void segarkanCacheTampilan(); // Invalidasi cache teks & gaya tampilan di RAM
+uint8_t getDisplayMode();     // Ambil mode tampilan panel LED aktif (0..5)
+void setDisplayMode(uint8_t mode); // Atur mode tampilan panel LED (0..5)
 
  

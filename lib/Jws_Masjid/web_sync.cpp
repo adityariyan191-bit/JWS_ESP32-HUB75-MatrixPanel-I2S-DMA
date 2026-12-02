@@ -1,6 +1,7 @@
 #include "web_sync.h"
 #include "Bagian_Remot_Wifi.h"
 #include "Definition.h"
+#include "Tampilan.h"
 #include "WebHandler.h"
 #include "config.h"
 #include "jws_display.h"
@@ -274,6 +275,7 @@ bool syncWithCloudPortal(String &statusOut) {
 
   JsonObject snap = payload.createNestedObject("settingsSnapshot");
   snap["kecerahan"] = Prm.kecerahan;
+  snap["display_mode"] = getDisplayMode();
   snap["iqom1"] = Iqomah[1];
   snap["iqom4"] = Iqomah[4];
   snap["iqom5"] = Iqomah[5];

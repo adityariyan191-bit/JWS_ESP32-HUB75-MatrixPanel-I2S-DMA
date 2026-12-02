@@ -65,6 +65,7 @@ export function PortalWorkspaceTab({
   const [cfgInfo1, setCfgInfo1] = useState('Selamat Datang di Masjid Al-JANNAH');
   const [cfgIqom1, setCfgIqom1] = useState('12');
   const [cfgBrightness, setCfgBrightness] = useState('200');
+  const [cfgDisplayMode, setCfgDisplayMode] = useState('0');
   const [cfgBundleExtra, setCfgBundleExtra] = useState<Partial<PendingJwsConfig> | null>(null);
 
   // State unggah rilis Programmer
@@ -177,6 +178,7 @@ export function PortalWorkspaceTab({
         info1: cfgInfo1,
         iqom1: Number.parseInt(cfgIqom1, 10) || 12,
         kecerahan: Number.parseInt(cfgBrightness, 10) || 200,
+        display_mode: Number.parseInt(cfgDisplayMode, 10) || 0,
       });
       setToast(
         `Konfigurasi diantrekan untuk ${selectedDevId}. Pindahkan saklar GPIO 34 ke STA agar ESP32 menarik otomatis.`,
@@ -200,6 +202,7 @@ export function PortalWorkspaceTab({
       if (typeof parsed.info1 === 'string') setCfgInfo1(parsed.info1);
       if (typeof parsed.iqom1 === 'number') setCfgIqom1(String(parsed.iqom1));
       if (typeof parsed.kecerahan === 'number') setCfgBrightness(String(parsed.kecerahan));
+      if (typeof parsed.display_mode === 'number') setCfgDisplayMode(String(parsed.display_mode));
       setCfgBundleExtra(parsed);
       setToast(
         `File config ${file.name} dimuat (${parsed.pcb_config ? `PCB ${parsed.pcb_config}` : 'umum'}). Klik Antrekan Sinkronisasi untuk mengirim ke perangkat.`,
@@ -216,6 +219,7 @@ export function PortalWorkspaceTab({
       info1: cfgInfo1,
       iqom1: Number.parseInt(cfgIqom1, 10) || 12,
       kecerahan: Number.parseInt(cfgBrightness, 10) || 200,
+      display_mode: Number.parseInt(cfgDisplayMode, 10) || 0,
       pcb_config: cfgBundleExtra?.pcb_config ?? 2,
       panel_width: cfgBundleExtra?.panel_width ?? 64,
       panel_height: cfgBundleExtra?.panel_height ?? 32,
@@ -484,7 +488,7 @@ export function PortalWorkspaceTab({
               <div className="row between" style={{ fontSize: '0.78rem', color: '#94a3b8' }}>
                 <span className="mono">{cfgMasjid || 'JWS AL-JANNAH'}</span>
                 <span className="mono">
-                  IQOMAH {cfgIqom1}m • BRIGHT {cfgBrightness}/255
+                  MODE {cfgDisplayMode} • IQOMAH {cfgIqom1}m • BRIGHT {cfgBrightness}/255
                 </span>
               </div>
               <div className="led-clock" style={{ fontSize: 'clamp(1.35rem, 3vw, 2rem)' }}>
@@ -555,6 +559,21 @@ export function PortalWorkspaceTab({
                   onChange={(e) => setCfgBrightness(e.target.value)}
                 />
               </div>
+            </div>
+            <div className="field">
+              <label>Mode Tampilan Panel LED</label>
+              <select
+                className="select"
+                value={cfgDisplayMode}
+                onChange={(e) => setCfgDisplayMode(e.target.value)}
+              >
+                <option value="0">0 — Klasik (Jam, Jadwal Geser &amp; Teks)</option>
+                <option value="1">1 — Jam Besar + Countdown Sholat</option>
+                <option value="2">2 — Multi-Jadwal Fardhu</option>
+                <option value="3">3 — Masjid &amp; Kalender Islam</option>
+                <option value="4">4 — Minimalis Malam</option>
+                <option value="5">5 — Otomatis Bergantian (Auto Cycle)</option>
+              </select>
             </div>
             {cfgBundleExtra?.pcb_config && (
               <div className="stat-chip row between" style={{ fontSize: '0.82rem' }}>

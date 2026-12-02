@@ -638,12 +638,58 @@ class JwsPinoutConfig {
   }
 }
 
+class JwsDisplayModeOption {
+  final int id;
+  final String label;
+  final String description;
+
+  const JwsDisplayModeOption({
+    required this.id,
+    required this.label,
+    required this.description,
+  });
+
+  static const List<JwsDisplayModeOption> presets = [
+    JwsDisplayModeOption(
+      id: 0,
+      label: 'Klasik',
+      description: 'Jam, jadwal geser & teks berjalan standar',
+    ),
+    JwsDisplayModeOption(
+      id: 1,
+      label: 'Jam + Countdown',
+      description: 'Jam besar & hitung mundur sholat berikutnya',
+    ),
+    JwsDisplayModeOption(
+      id: 2,
+      label: 'Multi-Jadwal',
+      description: 'Tampilkan beberapa jadwal sholat sekaligus',
+    ),
+    JwsDisplayModeOption(
+      id: 3,
+      label: 'Masjid & Kalender',
+      description: 'Nama masjid, kalender Hijriah & Jawa',
+    ),
+    JwsDisplayModeOption(
+      id: 4,
+      label: 'Minimalis Malam',
+      description: 'Tampilan tenang minim cahaya saat malam',
+    ),
+    JwsDisplayModeOption(
+      id: 5,
+      label: 'Otomatis',
+      description: 'Berganti otomatis antar mode tiap 20 detik',
+    ),
+  ];
+}
+
 class JwsSettings {
   final double latitude;
   final double longitude;
   final double altitude;
   final double timezone;
   final int brightness; // 0..255
+  final int displayMode; // 0..5 mode tampilan panel LED
   final int ihyati;
   final int koreksiHijriah;
   final bool buzzer;
@@ -678,6 +724,7 @@ class JwsSettings {
     this.altitude = 10.0,
     this.timezone = 7.0,
     this.brightness = 220,
+    this.displayMode = 0,
     this.ihyati = 2,
     this.koreksiHijriah = 0,
     this.buzzer = true,
@@ -713,6 +760,7 @@ class JwsSettings {
     double? altitude,
     double? timezone,
     int? brightness,
+    int? displayMode,
     int? ihyati,
     int? koreksiHijriah,
     bool? buzzer,
@@ -747,6 +795,7 @@ class JwsSettings {
       altitude: altitude ?? this.altitude,
       timezone: timezone ?? this.timezone,
       brightness: brightness ?? this.brightness,
+      displayMode: displayMode ?? this.displayMode,
       ihyati: ihyati ?? this.ihyati,
       koreksiHijriah: koreksiHijriah ?? this.koreksiHijriah,
       buzzer: buzzer ?? this.buzzer,
@@ -795,6 +844,7 @@ class JwsSettings {
       altitude: (json['altitude'] as num?)?.toDouble() ?? 10.0,
       timezone: (tz != null && tz != 0.0) ? tz : 7.0,
       brightness: ((json['kecerahan'] as num?)?.toInt() ?? 220).clamp(0, 255),
+      displayMode: ((json['display_mode'] as num?)?.toInt() ?? 0).clamp(0, 5),
       ihyati: ((json['ihyati'] as num?)?.toInt() ?? 2).clamp(0, 15),
       koreksiHijriah: ((json['ch'] as num?)?.toInt() ?? 0),
       buzzer: ((json['buzzer'] as num?)?.toInt() ?? 1) == 1,
@@ -846,6 +896,7 @@ class JwsSettings {
       'altitude': altitude,
       'zonawaktu': timezone,
       'kecerahan': brightness,
+      'display_mode': displayMode,
       'ihyati': ihyati,
       'ch': koreksiHijriah,
       'buzzer': buzzer ? 1 : 0,

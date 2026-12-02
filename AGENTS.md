@@ -45,7 +45,7 @@ Aturan ini berlaku untuk seluruh monorepo **JWS Al-JANNAH** (Firmware ESP32 + An
 - **Lisensi Perangkat (`HMAC-SHA256`)**:
   - `Device_ID` deterministik dari `ESP.getEfuseMac()` (`JWS-XXXXXX-XXXX`). Bila `UNLICENSED`, panel LED terkunci pada spanduk aktivasi dan endpoint perubahan (`POST /api/config`, `/api/config/import`, `/api/settings`, `/api/audio`) mengembalikan `403`. Aktivasi lewat `POST /api/activate` (Mode AP) atau aktivasi otomatis `GET /api/device/status` (Mode STA).
 - **Kanal Jaringan Ganda**:
-  - **TCP Port `137`** (`Bagian_Remot_Wifi.cpp`): perintah baris (`\n`) untuk kendali waktu-nyata & sinkronisasi cepat (`ZDTddMMyyHHmmss`, `ZPO`, `ZRB`, `ZBB<n>`, `YBL<0..255>`, `YBZ<0|1>`, `YI1/4/5/6/7`, `YMP<1..20>`, `YMS`, `VOL|<0..30>`).
+  - **TCP Port `137`** (`Bagian_Remot_Wifi.cpp`): perintah baris (`\n`) untuk kendali waktu-nyata & sinkronisasi cepat (`ZDTddMMyyHHmmss`, `ZPO`, `ZRB`, `ZBB<n>`, `YBL<0..255>`, `YMD<0..5>`, `YBZ<0|1>`, `YI1/4/5/6/7`, `YMP<1..20>`, `YMS`, `VOL|<0..30>`).
   - **HTTP Port `80`** (`WebHandler.cpp`): konfigurasi terstruktur, ekspor/impor config v2, OTA lokal & Cloud OTA/Sinkron (`GET/POST /api/settings`, `GET/POST /api/config`, `GET /api/config/export`, `POST /api/config/import`, `GET /api/info`, `POST /api/system`, `GET /api/wifi/scan`, `GET /api/scan`, `POST /api/wifi/config`, `POST /api/wifi`, `POST /api/activate`, `GET/POST /api/audio`, `POST /api/play`, `POST /api/stop`, `POST /api/volume`, `POST /api/ota`, `GET/POST /api/cloud`, `POST /api/cloud/ota`, `POST /api/cloud/sync`).
 - **Peta EEPROM (Kritis — `EEPROM.begin(2048)` — Jangan Tumpang Tindih)**:
   - `0..35`: `struct_prm` + `Iqomah[1,4,5,6,7]` + koreksi `k1,k4,k5,k6,k7`.
@@ -55,7 +55,7 @@ Aturan ini berlaku untuk seluruh monorepo **JWS Al-JANNAH** (Firmware ESP32 + An
   - `550..619` + `620`: `n_masjid` + `MessageStyle` (`pesan`).
   - `630..699` + `700`: `teks_sholat` + `MessageStyle` (`shl`).
   - `710..779` + `780`: `teks_jumat` + `MessageStyle` (`jum`).
-  - `800..830` (`ap_ssid`), `850..912` (`ap_pw`), `920` (`hide_ssid`), `940` (`default_pcb`), `950` (`active_pcb`), `960..964` (lebar/tinggi/jumlah/scan/driver panel).
+  - `800..830` (`ap_ssid`), `850..912` (`ap_pw`), `920` (`hide_ssid`), `940` (`default_pcb`), `950` (`active_pcb`), `960..964` (lebar/tinggi/jumlah/scan/driver panel), `966` (`display_mode` `0..5`).
   - `1100`: `AudioConfig PrmAudio` (`q/t/a/i`, `al_*`, `sc_*`, `vol`).
   - `1200..1303`: `sta_ssid` & `sta_pw`.
   - `1350..1512`: `cloud_url` (128 B), `device_id` (32 B), `auto_ota` (1 B).

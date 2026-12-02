@@ -41,6 +41,7 @@ export interface PendingJwsConfig {
   iqom6?: number;
   iqom7?: number;
   kecerahan?: number;
+  display_mode?: number;
   latitude?: number;
   longitude?: number;
   altitude?: number;

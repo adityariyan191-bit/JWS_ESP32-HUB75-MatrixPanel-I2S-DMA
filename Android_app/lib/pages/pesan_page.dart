@@ -6,6 +6,7 @@ import '../models/jws_models.dart';
 import '../state/jws_controller.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/display_mode_card.dart';
 
 class PesanPage extends StatefulWidget {
   final JwsController jws;
@@ -133,6 +134,8 @@ class _PesanPageState extends State<PesanPage> {
                 style: style,
               ),
             ),
+            const SizedBox(height: 12),
+            DisplayModeSelectorCard(jws: widget.jws),
             const SizedBox(height: 14),
             SectionCard(
               title: 'Editor ${slot.label}',
