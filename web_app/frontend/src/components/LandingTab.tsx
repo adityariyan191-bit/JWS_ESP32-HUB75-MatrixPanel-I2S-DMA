@@ -295,7 +295,8 @@ export function LandingTab({ manifest, isLoggedIn = false, userRole, onNavigate 
               <strong>2. Aplikasi Flutter Android</strong>
             </div>
             <span>
-              Unduh `.bin` dari portal saat online, lalu flash ke JWS secara offline lewat WiFi AP{' '}
+              Unduh kapsul terenkripsi dari portal saat online ke brankas aplikasi, lalu flash ke
+              JWS secara offline lewat WiFi AP{' '}
               <code className="mono">&lt;Masjid&gt;_JWS-XXXXXX-XXXX</code>.
             </span>
           </div>

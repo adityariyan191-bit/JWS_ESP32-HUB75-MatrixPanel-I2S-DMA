@@ -298,7 +298,7 @@ export function PortalWorkspaceTab({
       {canUpload && (
         <div className="card stack">
           <div className="row between">
-            <h3 style={{ margin: 0 }}>Programmer Studio — Upload Rilis Firmware (.bin)</h3>
+            <h3 style={{ margin: 0 }}>Programmer Studio — Upload Firmware (Otomatis Dienkripsi .jwspkg)</h3>
             <span className="pill pill-warn">Status Awal: DRAFT</span>
           </div>
           <form onSubmit={uploadDraftFw} className="stack">
@@ -666,26 +666,33 @@ export function PortalWorkspaceTab({
                     Dirilis: {formatWaktuRilis(fw.publishedAt || fw.createdAt)} • SHA256:{' '}
                     {fw.sha256}
                   </div>
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    disabled={!selectedDevId && user.role === 'CUSTOMER'}
-                    onClick={async () => {
-                      setErrToast('');
-                      try {
-                        await portalApi.downloadLicensedFirmware(
-                          token,
-                          fw.id,
-                          selectedDevId,
-                          fw.fileName,
-                        );
-                      } catch (err) {
-                        setErrToast(err instanceof Error ? err.message : 'Download ditolak');
-                      }
-                    }}
-                  >
-                    <Download size={16} /> Download `.bin`
-                  </button>
+                  {user.role === 'CUSTOMER' ? (
+                    <div className="stat-chip" style={{ fontSize: '0.8rem', color: 'var(--info)' }}>
+                      Terproteksi Kapsul Terenkripsi (.jwspkg): Unduh &amp; pasang langsung lewat
+                      menu <strong>Update Firmware JWS</strong> di Aplikasi Android agar berkas tetap
+                      terlindungi dan terverifikasi untuk unit Anda.
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={async () => {
+                        setErrToast('');
+                        try {
+                          await portalApi.downloadLicensedFirmware(
+                            token,
+                            fw.id,
+                            selectedDevId,
+                            fw.fileName,
+                          );
+                        } catch (err) {
+                          setErrToast(err instanceof Error ? err.message : 'Download ditolak');
+                        }
+                      }}
+                    >
+                      <Download size={16} /> Unduh Kapsul Terenkripsi (.jwspkg)
+                    </button>
+                  )}
                 </div>
               ))}
             </div>

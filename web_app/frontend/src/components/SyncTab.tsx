@@ -75,8 +75,9 @@ GET  ${baseUrl}/api/firmware/check?device_id=...`}</pre>
             <strong>3. Aplikasi Android &amp; Aktivasi HMAC</strong>
           </div>
           <p className="muted" style={{ fontSize: '0.88rem', margin: 0 }}>
-            Aplikasi Android mengunduh `.bin` terverifikasi SHA-256 saat online dan dapat mengaktifkan
-            perangkat secara offline di Mode AP dengan kode `XXXX-XXXX-XXXX-XXXX`.
+            Aplikasi Android mengunduh kapsul firmware terenkripsi (AES-256-CTR + HMAC) saat online
+            ke brankas privat aplikasi dan mengaktifkan perangkat offline dengan kode
+            `XXXX-XXXX-XXXX-XXXX`.
           </p>
           <div style={{ fontSize: '0.86rem' }}>
             Versi APK portal: <strong>{latestApp?.versionName || 'Belum diunggah'}</strong>

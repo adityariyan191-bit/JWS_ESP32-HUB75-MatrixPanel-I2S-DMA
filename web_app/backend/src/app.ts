@@ -16,7 +16,13 @@ import {
   SyncedDevice,
   checkCompatibility,
 } from '@jws/shared';
-import { PortalStore, StoredPortalUser, TokenClaims, toPublicUser } from './store.js';
+import {
+  PortalStore,
+  StoredPortalUser,
+  TokenClaims,
+  buildEncryptedFirmwareFileName,
+  toPublicUser,
+} from './store.js';
 import { buatTeksKonfigurasiNginx, daftarRuteAdmin } from './rute-admin.js';
 import { parseMultipartUpload } from './upload.js';
 
@@ -127,25 +133,40 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
         return;
       }
 
+      const versionCode = Number.parseInt(parsed.fields.versionCode || '150', 10) || 150;
+      const pcbType = parsed.fields.pcbType || 'all';
+      let packed: ReturnType<PortalStore['packageFirmwareCapsule']>;
+      try {
+        const rawBin = await fsp.readFile(parsed.file.fullPath);
+        packed = store.packageFirmwareCapsule(rawBin, { version, versionCode, pcbType });
+      } finally {
+        // Pastikan berkas .bin mentah tidak pernah tersimpan di disk server
+        await fsp.rm(parsed.file.fullPath, { force: true });
+      }
+
+      const storedBase = path.basename(parsed.file.storedName, path.extname(parsed.file.storedName));
+      const storedName = `${storedBase}.jwspkg`;
+      await fsp.writeFile(path.join(store.firmwareDir, storedName), packed.capsule);
+
       const rawChan = parsed.fields.channel;
       const channel = rawChan === 'Beta' || rawChan === 'VIP' ? rawChan : 'Stable';
       const nowIso = new Date().toISOString();
       const rel: FirmwareRelease = {
         id: `fw-${crypto.randomBytes(5).toString('hex')}`,
         version,
-        versionCode: Number.parseInt(parsed.fields.versionCode || '150', 10) || 150,
+        versionCode,
         hardwareVariant: parsed.fields.hardwareVariant || 'ESP32_HUB75',
-        pcbType: parsed.fields.pcbType || 'all',
+        pcbType,
         minAppVersion: parsed.fields.minAppVersion || '1.0.0',
         minLicensedTier: parsed.fields.minLicensedTier === 'PRO' ? 'PRO' : 'STD',
         channel,
         status: forcedStatus,
         uploadedBy: actorEmail,
         changelog: parsed.fields.changelog || 'Pembaruan firmware JWS',
-        fileName: parsed.file.originalName,
-        storedName: parsed.file.storedName,
-        sizeBytes: parsed.file.sizeBytes,
-        sha256: parsed.file.sha256,
+        fileName: buildEncryptedFirmwareFileName(parsed.file.originalName),
+        storedName,
+        sizeBytes: packed.sizeBytes,
+        sha256: packed.sha256,
         downloads: 0,
         createdAt: nowIso,
         publishedAt: forcedStatus === 'PUBLISHED' ? nowIso : undefined,

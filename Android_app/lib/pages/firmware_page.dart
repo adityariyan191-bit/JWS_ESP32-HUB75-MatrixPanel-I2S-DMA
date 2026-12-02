@@ -1,22 +1,27 @@
 import 'package:flutter/material.dart';
 
-import '../services/platform_bridge.dart';
+import '../models/jws_models.dart';
 import '../state/auth_controller.dart';
 import '../state/jws_controller.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
 import 'app_update_page.dart';
 
+/// Halaman alur terkunci pembaruan firmware 3 langkah berbasis kapsul terenkripsi (.jwspkg).
 class FirmwarePage extends StatefulWidget {
   final JwsController jws;
   final AuthController auth;
   final VoidCallback? onOpenAppUpdatePage;
+  final VoidCallback? onOpenWifiPage;
+  final VoidCallback? onOpenActivationPage;
 
   const FirmwarePage({
     super.key,
     required this.jws,
     required this.auth,
     this.onOpenAppUpdatePage,
+    this.onOpenWifiPage,
+    this.onOpenActivationPage,
   });
 
   @override
@@ -27,11 +32,10 @@ class _FirmwarePageState extends State<FirmwarePage> {
   late final TextEditingController _portalUrlCtrl;
   late final TextEditingController _portalEmailCtrl;
   late final TextEditingController _portalPwCtrl;
-  late final TextEditingController _licenseCtrl;
   bool _autoOta = false;
   bool _autoOtaInitialized = false;
 
-  PickedBinFile? _selectedFile;
+  bool _downloading = false;
   bool _uploading = false;
   double _progress = 0.0;
   String _statusText = '';
@@ -42,7 +46,6 @@ class _FirmwarePageState extends State<FirmwarePage> {
     _portalUrlCtrl = TextEditingController(text: widget.jws.portalUrl);
     _portalEmailCtrl = TextEditingController(text: widget.jws.portalEmail ?? '');
     _portalPwCtrl = TextEditingController();
-    _licenseCtrl = TextEditingController();
   }
 
   @override
@@ -50,42 +53,57 @@ class _FirmwarePageState extends State<FirmwarePage> {
     _portalUrlCtrl.dispose();
     _portalEmailCtrl.dispose();
     _portalPwCtrl.dispose();
-    _licenseCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _pickFile() async {
+  Future<void> _downloadFirmware(PortalReleaseSummary fw) async {
+    await widget.jws.setPortalUrl(_portalUrlCtrl.text);
+    setState(() {
+      _downloading = true;
+      _progress = 0.0;
+      _statusText = 'Mengunduh kapsul terenkripsi ${fw.version}...';
+    });
     try {
-      final picked = await widget.jws.platform.pickBinFile();
-      if (picked == null) return;
-      if (!picked.name.toLowerCase().endsWith('.bin')) {
-        if (mounted) {
-          showAppSnackBar(context, 'Harap pilih file firmware berekstensi .bin', isError: true);
-        }
-        return;
-      }
-      setState(() {
-        _selectedFile = picked;
-        _progress = 0.0;
-        _statusText = 'Siap diunggah';
+      await widget.jws.downloadPortalFirmwareToCache(fw, (p) {
+        if (mounted) setState(() => _progress = p);
       });
+      if (!mounted) return;
+      setState(() {
+        _downloading = false;
+        _progress = 1.0;
+        _statusText =
+            'Kapsul ${fw.version} tersimpan aman di brankas privat aplikasi.';
+      });
+      showAppSnackBar(
+        context,
+        'Kapsul ${fw.version} terverifikasi dan siap dipasang (Langkah 2 -> 3).',
+        isSuccess: true,
+      );
     } catch (e) {
-      if (mounted) showAppSnackBar(context, 'Gagal memilih file: $e', isError: true);
+      if (!mounted) return;
+      setState(() {
+        _downloading = false;
+        _statusText = 'Gagal mengunduh kapsul: $e';
+      });
+      showAppSnackBar(context, 'Gagal mengunduh firmware: $e', isError: true);
     }
   }
 
-  Future<void> _flashPath(String path, String label, int? sizeBytes) async {
+  Future<void> _flashVaultCapsule() async {
+    final ver = widget.jws.cachedFirmwareVersion ?? 'Baru';
+    final verCode = widget.jws.cachedFirmwareVersionCode ?? 0;
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Mulai Update Firmware OTA?'),
+        title: const Text('Mulai Update Firmware JWS?'),
         content: Text(
-          'File: $label${sizeBytes != null ? ' (${(sizeBytes / 1024).toStringAsFixed(1)} KB)' : ''}\n'
-          'Pastikan daya listrik ESP32 stabil selama proses berlangsung.',
+          'Kapsul Terenkripsi: $ver (kode $verCode)\n'
+          'Target Perangkat: ${widget.jws.deviceInfo.deviceId.isNotEmpty ? widget.jws.deviceInfo.deviceId : widget.jws.ipAddress}\n\n'
+          'Pastikan daya listrik ESP32 stabil hingga perangkat selesai restart.',
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Update')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Pasang')),
         ],
       ),
     );
@@ -94,32 +112,34 @@ class _FirmwarePageState extends State<FirmwarePage> {
     setState(() {
       _uploading = true;
       _progress = 0.0;
-      _statusText = 'Mengunggah ke ${widget.jws.ipAddress}...';
+      _statusText = 'Mengirim kapsul terenkripsi ke ${widget.jws.ipAddress}...';
     });
-
     try {
-      await widget.jws.uploadOtaFirmware(path, (p) {
+      await widget.jws.uploadCachedFirmwareOta((p) {
         if (!mounted) return;
         setState(() {
           _progress = p;
           _statusText = p >= 0.99
-              ? 'Menulis firmware ke Flash ESP32...'
-              : 'Mengunggah ${(p * 100).toStringAsFixed(0)}%';
+              ? 'ESP32 memverifikasi HMAC, mendekripsi & menulis flash...'
+              : 'Mengirim ${(p * 100).toStringAsFixed(0)}%';
         });
       });
       if (!mounted) return;
       setState(() {
         _uploading = false;
-        _selectedFile = null;
         _progress = 1.0;
-        _statusText = 'Update berhasil! ESP32 sedang restart otomatis.';
+        _statusText = 'Pembaruan berhasil! ESP32 sedang restart otomatis.';
       });
-      showAppSnackBar(context, 'Firmware berhasil diperbarui. ESP32 restart...', isSuccess: true);
+      showAppSnackBar(
+        context,
+        'Firmware berhasil diperbarui. ESP32 restart...',
+        isSuccess: true,
+      );
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _uploading = false;
-        _statusText = 'Gagal: $e';
+        _statusText = 'Gagal memperbarui firmware: $e';
       });
       showAppSnackBar(context, 'Update OTA gagal: $e', isError: true);
     }
@@ -127,7 +147,7 @@ class _FirmwarePageState extends State<FirmwarePage> {
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.auth.canUploadFirmware) {
+    if (!widget.auth.canManageSystem) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -137,7 +157,7 @@ class _FirmwarePageState extends State<FirmwarePage> {
               Icon(Icons.security_rounded, size: 52, color: context.statusColors.danger),
               const SizedBox(height: 12),
               const Text(
-                'Akses ditolak. Update Firmware OTA hanya untuk role Admin.',
+                'Akses ditolak. Update Firmware JWS hanya untuk Admin atau Manager.',
                 textAlign: TextAlign.center,
               ),
             ],
@@ -149,415 +169,524 @@ class _FirmwarePageState extends State<FirmwarePage> {
     return ListenableBuilder(
       listenable: widget.jws,
       builder: (builderCtx, _) {
-        final info = widget.jws.deviceInfo;
-        if (!_autoOtaInitialized && widget.jws.isDataLoaded) {
+        final jws = widget.jws;
+        final info = jws.deviceInfo;
+        final terhubung = jws.isConnected && jws.isDataLoaded;
+        final teraktivasi = terhubung && info.isLicensed;
+
+        if (!_autoOtaInitialized && jws.isDataLoaded) {
           _autoOta = info.autoOta;
           if (info.cloudUrl.isNotEmpty) {
             _portalUrlCtrl.text = info.cloudUrl;
           }
           _autoOtaInitialized = true;
         }
-        final manifest = widget.jws.portalManifest;
+
+        final manifest = jws.portalManifest;
+        final latestFw = manifest?.latestFirmware;
+        final step1Done = jws.hasValidFirmwareCapsule;
+        final step2Done = teraktivasi;
+        final pcbSesuai = !step1Done || !step2Done || jws.isCachedFirmwareCompatibleWithDevice();
+
+        final cachedCode = jws.cachedFirmwareVersionCode;
+        final isSameVersion =
+            step1Done && step2Done && cachedCode != null && cachedCode == info.versionCode;
+        final isOlderVersion =
+            step1Done && step2Done && cachedCode != null && cachedCode < info.versionCode;
+        final canFlashNow =
+            !_uploading && !_downloading && step1Done && step2Done && pcbSesuai && !isSameVersion && !isOlderVersion;
+
+        final isAlreadyInVault =
+            latestFw != null && step1Done && jws.cachedFirmwareSha256 == latestFw.sha256;
 
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            SectionCard(
-              title: 'Informasi Perangkat ESP32',
-              trailing: IconButton(
-                tooltip: 'Segarkan Info',
-                onPressed: widget.jws.canSync && !_uploading ? () => widget.jws.syncAll() : null,
-                icon: const Icon(Icons.refresh_rounded),
-              ),
-              child: Column(
-                children: [
-                  _InfoRow('Versi Firmware', info.version),
-                  _InfoRow('Device ID', info.deviceId.isNotEmpty ? info.deviceId : '-'),
-                  _InfoRow('Mode WiFi', '${info.mode} (Boot berikut: ${info.nextBootMode})'),
-                  _InfoRow(
-                    'Lisensi HMAC',
-                    info.isLicensed ? 'Aktif (${info.licenseTier})' : 'Terkunci (UNLICENSED)',
-                  ),
-                  _InfoRow('Uptime', info.formattedUptime),
-                  _InfoRow('Free Heap', '${(info.freeHeapBytes / 1024).toStringAsFixed(1)} KB'),
-                  _InfoRow('Flash Size', '${(info.flashSizeBytes / (1024 * 1024)).toStringAsFixed(1)} MB'),
-                  _InfoRow('WiFi Internet (STA)', info.staConnected ? 'Terhubung' : 'Offline'),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-            SectionCard(
-              title: 'Aktivasi Lisensi Offline (HMAC-SHA256)',
-              subtitle: 'Kirim kode aktivasi ke POST /api/activate saat terhubung di Mode AP',
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  TextField(
-                    controller: _licenseCtrl,
-                    textCapitalization: TextCapitalization.characters,
-                    decoration: const InputDecoration(
-                      labelText: 'Activation Code (XXXX-XXXX-XXXX-XXXX)',
-                      hintText: '9F3A-8C12-7E4B-D091',
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  FilledButton.icon(
-                    onPressed: (widget.jws.canSync && !widget.jws.isBusy)
-                        ? () async {
-                            try {
-                              await widget.jws.activateDeviceLicense(_licenseCtrl.text);
-                              if (builderCtx.mounted) {
-                                _licenseCtrl.clear();
-                                showAppSnackBar(
-                                  builderCtx,
-                                  'Lisensi ESP32 berhasil diaktifkan',
-                                  isSuccess: true,
-                                );
-                              }
-                            } catch (e) {
-                              if (builderCtx.mounted) {
-                                showAppSnackBar(builderCtx, 'Aktivasi gagal: $e', isError: true);
-                              }
-                            }
-                          }
-                        : null,
-                    icon: const Icon(Icons.key_rounded),
-                    label: const Text('Kirim Kode Aktivasi ke ESP32'),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-            SectionCard(
-              title: 'Portal Web Update & Sinkronisasi',
-              subtitle: 'Unduh APK terbaru, cache firmware OTA dari server, atau sinkron langsung',
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  TextField(
-                    controller: _portalUrlCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'URL Web Portal (Domain Cloudflare)',
-                      hintText: 'https://jws.aljannah.my.id',
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  if (widget.jws.isPortalLoggedIn)
-                    Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: [
-                        Text(
-                          'Portal terautentikasi: ${widget.jws.portalEmail ?? '-'}',
-                          style: TextStyle(
-                            color: context.statusColors.success,
-                            fontWeight: FontWeight.w600,
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 860),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SectionCard(
+                      title: 'Alur Aman Update Firmware JWS',
+                      subtitle:
+                          'Kapsul terenkripsi JWSPKG01 diunduh saat online ke brankas privat aplikasi, lalu dipasang offline ke perangkat.',
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          StatusPill(
+                            label: '1. Unduh Paket',
+                            color: step1Done
+                                ? builderCtx.statusColors.success
+                                : AppTheme.primaryAmberDark,
+                            icon: step1Done ? Icons.check_circle_rounded : Icons.cloud_download_rounded,
                           ),
-                        ),
-                        TextButton(
-                          onPressed: widget.jws.isBusy
-                              ? null
-                              : () => widget.jws.logoutPortalAccount(),
-                          child: const Text('Keluar Portal'),
-                        ),
-                      ],
-                    )
-                  else ...[
-                    TextField(
-                      controller: _portalEmailCtrl,
-                      keyboardType: TextInputType.emailAddress,
-                      decoration: const InputDecoration(
-                        labelText: 'Email Portal Web (untuk unduh .bin terproteksi)',
-                        hintText: 'customer@masjid.id',
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: _portalPwCtrl,
-                      obscureText: true,
-                      decoration: const InputDecoration(labelText: 'Password Portal Web'),
-                    ),
-                    const SizedBox(height: 8),
-                    OutlinedButton.icon(
-                      onPressed: widget.jws.isBusy
-                          ? null
-                          : () async {
-                              await widget.jws.setPortalUrl(_portalUrlCtrl.text);
-                              try {
-                                await widget.jws.loginPortalAccount(
-                                  _portalEmailCtrl.text,
-                                  _portalPwCtrl.text,
-                                );
-                                _portalPwCtrl.clear();
-                                if (builderCtx.mounted) {
-                                  showAppSnackBar(
-                                    builderCtx,
-                                    'Login Portal berhasil',
-                                    isSuccess: true,
-                                  );
-                                }
-                              } catch (e) {
-                                if (builderCtx.mounted) {
-                                  showAppSnackBar(
-                                    builderCtx,
-                                    'Login Portal gagal: $e',
-                                    isError: true,
-                                  );
-                                }
-                              }
-                            },
-                      icon: const Icon(Icons.login_rounded, size: 18),
-                      label: const Text('Masuk Akun Portal'),
-                    ),
-                  ],
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      FilledButton.icon(
-                        onPressed: widget.jws.isBusy
-                            ? null
-                            : () async {
-                                await widget.jws.setPortalUrl(_portalUrlCtrl.text);
-                                try {
-                                  await widget.jws.checkPortalUpdates();
-                                  if (builderCtx.mounted) {
-                                    showAppSnackBar(builderCtx, 'Manifest portal diperbarui', isSuccess: true);
-                                  }
-                                } catch (e) {
-                                  if (builderCtx.mounted) {
-                                    showAppSnackBar(builderCtx, 'Gagal cek portal: $e', isError: true);
-                                  }
-                                }
-                              },
-                        icon: const Icon(Icons.cloud_download_rounded, size: 18),
-                        label: const Text('Cek Update Portal'),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: (widget.jws.canSync && !widget.jws.isBusy)
-                            ? () async {
-                                try {
-                                  await widget.jws.saveEspCloudConfig(
-                                    cloudUrl: _portalUrlCtrl.text.trim(),
-                                    autoOta: _autoOta,
-                                  );
-                                  if (builderCtx.mounted) {
-                                    showAppSnackBar(builderCtx, 'URL Portal disimpan ke ESP32', isSuccess: true);
-                                  }
-                                } catch (e) {
-                                  if (builderCtx.mounted) {
-                                    showAppSnackBar(builderCtx, 'Gagal: $e', isError: true);
-                                  }
-                                }
-                              }
-                            : null,
-                        icon: const Icon(Icons.save_outlined, size: 18),
-                        label: const Text('Simpan ke ESP32'),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: widget.jws.isBusy
-                            ? null
-                            : () async {
-                                await widget.jws.setPortalUrl(_portalUrlCtrl.text);
-                                try {
-                                  await widget.jws.pushSnapshotToPortal();
-                                  if (builderCtx.mounted) {
-                                    showAppSnackBar(builderCtx, 'Status perangkat disinkron ke portal', isSuccess: true);
-                                  }
-                                } catch (e) {
-                                  if (builderCtx.mounted) {
-                                    showAppSnackBar(builderCtx, 'Gagal sync: $e', isError: true);
-                                  }
-                                }
-                              },
-                        icon: const Icon(Icons.sync_rounded, size: 18),
-                        label: const Text('Sync Snapshot'),
-                      ),
-                    ],
-                  ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Auto-OTA di ESP32 (jika WiFi STA online)'),
-                    value: _autoOta,
-                    onChanged: (v) => setState(() => _autoOta = v),
-                  ),
-                  if (info.staConnected && widget.jws.canSync)
-                    OutlinedButton.icon(
-                      onPressed: widget.jws.isBusy
-                          ? null
-                          : () async {
-                              try {
-                                final msg = await widget.jws.triggerEspCloudOta();
-                                if (builderCtx.mounted) showAppSnackBar(builderCtx, msg, isSuccess: true);
-                              } catch (e) {
-                                if (builderCtx.mounted) showAppSnackBar(builderCtx, 'Cloud OTA: $e', isError: true);
-                              }
-                            },
-                      icon: const Icon(Icons.cloud_sync_rounded),
-                      label: const Text('Jalankan Cloud OTA Langsung di ESP32'),
-                    ),
-                  if (manifest != null) ...[
-                    const Divider(height: 22),
-                    Text(
-                      'Status Protokol v${manifest.protocolVersion}: ${manifest.compatibilityReason}',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: manifest.compatible
-                            ? context.statusColors.success
-                            : context.statusColors.warning,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    if (manifest.latestApp != null)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.android_rounded, color: AppTheme.primaryAmberDark),
-                        title: Text('Aplikasi Terbaru: v${manifest.latestApp!.version}'),
-                        subtitle: Text(
-                          manifest.latestApp!.waktuRilisLokal.isNotEmpty
-                              ? '${manifest.latestApp!.changelog}\nRilis: ${manifest.latestApp!.waktuRilisLokal}'
-                              : manifest.latestApp!.changelog,
-                        ),
-                        trailing: FilledButton.tonal(
-                          onPressed: widget.jws.isBusy
-                              ? null
-                              : () {
-                                  if (widget.onOpenAppUpdatePage != null) {
-                                    widget.onOpenAppUpdatePage!();
-                                  } else {
-                                    Navigator.of(builderCtx).push(
-                                      MaterialPageRoute<void>(
-                                        builder: (_) => Scaffold(
-                                          appBar: AppBar(title: const Text('Update Aplikasi OTA')),
-                                          body: AppUpdatePage(jws: widget.jws),
-                                        ),
-                                      ),
-                                    );
-                                  }
-                                },
-                          child: const Text('Buka Update'),
-                        ),
-                      ),
-                    if (manifest.latestFirmware != null)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.memory_rounded, color: AppTheme.primaryAmberDark),
-                        title: Text('Firmware Terbaru: ${manifest.latestFirmware!.version}'),
-                        subtitle: Text(
-                          manifest.latestFirmware!.waktuRilisLokal.isNotEmpty
-                              ? '${manifest.latestFirmware!.changelog}\nRilis: ${manifest.latestFirmware!.waktuRilisLokal}'
-                              : manifest.latestFirmware!.changelog,
-                        ),
-                        trailing: FilledButton.tonal(
-                          onPressed: widget.jws.isBusy
-                              ? null
-                              : () async {
-                                  try {
-                                    await widget.jws.downloadPortalFirmwareToCache(
-                                      manifest.latestFirmware!,
-                                      (p) => setState(() => _progress = p),
-                                    );
-                                    if (builderCtx.mounted) {
-                                      showAppSnackBar(
-                                        builderCtx,
-                                        'Firmware ${manifest.latestFirmware!.version} siap di cache',
-                                        isSuccess: true,
-                                      );
-                                    }
-                                  } catch (e) {
-                                    if (builderCtx.mounted) {
-                                      showAppSnackBar(builderCtx, 'Gagal unduh: $e', isError: true);
-                                    }
-                                  }
-                                },
-                          child: const Text('Cache .bin'),
-                        ),
-                      ),
-                  ],
-                  if (widget.jws.cachedFirmwarePath != null) ...[
-                    const SizedBox(height: 8),
-                    FilledButton.icon(
-                      onPressed: (!_uploading && widget.jws.canSync)
-                          ? () => _flashPath(
-                                widget.jws.cachedFirmwarePath!,
-                                'Cache Portal ${widget.jws.cachedFirmwareVersion ?? ""}',
-                                null,
-                              )
-                          : null,
-                      icon: const Icon(Icons.flash_on_rounded),
-                      label: Text('Flash Firmware Cached (${widget.jws.cachedFirmwareVersion}) ke ESP32'),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-            SectionCard(
-              title: 'Update Firmware Manual (.bin Lokal)',
-              subtitle: 'Unggah file biner .bin ke http://${widget.jws.ipAddress}/api/ota',
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: context.statusColors.border),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.memory_rounded, color: AppTheme.primaryAmberDark),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            _selectedFile != null
-                                ? '${_selectedFile!.name}\n${(_selectedFile!.size / 1024).toStringAsFixed(1)} KB'
-                                : 'Belum ada file .bin dipilih',
+                          StatusPill(
+                            label: '2. WiFi & Lisensi',
+                            color: step2Done
+                                ? builderCtx.statusColors.success
+                                : builderCtx.statusColors.warning,
+                            icon: step2Done ? Icons.verified_user_rounded : Icons.wifi_rounded,
                           ),
-                        ),
-                      ],
+                          StatusPill(
+                            label: '3. Pasang ke ESP32',
+                            color: isSameVersion
+                                ? builderCtx.statusColors.success
+                                : (canFlashNow
+                                    ? builderCtx.statusColors.info
+                                    : builderCtx.statusColors.textMuted),
+                            icon: isSameVersion ? Icons.verified_rounded : Icons.system_update_rounded,
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: _uploading ? null : _pickFile,
-                          icon: const Icon(Icons.folder_open_rounded),
-                          label: const Text('Pilih File .bin'),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: FilledButton.icon(
-                          onPressed: (!_uploading && _selectedFile != null && widget.jws.canSync)
-                              ? () => _flashPath(
-                                    _selectedFile!.path,
-                                    _selectedFile!.name,
-                                    _selectedFile!.size,
-                                  )
-                              : null,
-                          icon: const Icon(Icons.system_update_rounded),
-                          label: const Text('Mulai Update'),
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (_uploading || _statusText.isNotEmpty) ...[
                     const SizedBox(height: 14),
-                    LinearProgressIndicator(value: _uploading ? _progress : (_progress == 1 ? 1 : 0)),
-                    const SizedBox(height: 6),
-                    Text(
-                      _statusText,
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodySmall,
+                    SectionCard(
+                      title: 'Langkah 1 — Unduh Firmware dari Portal (Online Internet)',
+                      subtitle:
+                          'Pastikan HP terhubung internet/WiFi rumah. Berkas disimpan terenkripsi & tidak dapat dibuka manual.',
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          TextField(
+                            controller: _portalUrlCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'URL Web Portal',
+                              hintText: 'https://jws.aljannah.my.id',
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          if (jws.isPortalLoggedIn)
+                            Wrap(
+                              alignment: WrapAlignment.spaceBetween,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: [
+                                Text(
+                                  'Akun Portal aktif: ${jws.portalEmail ?? '-'}',
+                                  style: TextStyle(
+                                    color: builderCtx.statusColors.success,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed: jws.isBusy
+                                      ? null
+                                      : () => jws.logoutPortalAccount(),
+                                  child: const Text('Keluar Portal'),
+                                ),
+                              ],
+                            )
+                          else ...[
+                            TextField(
+                              controller: _portalEmailCtrl,
+                              keyboardType: TextInputType.emailAddress,
+                              decoration: const InputDecoration(
+                                labelText: 'Email Portal Web (untuk autentikasi unduhan)',
+                                hintText: 'customer@masjid.id',
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            TextField(
+                              controller: _portalPwCtrl,
+                              obscureText: true,
+                              decoration: const InputDecoration(labelText: 'Password Portal Web'),
+                            ),
+                            const SizedBox(height: 8),
+                            OutlinedButton.icon(
+                              onPressed: jws.isBusy
+                                  ? null
+                                  : () async {
+                                      await jws.setPortalUrl(_portalUrlCtrl.text);
+                                      try {
+                                        await jws.loginPortalAccount(
+                                          _portalEmailCtrl.text,
+                                          _portalPwCtrl.text,
+                                        );
+                                        _portalPwCtrl.clear();
+                                        if (builderCtx.mounted) {
+                                          showAppSnackBar(
+                                            builderCtx,
+                                            'Login Portal Web berhasil',
+                                            isSuccess: true,
+                                          );
+                                        }
+                                      } catch (e) {
+                                        if (builderCtx.mounted) {
+                                          showAppSnackBar(
+                                            builderCtx,
+                                            'Login Portal gagal: $e',
+                                            isError: true,
+                                          );
+                                        }
+                                      }
+                                    },
+                              icon: const Icon(Icons.login_rounded, size: 18),
+                              label: const Text('Masuk Akun Portal'),
+                            ),
+                          ],
+                          const SizedBox(height: 10),
+                          FilledButton.tonalIcon(
+                            onPressed: (jws.isBusy || _downloading || _uploading)
+                                ? null
+                                : () async {
+                                    await jws.setPortalUrl(_portalUrlCtrl.text);
+                                    try {
+                                      await jws.checkPortalUpdates();
+                                      if (builderCtx.mounted) {
+                                        showAppSnackBar(
+                                          builderCtx,
+                                          'Daftar rilis Portal berhasil dimuat',
+                                          isSuccess: true,
+                                        );
+                                      }
+                                    } catch (e) {
+                                      if (builderCtx.mounted) {
+                                        showAppSnackBar(
+                                          builderCtx,
+                                          'Gagal mengecek Portal (pastikan HP online): $e',
+                                          isError: true,
+                                        );
+                                      }
+                                    }
+                                  },
+                            icon: const Icon(Icons.cloud_sync_rounded, size: 18),
+                            label: const Text('Cek Rilis Firmware Terbaru'),
+                          ),
+                          if (latestFw != null) ...[
+                            const Divider(height: 22),
+                            _InfoRow('Rilis Server', '${latestFw.version} (kode ${latestFw.versionCode})'),
+                            _InfoRow(
+                              'Target PCB',
+                              latestFw.pcbType == 'all'
+                                  ? 'Semua Tipe PCB (A-D)'
+                                  : 'PCB Tipe ${latestFw.pcbType}',
+                            ),
+                            _InfoRow(
+                              'Ukuran Kapsul',
+                              '${(latestFw.sizeBytes / 1024).toStringAsFixed(1)} KB',
+                            ),
+                            if (latestFw.waktuRilisLokal.isNotEmpty)
+                              _InfoRow('Waktu Rilis', latestFw.waktuRilisLokal),
+                            const SizedBox(height: 6),
+                            Text(
+                              latestFw.changelog,
+                              style: Theme.of(builderCtx).textTheme.bodySmall,
+                            ),
+                            const SizedBox(height: 10),
+                            FilledButton.icon(
+                              onPressed: (jws.isBusy || _downloading || _uploading || isAlreadyInVault)
+                                  ? null
+                                  : () => _downloadFirmware(latestFw),
+                              icon: Icon(
+                                isAlreadyInVault
+                                    ? Icons.verified_rounded
+                                    : Icons.downloading_rounded,
+                              ),
+                              label: Text(
+                                isAlreadyInVault
+                                    ? 'Sudah Diunduh di Brankas'
+                                    : 'Unduh Kapsul Firmware ke Brankas',
+                              ),
+                            ),
+                          ],
+                          if (manifest?.latestApp != null && jws.hasAppUpdateAvailable) ...[
+                            const SizedBox(height: 8),
+                            OutlinedButton.icon(
+                              onPressed: () {
+                                if (widget.onOpenAppUpdatePage != null) {
+                                  widget.onOpenAppUpdatePage!();
+                                } else {
+                                  Navigator.of(builderCtx).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) => Scaffold(
+                                        appBar: AppBar(title: const Text('Update Aplikasi OTA')),
+                                        body: AppUpdatePage(jws: jws),
+                                      ),
+                                    ),
+                                  );
+                                }
+                              },
+                              icon: const Icon(Icons.android_rounded, size: 18),
+                              label: Text('Update Aplikasi v${manifest!.latestApp!.version} Tersedia'),
+                            ),
+                          ],
+                          if (step1Done) ...[
+                            const SizedBox(height: 12),
+                            Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(12),
+                                color: builderCtx.statusColors.success.withValues(alpha: 0.12),
+                                border: Border.all(
+                                  color: builderCtx.statusColors.success.withValues(alpha: 0.4),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(Icons.lock_rounded, color: builderCtx.statusColors.success),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      'Brankas Terisi: ${jws.cachedFirmwareVersion} (kode ${jws.cachedFirmwareVersionCode ?? '-'})'
+                                      '\nKapsul terenkripsi siap dikirim offline.',
+                                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                                    ),
+                                  ),
+                                  TextButton(
+                                    onPressed: (_uploading || _downloading)
+                                        ? null
+                                        : () => jws.clearCachedFirmwareVault(),
+                                    child: const Text('Hapus'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
+                    const SizedBox(height: 14),
+                    SectionCard(
+                      title: 'Langkah 2 — Pindah ke WiFi Perangkat & Verifikasi Lisensi',
+                      subtitle:
+                          'Setelah paket berada di brankas, sambungkan HP ke WiFi AP perangkat JWS.',
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _InfoRow(
+                            'WiFi Tersambung',
+                            jws.connectedSsid ?? 'Belum tersambung ke WiFi JWS',
+                          ),
+                          _InfoRow(
+                            'Koneksi Perangkat',
+                            terhubung
+                                ? 'Terhubung (${jws.ipAddress})'
+                                : 'Belum tersambung ke ESP32',
+                          ),
+                          _InfoRow(
+                            'Status Lisensi',
+                            !terhubung
+                                ? 'Menunggu koneksi ESP32'
+                                : (info.isLicensed
+                                    ? 'Aktif (${info.licenseTier})'
+                                    : 'Terkunci (Butuh Aktivasi)'),
+                          ),
+                          if (terhubung) ...[
+                            _InfoRow('Device ID', info.deviceId.isNotEmpty ? info.deviceId : '-'),
+                            _InfoRow('Versi Aktif', '${info.version} (kode ${info.versionCode})'),
+                            _InfoRow('Tipe PCB', 'PCB Tipe ${info.pcbConfig}'),
+                          ],
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              OutlinedButton.icon(
+                                onPressed: widget.onOpenWifiPage,
+                                icon: const Icon(Icons.wifi_rounded, size: 18),
+                                label: Text(terhubung ? 'Ganti WiFi' : 'Sambungkan WiFi JWS'),
+                              ),
+                              if (jws.canSync)
+                                FilledButton.tonalIcon(
+                                  onPressed: (jws.isBusy || _uploading)
+                                      ? null
+                                      : () async {
+                                          try {
+                                            await jws.syncAll();
+                                          } catch (e) {
+                                            if (builderCtx.mounted) {
+                                              showAppSnackBar(
+                                                builderCtx,
+                                                'Gagal membaca perangkat: $e',
+                                                isError: true,
+                                              );
+                                            }
+                                          }
+                                        },
+                                  icon: const Icon(Icons.refresh_rounded, size: 18),
+                                  label: const Text('Cek Ulang Perangkat'),
+                                ),
+                              if (terhubung && !info.isLicensed && widget.onOpenActivationPage != null)
+                                FilledButton.icon(
+                                  onPressed: widget.onOpenActivationPage,
+                                  icon: const Icon(Icons.key_rounded, size: 18),
+                                  label: const Text('Aktivasi Lisensi'),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    SectionCard(
+                      title: 'Langkah 3 — Pasang Kapsul Firmware ke ESP32',
+                      subtitle:
+                          'Pembaruan hanya berasal dari brankas terenkripsi terverifikasi (tidak ada pemilihan .bin bebas).',
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (!step1Done)
+                            Text(
+                              '• Lengkapi Langkah 1 terlebih dahulu untuk mengunduh kapsul terenkripsi.',
+                              style: TextStyle(color: builderCtx.statusColors.textMuted),
+                            )
+                          else if (!step2Done)
+                            Text(
+                              '• Lengkapi Langkah 2: sambungkan HP ke WiFi perangkat JWS & pastikan lisensi aktif.',
+                              style: TextStyle(color: builderCtx.statusColors.warning),
+                            )
+                          else if (!pcbSesuai)
+                            Text(
+                              '• Kapsul untuk PCB Tipe ${jws.cachedFirmwarePcbMask} tidak cocok dengan perangkat (PCB ${info.pcbConfig}).',
+                              style: TextStyle(
+                                color: builderCtx.statusColors.danger,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            )
+                          else if (isSameVersion)
+                            Text(
+                              '✓ Perangkat JWS sudah menjalankan firmware versi ${info.version} (kode ${info.versionCode}).',
+                              style: TextStyle(
+                                color: builderCtx.statusColors.success,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            )
+                          else if (isOlderVersion)
+                            Text(
+                              '• Versi kapsul (${jws.cachedFirmwareVersion}) lebih lama daripada firmware perangkat (${info.version}).',
+                              style: TextStyle(color: builderCtx.statusColors.warning),
+                            )
+                          else
+                            Text(
+                              'Siap dipasang: ${jws.cachedFirmwareVersion} (kode ${jws.cachedFirmwareVersionCode}) -> menggantikan ${info.version}.',
+                              style: TextStyle(
+                                color: builderCtx.statusColors.success,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          const SizedBox(height: 12),
+                          FilledButton.icon(
+                            onPressed: canFlashNow ? _flashVaultCapsule : null,
+                            icon: const Icon(Icons.system_update_rounded),
+                            label: Text(
+                              isSameVersion
+                                  ? 'Firmware Sudah Terbaru'
+                                  : 'Mulai Update Firmware JWS',
+                            ),
+                          ),
+                          if (_downloading || _uploading || _statusText.isNotEmpty) ...[
+                            const SizedBox(height: 14),
+                            LinearProgressIndicator(
+                              value: (_downloading || _uploading)
+                                  ? _progress
+                                  : (_progress == 1 ? 1 : 0),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              _statusText,
+                              textAlign: TextAlign.center,
+                              style: Theme.of(builderCtx).textTheme.bodySmall,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    if (teraktivasi) ...[
+                      const SizedBox(height: 14),
+                      SectionCard(
+                        title: 'Diagnostik & Cloud OTA Langsung (Mode STA)',
+                        subtitle:
+                            'Aktif jika ESP32 sudah tersambung ke WiFi router masjid yang memiliki internet.',
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _InfoRow('Uptime', info.formattedUptime),
+                            _InfoRow(
+                              'Free Heap',
+                              '${(info.freeHeapBytes / 1024).toStringAsFixed(1)} KB',
+                            ),
+                            _InfoRow(
+                              'Flash Size',
+                              '${(info.flashSizeBytes / (1024 * 1024)).toStringAsFixed(1)} MB',
+                            ),
+                            _InfoRow(
+                              'WiFi Router (STA)',
+                              info.staConnected ? 'Terhubung' : 'Offline (Mode AP)',
+                            ),
+                            SwitchListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: const Text('Auto-OTA di ESP32 saat Mode STA online'),
+                              value: _autoOta,
+                              onChanged: (v) => setState(() => _autoOta = v),
+                            ),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                OutlinedButton.icon(
+                                  onPressed: jws.isBusy
+                                      ? null
+                                      : () async {
+                                          try {
+                                            await jws.saveEspCloudConfig(
+                                              cloudUrl: _portalUrlCtrl.text.trim(),
+                                              autoOta: _autoOta,
+                                            );
+                                            if (builderCtx.mounted) {
+                                              showAppSnackBar(
+                                                builderCtx,
+                                                'Pengaturan Cloud OTA disimpan ke ESP32',
+                                                isSuccess: true,
+                                              );
+                                            }
+                                          } catch (e) {
+                                            if (builderCtx.mounted) {
+                                              showAppSnackBar(
+                                                builderCtx,
+                                                'Gagal menyimpan: $e',
+                                                isError: true,
+                                              );
+                                            }
+                                          }
+                                        },
+                                  icon: const Icon(Icons.save_outlined, size: 18),
+                                  label: const Text('Simpan URL Cloud ke ESP32'),
+                                ),
+                                if (info.staConnected)
+                                  FilledButton.tonalIcon(
+                                    onPressed: jws.isBusy
+                                        ? null
+                                        : () async {
+                                            try {
+                                              final msg = await jws.triggerEspCloudOta();
+                                              if (builderCtx.mounted) {
+                                                showAppSnackBar(builderCtx, msg, isSuccess: true);
+                                              }
+                                            } catch (e) {
+                                              if (builderCtx.mounted) {
+                                                showAppSnackBar(
+                                                  builderCtx,
+                                                  'Cloud OTA gagal: $e',
+                                                  isError: true,
+                                                );
+                                              }
+                                            }
+                                          },
+                                    icon: const Icon(Icons.cloud_download_rounded, size: 18),
+                                    label: const Text('Jalankan Cloud OTA di ESP32'),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ],

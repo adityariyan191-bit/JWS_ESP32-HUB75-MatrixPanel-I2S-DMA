@@ -288,7 +288,7 @@ export function AdminTab({ manifest, token, user, onLogin, onLogout, onRefresh }
                 <input className="input" value={fwLog} onChange={(e) => setFwLog(e.target.value)} placeholder="Perbaikan & fitur baru..." />
               </div>
               <div className="field">
-                <label>File Binary (.bin)</label>
+                <label>File Biner ESP32 (.bin — otomatis dienkripsi .jwspkg)</label>
                 <input className="input" type="file" accept=".bin" onChange={(e) => setFwFile(e.target.files?.[0] || null)} required />
               </div>
               <button type="submit" className="btn btn-primary" disabled={!fwFile}>

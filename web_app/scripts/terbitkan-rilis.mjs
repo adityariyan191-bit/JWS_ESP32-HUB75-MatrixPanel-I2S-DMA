@@ -122,14 +122,18 @@ async function terbitkanLokal({ dataDir, meta, apkPath, fwPath }) {
   await store.init();
 
   if (fs.existsSync(fwPath)) {
-    const sha256 = await hitungSha256(fwPath);
-    const stat = await fsp.stat(fwPath);
+    const rawBin = await fsp.readFile(fwPath);
+    const packed = store.packageFirmwareCapsule(rawBin, {
+      version: meta.fwVersion,
+      versionCode: meta.fwVersionCode,
+      pcbType: 'all',
+    });
     const sudahAda = store.snapshot.firmwares.some(
-      (f) => f.version === meta.fwVersion && f.sha256 === sha256 && f.status === 'PUBLISHED',
+      (f) => f.version === meta.fwVersion && f.sha256 === packed.sha256 && f.status === 'PUBLISHED',
     );
     if (!sudahAda) {
-      const storedName = `${Date.now()}-jws_${meta.fwVersion}.bin`;
-      await fsp.copyFile(fwPath, path.join(store.firmwareDir, storedName));
+      const storedName = `${Date.now()}-jws_${meta.fwVersion}.jwspkg`;
+      await fsp.writeFile(path.join(store.firmwareDir, storedName), packed.capsule);
       store.snapshot.firmwares.unshift({
         id: `fw-${crypto.randomBytes(5).toString('hex')}`,
         version: meta.fwVersion,
@@ -141,16 +145,16 @@ async function terbitkanLokal({ dataDir, meta, apkPath, fwPath }) {
         channel: 'Stable',
         status: 'PUBLISHED',
         uploadedBy: 'rilis-lokal@aljannah.id',
-        changelog: `Rilis resmi firmware ${meta.fwVersion} (GPIO 34 Single-Mode AP/STA & Cloud OTA)`,
-        fileName: `JWS_Al-JANNAH_FW_${meta.fwVersion}.bin`,
+        changelog: `Rilis resmi firmware ${meta.fwVersion} (Kapsul OTA Terenkripsi JWSPKG01)`,
+        fileName: `JWS_Al-JANNAH_FW_${meta.fwVersion}.jwspkg`,
         storedName,
-        sizeBytes: stat.size,
-        sha256,
+        sizeBytes: packed.sizeBytes,
+        sha256: packed.sha256,
         downloads: 0,
         createdAt: new Date().toISOString(),
         publishedAt: new Date().toISOString(),
       });
-      console.log(`Firmware lokal tersimpan: ${meta.fwVersion} (${stat.size} byte)`);
+      console.log(`Firmware kapsul .jwspkg tersimpan: ${meta.fwVersion} (${packed.sizeBytes} byte)`);
     } else {
       console.log(`Firmware ${meta.fwVersion} dengan SHA-256 sama sudah PUBLISHED.`);
     }

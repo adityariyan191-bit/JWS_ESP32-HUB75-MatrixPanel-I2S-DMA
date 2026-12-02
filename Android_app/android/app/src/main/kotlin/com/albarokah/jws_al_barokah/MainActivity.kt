@@ -100,6 +100,10 @@ class MainActivity : FlutterActivity() {
                     val dir = File(cacheDir, "updates").apply { mkdirs() }
                     result.success(dir.absolutePath)
                 }
+                "getFirmwareVaultDir" -> {
+                    val dir = File(filesDir, "fw_vault").apply { mkdirs() }
+                    result.success(dir.absolutePath)
+                }
                 "installApk" -> {
                     val path = call.argument<String>("path") ?: ""
                     installApk(path, result)

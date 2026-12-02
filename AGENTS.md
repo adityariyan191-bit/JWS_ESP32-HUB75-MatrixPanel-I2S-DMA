@@ -44,9 +44,10 @@ Aturan ini berlaku untuk seluruh monorepo **JWS Al-JANNAH** (Firmware ESP32 + An
   - **LittleFS (`/jws_config.json`)**: seluruh parameter sholat, iqomah, pesan RGB565, konfigurasi panel HUB75, GPIO kustom, serta `cfg_ver` (`uint64_t`) via `ArduinoJson` (ganti nama atomik `.tmp` + `POST /api/config/import` + cadangan `loadDefaultConfig()`).
 - **Lisensi Perangkat (`HMAC-SHA256`)**:
   - `Device_ID` deterministik dari `ESP.getEfuseMac()` (`JWS-XXXXXX-XXXX`). Sandi WiFi AP bawaan diturunkan unik per unit (`JWS@XXXXXXXX` via `HMAC-SHA256`). Bila `UNLICENSED`, panel LED terkunci pada spanduk aktivasi dan endpoint perubahan (`/api/config`, `/api/config/import`, `/api/settings`, `/api/system`, `/api/audio`) mengembalikan `403`. Aktivasi lewat `POST /api/activate` (Mode AP) atau aktivasi otomatis `GET /api/device/status` (Mode STA).
-- **Kanal Jaringan Ganda**:
+- **Kanal Jaringan Ganda & OTA Terenkripsi (`JWSPKG01`)**:
   - **TCP Port `137`** (`Bagian_Remot_Wifi.cpp`): perintah baris (`\n`) untuk kendali waktu-nyata & sinkronisasi cepat (`ZDTddMMyyHHmmss`, `ZPO`, `ZRB`, `ZAP`, `ZST`, `ZBB<n>`, `YBL<0..255>`, `YMD<0..5>`, `YBZ<0|1>`, `YI1/4/5/6/7`, `YMP<1..20>`, `YMS`, `VOL|<0..30>`).
   - **HTTP Port `80`** (`WebHandler.cpp`): konfigurasi terstruktur, ekspor/impor config v2, OTA lokal & Cloud OTA/Sinkron (`GET/POST /api/settings`, `GET/POST /api/config`, `GET /api/config/export`, `POST /api/config/import`, `GET /api/info`, `POST /api/system`, `GET /api/wifi/scan`, `GET /api/scan`, `POST /api/wifi/config`, `POST /api/wifi`, `POST /api/wifi/mode`, `POST /api/activate`, `GET/POST /api/audio`, `POST /api/play`, `POST /api/stop`, `POST /api/volume`, `POST /api/ota`, `GET/POST /api/cloud`, `POST /api/cloud/ota`, `POST /api/cloud/sync`).
+  - **Kapsul Terenkripsi (`ota_capsule.*`)**: `/api/ota` dan Cloud OTA STA hanya menerima kapsul `JWSPKG01` (AES-256-CTR + `plainSha256` + `HMAC-SHA256`), dekripsi streaming ke flash OTA, lalu tolak `.bin` polos maupun unit `UNLICENSED` (`403`).
 - **Peta EEPROM (Kritis — `EEPROM.begin(2048)` — Jangan Tumpang Tindih)**:
   - `0..35`: `struct_prm` + `Iqomah[1,4,5,6,7]` + koreksi `k1,k4,k5,k6,k7`.
   - `100..239` + `240`: `info1` + `MessageStyle` (`i1`).
@@ -92,7 +93,7 @@ Aturan ini berlaku untuk seluruh monorepo **JWS Al-JANNAH** (Firmware ESP32 + An
 
 ### 4.2 Keamanan & Hak Akses (RBAC)
 - Peran Android: `Admin` (penuh), `Manager` (operasional + sistem/WiFi/panel), `Operator` (operasional harian masjid).
-- **Penjagaan Ganda**: Sebelum perangkat terhubung & berlisensi aktif, `MainShell` mengunci seluruh menu pengaturan/dasbor dan hanya membuka `Koneksi WiFi`, `Aktivasi Lisensi`, serta `Update Aplikasi OTA`. Setelah aktif, sembunyikan menu terlarang RBAC di `MainShell` DAN blokir akses langsung di dalam widget halaman (`FirmwarePage`, `AccountManagerPage`, `SistemPage`).
+- **Penjagaan Ganda**: Sebelum perangkat terhubung & berlisensi aktif, `MainShell` mengunci seluruh menu pengaturan/dasbor dan hanya membuka `Koneksi WiFi`, `Aktivasi Lisensi`, `Update Aplikasi OTA`, serta Langkah 1 `Update Firmware JWS` (unduh kapsul `.jwspkg` saat online ke `fw_vault`; Langkah 3 flash tetap terkunci sampai perangkat aktif). Setelah aktif, sembunyikan menu terlarang RBAC di `MainShell` DAN blokir akses langsung di dalam widget halaman (`FirmwarePage`, `AccountManagerPage`, `SistemPage`).
 - Kata sandi akun wajib di-hash (`SHA-256` + salt acak). Akun `Super@admin` dan akun yang sedang masuk dilarang dihapus; pendaftaran publik hanya boleh membuat `Manager` atau `Operator`.
 
 ### 4.3 Desain Perangkat Keras ESP32

@@ -54,7 +54,7 @@ class _MainShellState extends State<MainShell> {
     _NavItem(id: 5, title: 'Audio & MP3', icon: Icons.music_note_rounded),
     _NavItem(id: 6, title: 'Alarm & Jadwal', icon: Icons.alarm_rounded),
     _NavItem(id: 7, title: 'Pengaturan Sistem', icon: Icons.settings_rounded, systemRoleOnly: true),
-    _NavItem(id: 8, title: 'Firmware & OTA', icon: Icons.system_update_rounded, adminOnly: true),
+    _NavItem(id: 8, title: 'Update Firmware JWS', icon: Icons.system_update_rounded, systemRoleOnly: true),
     _NavItem(id: 9, title: 'Kelola Akun', icon: Icons.manage_accounts_rounded, adminOnly: true),
     _NavItem(id: 10, title: 'Update Aplikasi OTA', icon: Icons.system_update_alt_rounded),
   ];
@@ -69,6 +69,15 @@ class _MainShellState extends State<MainShell> {
 
   Widget _buildBody({required bool teraktivasi, required bool butuhAktivasi}) {
     if (_activeId == 10) return AppUpdatePage(jws: widget.jws);
+    if (_activeId == 8 && widget.auth.canManageSystem) {
+      return FirmwarePage(
+        jws: widget.jws,
+        auth: widget.auth,
+        onOpenAppUpdatePage: () => _navigateTo(10),
+        onOpenWifiPage: () => _navigateTo(1),
+        onOpenActivationPage: butuhAktivasi ? () => _navigateTo(11) : null,
+      );
+    }
     if (_activeId == 1) {
       return WifiPage(
         jws: widget.jws,
@@ -92,6 +101,8 @@ class _MainShellState extends State<MainShell> {
           jws: widget.jws,
           auth: widget.auth,
           onOpenAppUpdatePage: () => _navigateTo(10),
+          onOpenWifiPage: () => _navigateTo(1),
+          onOpenActivationPage: butuhAktivasi ? () => _navigateTo(11) : null,
         ),
       9 => AccountManagerPage(auth: widget.auth),
       _ => DashboardPage(jws: widget.jws, onNavigate: _navigateTo),
@@ -118,6 +129,7 @@ class _MainShellState extends State<MainShell> {
 
         final visibleItems = _allItems.where((item) {
           if (item.id == 1 || item.id == 10) return true;
+          if (item.id == 8) return widget.auth.canManageSystem;
           if (item.id == 11) return butuhAktivasi;
           if (!teraktivasi) return false;
           if (item.adminOnly && !widget.auth.isAdmin) return false;

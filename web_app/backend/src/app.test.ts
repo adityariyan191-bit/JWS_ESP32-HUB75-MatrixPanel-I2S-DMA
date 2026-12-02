@@ -73,10 +73,25 @@ test('API backend mendukung RBAC 3 peran, lisensi HMAC, alur DRAFT->PUBLISHED, d
     assert.equal(progLogin.status, 200);
     const { token: progToken } = (await progLogin.json()) as { token: string };
 
-    const draftFwBytes = Buffer.from('ESP32-DRAFT-FIRMWARE-BYTES');
+    // Tolak berkas firmware palsu yang tidak diawali magic header ESP32 (0xE9)
+    const invalidForm = new FormData();
+    invalidForm.append('version', 'v1.5.0');
+    invalidForm.append('file', new Blob([Buffer.from('NOT-AN-ESP32-BINARY-HEADER-INVALID-BYTES')]), 'palsu.bin');
+    const invalidRes = await fetch(`${baseUrl}/api/programmer/firmware`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${progToken}` },
+      body: invalidForm,
+    });
+    assert.equal(invalidRes.status, 400);
+
+    const draftFwBytes = Buffer.concat([
+      Buffer.from([0xe9, 0x04, 0x02, 0x20]),
+      Buffer.from('ESP32-VALID-FIRMWARE-PAYLOAD-TEST-64B-SECRET-IMAGE'),
+    ]);
     const progForm = new FormData();
     progForm.append('version', 'v1.5.0');
     progForm.append('versionCode', '150');
+    progForm.append('pcbType', '2');
     progForm.append('minLicensedTier', 'PRO');
     progForm.append('file', new Blob([draftFwBytes]), 'jws_v1.5.0.bin');
     const draftRes = await fetch(`${baseUrl}/api/programmer/firmware`, {
@@ -86,9 +101,11 @@ test('API backend mendukung RBAC 3 peran, lisensi HMAC, alur DRAFT->PUBLISHED, d
     });
     assert.equal(draftRes.status, 201);
     const { firmware: draftFw } = (await draftRes.json()) as {
-      firmware: { id: string; status: string; createdAt: string; publishedAt?: string };
+      firmware: { id: string; status: string; fileName: string; storedName: string; createdAt: string; publishedAt?: string };
     };
     assert.equal(draftFw.status, 'DRAFT');
+    assert.equal(draftFw.fileName, 'jws_v1.5.0.jwspkg');
+    assert.ok(draftFw.storedName.endsWith('.jwspkg'));
     assert.ok(Date.parse(draftFw.createdAt) > 0);
     assert.equal(draftFw.publishedAt, undefined);
 
@@ -148,22 +165,49 @@ test('API backend mendukung RBAC 3 peran, lisensi HMAC, alur DRAFT->PUBLISHED, d
     const unregCheck = await fetch(`${baseUrl}/api/firmware/check?device_id=JWS-UNKNOWN-0001`);
     assert.equal(unregCheck.status, 403);
 
-    // Perangkat berlisensi aktif mendapat URL OTA bertanda tangan & bisa mengunduh
+    // Perangkat berlisensi aktif mendapat URL OTA bertanda tangan & mengunduh kapsul JWSPKG01 terenkripsi
     const licCheck = await fetch(`${baseUrl}/api/firmware/check?device_id=JWS-A4CF12-89B0&current_version=140`);
     assert.equal(licCheck.status, 200);
     const licCheckJson = (await licCheck.json()) as { updateAvailable: boolean; url: string };
     assert.equal(licCheckJson.updateAvailable, true);
     const signedDl = await fetch(licCheckJson.url);
     assert.equal(signedDl.status, 200);
-    assert.equal(Buffer.from(await signedDl.arrayBuffer()).toString(), 'ESP32-DRAFT-FIRMWARE-BYTES');
+    const capsuleBuf = Buffer.from(await signedDl.arrayBuffer());
+    assert.equal(capsuleBuf.subarray(0, 8).toString('ascii'), 'JWSPKG01');
+    assert.equal(capsuleBuf.includes(Buffer.from('ESP32-VALID-FIRMWARE')), false);
+    assert.equal(capsuleBuf.length, 64 + draftFwBytes.length + 64);
 
-    // Customer dapat mengunduh firmware PUBLISHED untuk perangkat berlisensinya
+    // Verifikasi HMAC, plaintext SHA-256, dan dekripsi AES-256-CTR identik dengan ESP32
+    const verCode = capsuleBuf.readUInt32LE(8);
+    const pcbMask = capsuleBuf.readUInt8(12);
+    const pSize = capsuleBuf.readUInt32LE(16);
+    const iv = capsuleBuf.subarray(20, 36);
+    const encPayload = capsuleBuf.subarray(64, 64 + pSize);
+    const plainSha = capsuleBuf.subarray(64 + pSize, 64 + pSize + 32);
+    const hmacTag = capsuleBuf.subarray(64 + pSize + 32, 64 + pSize + 64);
+    assert.equal(verCode, 150);
+    assert.equal(pcbMask, 2);
+    assert.equal(pSize, draftFwBytes.length);
+    const expectedTag = crypto
+      .createHmac('sha256', store.snapshot.licenseSecret)
+      .update(capsuleBuf.subarray(0, 64))
+      .update(encPayload)
+      .update(plainSha)
+      .digest();
+    assert.equal(Buffer.compare(hmacTag, expectedTag), 0);
+    const encKey = crypto.createHash('sha256').update(`JWS-OTA-ENC:${store.snapshot.licenseSecret}`).digest();
+    const decipher = crypto.createDecipheriv('aes-256-ctr', encKey, iv);
+    const decryptedBin = Buffer.concat([decipher.update(encPayload), decipher.final()]);
+    assert.equal(Buffer.compare(decryptedBin, draftFwBytes), 0);
+    assert.equal(Buffer.compare(crypto.createHash('sha256').update(decryptedBin).digest(), plainSha), 0);
+
+    // Endpoint customer juga mengembalikan kapsul JWSPKG01 identik untuk Aplikasi Android
     const dlBin = await fetch(
       `${baseUrl}/api/customer/firmware/${draftFw.id}/download?deviceId=JWS-A4CF12-89B0`,
       { headers: { Authorization: `Bearer ${custToken}` } },
     );
     assert.equal(dlBin.status, 200);
-    assert.equal(Buffer.from(await dlBin.arrayBuffer()).toString(), 'ESP32-DRAFT-FIRMWARE-BYTES');
+    assert.equal(Buffer.compare(Buffer.from(await dlBin.arrayBuffer()), capsuleBuf), 0);
 
     // Pencabutan lisensi memblokir status aktivasi & unduhan firmware
     const revRes = await fetch(`${baseUrl}/api/admin/licenses/JWS-A4CF12-89B0/revoke`, {

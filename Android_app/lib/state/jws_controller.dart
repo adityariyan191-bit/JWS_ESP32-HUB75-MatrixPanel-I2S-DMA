@@ -19,6 +19,9 @@ class JwsController extends ChangeNotifier {
   static const String _portalEmailKey = 'jws_portal_email';
   static const String _cachedFwPathKey = 'jws_cached_fw_path';
   static const String _cachedFwVerKey = 'jws_cached_fw_ver';
+  static const String _cachedFwCodeKey = 'jws_cached_fw_code';
+  static const String _cachedFwPcbKey = 'jws_cached_fw_pcb';
+  static const String _cachedFwShaKey = 'jws_cached_fw_sha';
 
   final SharedPreferences _prefs;
   final PlatformBridge platform;
@@ -31,6 +34,9 @@ class JwsController extends ChangeNotifier {
   String? _portalEmail;
   String? _cachedFirmwarePath;
   String? _cachedFirmwareVersion;
+  int? _cachedFirmwareVersionCode;
+  int _cachedFirmwarePcbMask = 0;
+  String? _cachedFirmwareSha256;
   PortalManifest? _portalManifest;
   String _appVersion = '1.3.0';
   int _appVersionCode = 5;
@@ -65,7 +71,17 @@ class JwsController extends ChangeNotifier {
   bool get isPortalLoggedIn => _portalToken != null && _portalToken!.isNotEmpty;
   String? get cachedFirmwarePath => _cachedFirmwarePath;
   String? get cachedFirmwareVersion => _cachedFirmwareVersion;
+  int? get cachedFirmwareVersionCode => _cachedFirmwareVersionCode;
+  int get cachedFirmwarePcbMask => _cachedFirmwarePcbMask;
+  String? get cachedFirmwareSha256 => _cachedFirmwareSha256;
+  bool get hasValidFirmwareCapsule =>
+      _cachedFirmwarePath != null && _cachedFirmwareVersion != null;
   PortalManifest? get portalManifest => _portalManifest;
+
+  bool isCachedFirmwareCompatibleWithDevice() =>
+      _cachedFirmwarePcbMask == 0 ||
+      _deviceInfo.pcbConfig <= 0 ||
+      _cachedFirmwarePcbMask == _deviceInfo.pcbConfig;
   String get appVersion => _appVersion;
   int get appVersionCode => _appVersionCode;
   bool get hasAppUpdateAvailable {
@@ -100,9 +116,18 @@ class JwsController extends ChangeNotifier {
     _portalEmail = _prefs.getString(_portalEmailKey);
     _cachedFirmwarePath = _prefs.getString(_cachedFwPathKey);
     _cachedFirmwareVersion = _prefs.getString(_cachedFwVerKey);
-    if (_cachedFirmwarePath != null && !File(_cachedFirmwarePath!).existsSync()) {
-      _cachedFirmwarePath = null;
-      _cachedFirmwareVersion = null;
+    _cachedFirmwareVersionCode = _prefs.getInt(_cachedFwCodeKey);
+    _cachedFirmwarePcbMask = _prefs.getInt(_cachedFwPcbKey) ?? 0;
+    _cachedFirmwareSha256 = _prefs.getString(_cachedFwShaKey);
+    if (_cachedFirmwarePath != null) {
+      final f = File(_cachedFirmwarePath!);
+      if (!_cachedFirmwarePath!.endsWith('.jwspkg') || !f.existsSync()) {
+        _cachedFirmwarePath = null;
+        _cachedFirmwareVersion = null;
+        _cachedFirmwareVersionCode = null;
+        _cachedFirmwarePcbMask = 0;
+        _cachedFirmwareSha256 = null;
+      }
     }
     client.ip = _ipAddress;
     client.port = _port;
@@ -726,18 +751,6 @@ class JwsController extends ChangeNotifier {
     }
   }
 
-  Future<void> uploadOtaFirmware(
-    String filePath,
-    void Function(double progress) onProgress,
-  ) async {
-    _setBusy(true);
-    try {
-      await client.uploadOta(binFile: File(filePath), onProgress: onProgress);
-    } finally {
-      _setBusy(false);
-    }
-  }
-
   Future<void> setPortalUrl(String url) async {
     final clean = url.trim();
     if (clean.isEmpty) return;
@@ -817,8 +830,8 @@ class JwsController extends ChangeNotifier {
     return false;
   }
 
-  /// Menyelesaikan URL unduhan APK agar selalu mengikuti host Portal Web yang dikonfigurasi user.
-  String resolvePortalAppDownloadUrl(PortalReleaseSummary app) {
+  /// Menyelesaikan URL unduhan Portal (APK/Firmware) agar mengikuti host konfigurasi user.
+  String resolvePortalDownloadUrl(String rawUrl, String fallbackPath) {
     var base = _portalUrl.trim();
     while (base.endsWith('/')) {
       base = base.substring(0, base.length - 1);
@@ -826,9 +839,9 @@ class JwsController extends ChangeNotifier {
     if (!base.startsWith('http://') && !base.startsWith('https://')) {
       base = 'https://$base';
     }
-    final raw = app.downloadUrl.trim();
+    final raw = rawUrl.trim();
     if (raw.isEmpty || raw.startsWith('/')) {
-      return '$base${raw.isEmpty ? '/api/public/download/app/${app.id}' : raw}';
+      return '$base${raw.isEmpty ? fallbackPath : raw}';
     }
     final uri = Uri.tryParse(raw);
     final baseUri = Uri.tryParse(base);
@@ -842,6 +855,10 @@ class JwsController extends ChangeNotifier {
     }
     return raw;
   }
+
+  /// Menyelesaikan URL unduhan APK agar selalu mengikuti host Portal Web yang dikonfigurasi user.
+  String resolvePortalAppDownloadUrl(PortalReleaseSummary app) =>
+      resolvePortalDownloadUrl(app.downloadUrl, '/api/public/download/app/${app.id}');
 
   /// Mengunduh APK terbaru langsung dari server Portal Web, cek SHA-256, lalu pasang via Android Installer.
   Future<String> downloadAndInstallAppUpdate(
@@ -897,35 +914,141 @@ class JwsController extends ChangeNotifier {
     }
   }
 
+  /// Mengunduh kapsul firmware terenkripsi (.jwspkg) via internet ke brankas internal privat aplikasi.
   Future<void> downloadPortalFirmwareToCache(
     PortalReleaseSummary fw,
     void Function(double progress) onProgress,
   ) async {
     _setBusy(true);
     try {
-      final outPath = '${Directory.systemTemp.path}/jws_portal_${fw.version}.bin';
-      final sep = fw.downloadUrl.contains('?') ? '&' : '?';
+      await platform.unbindWifi();
+      final vaultRoot = await platform.getFirmwareVaultDir();
+      final vaultDir = Directory(
+        (vaultRoot != null && vaultRoot.isNotEmpty)
+            ? vaultRoot
+            : '${Directory.systemTemp.path}/fw_vault',
+      );
+      if (!vaultDir.existsSync()) {
+        await vaultDir.create(recursive: true);
+      } else {
+        for (final entry in vaultDir.listSync()) {
+          if (entry is File &&
+              (entry.path.endsWith('.bin') || entry.path.endsWith('.tmp'))) {
+            try {
+              await entry.delete();
+            } catch (_) {}
+          }
+        }
+      }
+
+      final baseUrl = resolvePortalDownloadUrl(
+        fw.downloadUrl,
+        '/api/public/download/firmware/${fw.id}',
+      );
+      final sep = baseUrl.contains('?') ? '&' : '?';
       final urlWithDevice = _deviceInfo.deviceId.isNotEmpty
-          ? '${fw.downloadUrl}${sep}deviceId=${Uri.encodeQueryComponent(_deviceInfo.deviceId)}'
-          : fw.downloadUrl;
-      final file = await client.downloadPortalBinary(
+          ? '$baseUrl${sep}deviceId=${Uri.encodeQueryComponent(_deviceInfo.deviceId)}'
+          : baseUrl;
+
+      final tmpPath = '${vaultDir.path}/ota_capsule.jwspkg.tmp';
+      final finalPath = '${vaultDir.path}/ota_capsule.jwspkg';
+      final tmpFile = await client.downloadPortalBinary(
         url: urlWithDevice,
-        savePath: outPath,
+        savePath: tmpPath,
         onProgress: onProgress,
         bearerToken: _portalToken,
       );
-      if (fw.sha256.isNotEmpty) {
-        final digest = sha256.convert(await file.readAsBytes()).toString();
-        if (digest.toLowerCase() != fw.sha256.toLowerCase()) {
-          await file.delete();
-          throw const FormatException('Checksum SHA-256 firmware tidak cocok');
+
+      final bytes = await tmpFile.readAsBytes();
+      try {
+        if (fw.sha256.isNotEmpty) {
+          final digest = sha256.convert(bytes).toString();
+          if (digest.toLowerCase() != fw.sha256.toLowerCase()) {
+            throw const FormatException('Checksum SHA-256 kapsul firmware tidak cocok');
+          }
         }
+        final capsuleInfo = JwsProtocol.verifyFirmwareCapsule(bytes);
+        final dstFile = File(finalPath);
+        if (dstFile.existsSync()) {
+          await dstFile.delete();
+        }
+        await tmpFile.rename(finalPath);
+
+        _cachedFirmwarePath = finalPath;
+        _cachedFirmwareVersion = capsuleInfo.version.isNotEmpty ? capsuleInfo.version : fw.version;
+        _cachedFirmwareVersionCode = capsuleInfo.versionCode;
+        _cachedFirmwarePcbMask = capsuleInfo.pcbMask;
+        _cachedFirmwareSha256 = capsuleInfo.capsuleSha256;
+
+        await _prefs.setString(_cachedFwPathKey, finalPath);
+        await _prefs.setString(_cachedFwVerKey, _cachedFirmwareVersion!);
+        await _prefs.setInt(_cachedFwCodeKey, capsuleInfo.versionCode);
+        await _prefs.setInt(_cachedFwPcbKey, capsuleInfo.pcbMask);
+        await _prefs.setString(_cachedFwShaKey, capsuleInfo.capsuleSha256);
+        notifyListeners();
+      } catch (e) {
+        if (tmpFile.existsSync()) {
+          await tmpFile.delete();
+        }
+        rethrow;
       }
-      _cachedFirmwarePath = file.path;
-      _cachedFirmwareVersion = fw.version;
-      await _prefs.setString(_cachedFwPathKey, file.path);
-      await _prefs.setString(_cachedFwVerKey, fw.version);
-      notifyListeners();
+    } finally {
+      _setBusy(false);
+    }
+  }
+
+  /// Menghapus kapsul firmware tersimpan dari brankas privat aplikasi.
+  Future<void> clearCachedFirmwareVault() async {
+    if (_cachedFirmwarePath != null) {
+      final f = File(_cachedFirmwarePath!);
+      if (f.existsSync()) {
+        try {
+          await f.delete();
+        } catch (_) {}
+      }
+    }
+    _cachedFirmwarePath = null;
+    _cachedFirmwareVersion = null;
+    _cachedFirmwareVersionCode = null;
+    _cachedFirmwarePcbMask = 0;
+    _cachedFirmwareSha256 = null;
+    await _prefs.remove(_cachedFwPathKey);
+    await _prefs.remove(_cachedFwVerKey);
+    await _prefs.remove(_cachedFwCodeKey);
+    await _prefs.remove(_cachedFwPcbKey);
+    await _prefs.remove(_cachedFwShaKey);
+    notifyListeners();
+  }
+
+  /// Memvalidasi brankas kapsul .jwspkg dan mengalirkan ke ESP32 setelah tersambung & teraktivasi.
+  Future<void> uploadCachedFirmwareOta(
+    void Function(double progress) onProgress,
+  ) async {
+    final path = _cachedFirmwarePath;
+    if (path == null) {
+      throw const FormatException('Belum ada kapsul firmware di brankas aplikasi');
+    }
+    final file = File(path);
+    if (!file.existsSync()) {
+      await clearCachedFirmwareVault();
+      throw const FormatException('Kapsul firmware di brankas tidak ditemukan');
+    }
+    if (!_isConnected || !_isDataLoaded || !_deviceInfo.isLicensed) {
+      throw const FormatException(
+        'Perangkat JWS harus tersambung dan memiliki lisensi aktif sebelum flash',
+      );
+    }
+    final bytes = await file.readAsBytes();
+    final capsule = JwsProtocol.verifyFirmwareCapsule(bytes);
+    if (!capsule.compatibleWithPcb(_deviceInfo.pcbConfig)) {
+      throw FormatException(
+        'Kapsul firmware untuk PCB Tipe ${capsule.pcbMask} tidak cocok dengan perangkat (PCB ${_deviceInfo.pcbConfig})',
+      );
+    }
+
+    _setBusy(true);
+    try {
+      await client.uploadOta(binFile: file, onProgress: onProgress);
     } finally {
       _setBusy(false);
     }

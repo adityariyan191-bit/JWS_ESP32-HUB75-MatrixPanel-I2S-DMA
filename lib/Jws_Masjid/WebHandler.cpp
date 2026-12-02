@@ -6,6 +6,7 @@
 #include "gpio_switch.h"
 #include "jws_display.h"
 #include "license_manager.h"
+#include "ota_capsule.h"
 #include "storage_manager.h"
 #include "web_sync.h"
 #include <ArduinoJson.h>
@@ -14,6 +15,9 @@
 
 WebServer serverHTTP(80);
 static bool gWebServerStarted = false;
+static OtaCapsuleDecoder gHttpOtaDecoder;
+static bool gHttpOtaRejectedLicense = false;
+static String gHttpOtaErr;
 
 static void beepFeedback(int ms = 100) {
   if (ACTIVE_PIN.BUZZ != -1) {
@@ -406,32 +410,54 @@ void handleGetInfo() {
 void handleOTAUpdate() {
   HTTPUpload &upload = serverHTTP.upload();
   if (upload.status == UPLOAD_FILE_START) {
-    Serial.printf("[OTA] Start: %s\n", upload.filename.c_str());
-    if (!Update.begin(UPDATE_SIZE_UNKNOWN)) {
-      Update.printError(Serial);
+    gHttpOtaRejectedLicense = !licenseManager.isActivated();
+    gHttpOtaErr = "";
+    if (gHttpOtaRejectedLicense) {
+      gHttpOtaDecoder.abort();
+      Serial.println("[OTA] Rejected: Device Not Licensed");
+      return;
     }
+    Serial.printf("[OTA] Start encrypted capsule: %s\n", upload.filename.c_str());
+    drawImmediateStatusScreen("TERIMA OTA...", "VERIFIKASI...");
+    gHttpOtaDecoder.begin(getActivePcbType(), gHttpOtaErr);
   } else if (upload.status == UPLOAD_FILE_WRITE) {
-    if (Update.write(upload.buf, upload.currentSize) != upload.currentSize) {
-      Update.printError(Serial);
+    if (gHttpOtaRejectedLicense || gHttpOtaDecoder.hasFailed()) return;
+    if (!gHttpOtaDecoder.write(upload.buf, upload.currentSize, gHttpOtaErr)) {
+      Serial.printf("[OTA] Capsule write error: %s\n", gHttpOtaErr.c_str());
     }
   } else if (upload.status == UPLOAD_FILE_END) {
-    if (Update.end(true)) {
-      Serial.printf("[OTA] Upload success: %u bytes\n", upload.totalSize);
+    if (gHttpOtaRejectedLicense || gHttpOtaDecoder.hasFailed()) return;
+    if (gHttpOtaDecoder.finalize(gHttpOtaErr)) {
+      Serial.printf("[OTA] Capsule verified & flashed: %s (%u B)\n",
+                    gHttpOtaDecoder.versionString().c_str(),
+                    (unsigned)gHttpOtaDecoder.payloadSize());
     } else {
-      Update.printError(Serial);
+      Serial.printf("[OTA] Capsule finalize error: %s\n", gHttpOtaErr.c_str());
     }
+  } else if (upload.status == UPLOAD_FILE_ABORTED) {
+    gHttpOtaDecoder.abort();
+    gHttpOtaErr = "Unggahan OTA dibatalkan sebelum selesai";
   }
 }
 
 void handleOTADone() {
-  if (Update.hasError()) {
-    serverHTTP.send(500, "text/plain", "Update gagal: " + String(Update.getError()));
-  } else {
-    saveLastModeBeforeRestart(gpioSwitch.initialMode());
-    serverHTTP.send(200, "text/plain", "OK");
-    delay(500);
-    ESP.restart();
+  if (gHttpOtaRejectedLicense) {
+    gHttpOtaDecoder.abort();
+    serverHTTP.send(403, "application/json", "{\"error\":\"Device Not Licensed\"}");
+    return;
   }
+  if (gHttpOtaDecoder.hasFailed() || gHttpOtaErr.length() > 0) {
+    String err = gHttpOtaErr.length() > 0 ? gHttpOtaErr : "Paket OTA tidak valid";
+    gHttpOtaDecoder.abort();
+    serverHTTP.send(400, "text/plain", err);
+    return;
+  }
+  saveLastModeBeforeRestart(gpioSwitch.initialMode());
+  drawImmediateStatusScreen("OTA SUKSES", "RESTARTING...");
+  beepFeedback(180);
+  serverHTTP.send(200, "text/plain", "OK");
+  delay(500);
+  ESP.restart();
 }
 
 void handleGetAudio() {

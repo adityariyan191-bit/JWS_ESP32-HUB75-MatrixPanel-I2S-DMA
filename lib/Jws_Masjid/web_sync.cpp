@@ -6,6 +6,7 @@
 #include "config.h"
 #include "jws_display.h"
 #include "license_manager.h"
+#include "ota_capsule.h"
 #include <ArduinoJson.h>
 #include <ESPmDNS.h>
 #include <HTTPClient.h>
@@ -40,8 +41,9 @@ static bool beginHttpWithUrl(HTTPClient &http, const String &url, uint16_t timeo
 static bool streamOtaWithSha256(HTTPClient &http, int expectedSize, const String &expectedSha256, String &statusOut) {
   int contentLen = http.getSize();
   if (contentLen <= 0) contentLen = expectedSize;
-  if (!Update.begin(contentLen > 0 ? (size_t)contentLen : UPDATE_SIZE_UNKNOWN)) {
-    statusOut = "Memori OTA tidak cukup";
+
+  OtaCapsuleDecoder decoder;
+  if (!decoder.begin(getActivePcbType(), statusOut)) {
     return false;
   }
 
@@ -55,25 +57,23 @@ static bool streamOtaWithSha256(HTTPClient &http, int expectedSize, const String
 
   WiFiClient *stream = http.getStreamPtr();
   uint8_t buf[1024];
-  size_t totalWritten = 0;
+  size_t totalRead = 0;
   uint32_t lastDataMs = millis();
 
-  while (http.connected() && (contentLen <= 0 || (int)totalWritten < contentLen)) {
+  while (http.connected() && (contentLen <= 0 || (int)totalRead < contentLen)) {
     size_t avail = stream->available();
     if (avail > 0) {
       size_t toRead = avail < sizeof(buf) ? avail : sizeof(buf);
       int readBytes = stream->readBytes(buf, toRead);
       if (readBytes > 0) {
-        if (Update.write(buf, (size_t)readBytes) != (size_t)readBytes) {
-          Update.abort();
-          if (checkSha) mbedtls_md_free(&shaCtx);
-          statusOut = "Gagal tulis blok OTA";
-          return false;
-        }
         if (checkSha) {
           mbedtls_md_update(&shaCtx, buf, (size_t)readBytes);
         }
-        totalWritten += (size_t)readBytes;
+        if (!decoder.write(buf, (size_t)readBytes, statusOut)) {
+          if (checkSha) mbedtls_md_free(&shaCtx);
+          return false;
+        }
+        totalRead += (size_t)readBytes;
         lastDataMs = millis();
       }
     } else {
@@ -90,17 +90,18 @@ static bool streamOtaWithSha256(HTTPClient &http, int expectedSize, const String
     for (int i = 0; i < 32; ++i) snprintf(hex + i * 2, 3, "%02x", digest[i]);
     hex[64] = '\0';
     if (!expectedSha256.equalsIgnoreCase(String(hex))) {
-      Update.abort();
-      statusOut = "SHA-256 firmware tidak cocok";
+      decoder.abort();
+      statusOut = "SHA-256 paket OTA tidak cocok";
       return false;
     }
   }
 
-  if ((contentLen > 0 && totalWritten != (size_t)contentLen) || !Update.end(true)) {
-    statusOut = "Penulisan flash OTA gagal: " + String(Update.getError());
+  if (contentLen > 0 && totalRead != (size_t)contentLen) {
+    decoder.abort();
+    statusOut = "Unduhan paket OTA terputus";
     return false;
   }
-  return true;
+  return decoder.finalize(statusOut);
 }
 
 bool performCloudOta(String &statusOut) {

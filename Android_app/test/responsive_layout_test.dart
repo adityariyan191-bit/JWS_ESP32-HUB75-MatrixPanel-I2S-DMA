@@ -111,7 +111,7 @@ Future<void> _auditViewport(WidgetTester tester, Size size) async {
     'Audio & MP3',
     'Alarm & Jadwal',
     'Pengaturan Sistem',
-    'Firmware & OTA',
+    'Update Firmware JWS',
     'Kelola Akun',
     'Update Aplikasi OTA',
   ];

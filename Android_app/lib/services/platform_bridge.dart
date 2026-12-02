@@ -179,6 +179,15 @@ class PlatformBridge {
     }
   }
 
+  /// Mengambil brankas internal privat (`filesDir/fw_vault`) khusus kapsul firmware `.jwspkg`.
+  Future<String?> getFirmwareVaultDir() async {
+    try {
+      return await _method.invokeMethod<String>('getFirmwareVaultDir');
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
   /// Meluncurkan installer sistem Android untuk memasang berkas .apk hasil unduhan OTA.
   Future<String> installApkFile(String path) async {
     try {

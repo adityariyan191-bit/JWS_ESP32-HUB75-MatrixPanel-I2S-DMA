@@ -1055,6 +1055,7 @@ class PortalReleaseSummary {
   final String id;
   final String version;
   final int versionCode;
+  final String pcbType;
   final String sha256;
   final int sizeBytes;
   final String downloadUrl;
@@ -1066,6 +1067,7 @@ class PortalReleaseSummary {
     required this.id,
     required this.version,
     this.versionCode = 1,
+    this.pcbType = 'all',
     required this.sha256,
     required this.sizeBytes,
     required this.downloadUrl,
@@ -1113,6 +1115,8 @@ class PortalManifest {
           : PortalReleaseSummary(
               id: fw['id']?.toString() ?? '',
               version: fw['version']?.toString() ?? '',
+              versionCode: (fw['versionCode'] as num?)?.toInt() ?? 1,
+              pcbType: fw['pcbType']?.toString() ?? 'all',
               sha256: fw['sha256']?.toString() ?? '',
               sizeBytes: (fw['sizeBytes'] as num?)?.toInt() ?? 0,
               downloadUrl: fw['downloadUrl']?.toString() ?? '',

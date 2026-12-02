@@ -1,6 +1,29 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+
+/// Metadata hasil verifikasi kapsul OTA terenkripsi format `JWSPKG01`.
+class JwsFirmwareCapsuleInfo {
+  final int versionCode;
+  final int pcbMask;
+  final int payloadSize;
+  final int totalBytes;
+  final String version;
+  final String capsuleSha256;
+
+  const JwsFirmwareCapsuleInfo({
+    required this.versionCode,
+    required this.pcbMask,
+    required this.payloadSize,
+    required this.totalBytes,
+    required this.version,
+    required this.capsuleSha256,
+  });
+
+  bool compatibleWithPcb(int pcbConfig) =>
+      pcbMask == 0 || pcbConfig <= 0 || pcbMask == pcbConfig;
+}
 
 class JwsProtocol {
   static const String defaultSsid = 'AL_JANNAH_JWS';
@@ -144,4 +167,50 @@ class JwsProtocol {
   static String playTrack(int track) => 'YMP${track.clamp(1, 20)}';
   static const String stopTrack = 'YMS';
   static String setVolume(int vol) => 'VOL|${vol.clamp(0, 30)}';
+
+  /// Memverifikasi integritas dan tanda tangan HMAC-SHA256 kapsul firmware OTA `JWSPKG01`.
+  static JwsFirmwareCapsuleInfo verifyFirmwareCapsule(Uint8List bytes) {
+    if (bytes.length < 160) {
+      throw const FormatException('Ukuran kapsul firmware tidak valid (< 160 byte)');
+    }
+    final magic = ascii.decode(bytes.sublist(0, 8), allowInvalid: true);
+    if (magic != 'JWSPKG01') {
+      throw const FormatException(
+        'Format berkas bukan kapsul OTA terenkripsi JWSPKG01',
+      );
+    }
+
+    final bd = ByteData.sublistView(bytes);
+    final versionCode = bd.getUint32(8, Endian.little);
+    final pcbMask = bytes[12];
+    final payloadSize = bd.getUint32(16, Endian.little);
+    if (payloadSize < 32 || bytes.length != 64 + payloadSize + 64) {
+      throw const FormatException('Panjang isi kapsul OTA korup atau terpotong');
+    }
+
+    final rawVer = bytes.sublist(36, 64);
+    final zeroIdx = rawVer.indexOf(0);
+    final verEnd = zeroIdx >= 0 ? zeroIdx : rawVer.length;
+    final version = ascii.decode(rawVer.sublist(0, verEnd), allowInvalid: true).trim();
+
+    final hmacOffset = 64 + payloadSize + 32;
+    final hmac = Hmac(sha256, utf8.encode(licenseSecret));
+    final computedHmac = hmac.convert(bytes.sublist(0, hmacOffset)).bytes;
+    var diff = 0;
+    for (int i = 0; i < 32; i++) {
+      diff |= computedHmac[i] ^ bytes[hmacOffset + i];
+    }
+    if (diff != 0) {
+      throw const FormatException('Tanda tangan HMAC kapsul OTA tidak sah (ditolak)');
+    }
+
+    return JwsFirmwareCapsuleInfo(
+      versionCode: versionCode,
+      pcbMask: pcbMask,
+      payloadSize: payloadSize,
+      totalBytes: bytes.length,
+      version: version,
+      capsuleSha256: sha256.convert(bytes).toString(),
+    );
+  }
 }

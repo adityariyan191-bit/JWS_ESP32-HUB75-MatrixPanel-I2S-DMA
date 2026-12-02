@@ -67,6 +67,13 @@ export function toPublicUser(user: StoredPortalUser): PortalUser {
   };
 }
 
+/// Membentuk nama file paket firmware OTA terenkripsi (.jwspkg).
+export function buildEncryptedFirmwareFileName(originalName: string): string {
+  const base = path.basename(originalName || 'firmware.bin').replace(/\.(bin|jwspkg)$/i, '');
+  const cleanBase = base.replace(/[^a-zA-Z0-9._-]+/g, '_') || 'jws_firmware';
+  return `${cleanBase}.jwspkg`;
+}
+
 export class PortalStore {
   readonly dataDir: string;
   readonly dbPath: string;
@@ -346,6 +353,52 @@ export class PortalStore {
     const expected = this.signDeviceDownload(deviceId, firmwareId);
     if (!sig || sig.length !== expected.length) return false;
     return crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected));
+  }
+
+  /// Membungkus gambar firmware ESP32 (.bin) menjadi kapsul terenkripsi JWSPKG01 (AES-256-CTR + HMAC-SHA256).
+  packageFirmwareCapsule(
+    rawBin: Buffer,
+    meta: { version: string; versionCode: number; pcbType: string },
+  ): { capsule: Buffer; sha256: string; sizeBytes: number; plainSha256: string } {
+    if (rawBin.length < 32 || rawBin[0] !== 0xe9) {
+      throw new Error('File .bin tidak valid: header biner ESP32 (0xE9) tidak ditemukan');
+    }
+
+    const header = Buffer.alloc(64);
+    header.write('JWSPKG01', 0, 8, 'ascii');
+    header.writeUInt32LE((meta.versionCode >>> 0), 8);
+    const pcbNum = Number.parseInt(meta.pcbType || '0', 10);
+    const pcbMask = pcbNum >= 1 && pcbNum <= 4 ? pcbNum : 0;
+    header.writeUInt8(pcbMask, 12);
+    header.writeUInt32LE((rawBin.length >>> 0), 16);
+
+    const iv = crypto.randomBytes(16);
+    iv.copy(header, 20);
+    Buffer.from(meta.version.trim().slice(0, 28), 'ascii').copy(header, 36);
+
+    const encKey = crypto
+      .createHash('sha256')
+      .update(`JWS-OTA-ENC:${this.db.licenseSecret}`)
+      .digest();
+    const cipher = crypto.createCipheriv('aes-256-ctr', encKey, iv);
+    const encPayload = Buffer.concat([cipher.update(rawBin), cipher.final()]);
+
+    const plainSha256 = crypto.createHash('sha256').update(rawBin).digest();
+    const hmacSha256 = crypto
+      .createHmac('sha256', this.db.licenseSecret)
+      .update(header)
+      .update(encPayload)
+      .update(plainSha256)
+      .digest();
+
+    const capsule = Buffer.concat([header, encPayload, plainSha256, hmacSha256]);
+    const sha256 = crypto.createHash('sha256').update(capsule).digest('hex');
+    return {
+      capsule,
+      sha256,
+      sizeBytes: capsule.length,
+      plainSha256: plainSha256.toString('hex'),
+    };
   }
 
   signToken(user: Pick<StoredPortalUser, 'id' | 'email' | 'role'>): string {

@@ -30,20 +30,20 @@ Gunakan workflow ini setiap kali:
    - ESP32: `pio run` -> hasil `.pio/build/esp32doit-devkit-v1/firmware.bin`.
    - Android: `flutter analyze --no-pub && flutter test --no-pub` lalu dengan Java 21 JBR jalankan `flutter build apk --release` -> hasil `Android_app/build/app/outputs/flutter-apk/app-release.apk`.
    - Portal Web: `cd web_app && npm run build && npm test && npm run check:sync && npm run bundle`.
-3. **Terbitkan Biner ke Portal Web**:
+3. **Terbitkan Biner ke Portal Web (Otomatis Dienkripsi `.jwspkg`)**:
    - **Portal Lokal**:
      ```powershell
      cd web_app
      npm run release
      ```
-     (Menggunakan `scripts/terbitkan-rilis.mjs` untuk menulis firmware status `PUBLISHED` & APK terbaru beserta ukuran byte + `SHA-256` ke `DATA_DIR/db.json` + `uploads/`).
+     (Menggunakan `scripts/terbitkan-rilis.mjs` untuk membungkus `firmware.bin` menjadi kapsul terenkripsi `JWSPKG01` AES-256-CTR + HMAC-SHA256 `.jwspkg`, serta menulis APK terbaru + ukuran byte + `SHA-256` ke `DATA_DIR/db.json` + `uploads/`).
    - **Portal Jarak Jauh (Proxmox / Cloudflare) atau CI**:
      ```powershell
      node web_app/scripts/terbitkan-rilis.mjs --url https://jws.aljannah.my.id
      ```
-     (Memakai akun admin atau token `CI_PUBLISH_TOKEN` via header `X-CI-Token`).
+     (Server Portal otomatis mengenkripsi `.bin` unggahan menjadi `.jwspkg` lalu menghapus biner mentah dari disk; memakai akun admin atau token `CI_PUBLISH_TOKEN` via header `X-CI-Token`).
 4. **Verifikasi Titik Akhir Rilis & OTA**:
    - Cek `GET /api/health` -> `latestFirmware` & `latestApp` sesuai versi terbaru.
    - Cek `GET /api/public/manifest` -> `downloadUrl` & `sha256` tersedia.
    - Cek `HEAD /api/public/download/app/latest.apk` -> HTTP `200 OK`, `content-length` identik byte `.apk` hasil build, dan `x-checksum-sha256` valid.
-   - Pastikan tab **Beranda** & **Update & OTA** di Portal Web maupun lembar **Update Aplikasi (OTA)** di Android menampilkan versi terbaru dengan tombol unduh aktif.
+   - Pastikan **Update Firmware JWS** di Android mengunduh kapsul `.jwspkg` ke brankas privat `fw_vault` saat HP online, memverifikasi `HMAC-SHA256`, lalu mengirimkannya secara offline ke ESP32 setelah WiFi AP tersambung & lisensi aktif.

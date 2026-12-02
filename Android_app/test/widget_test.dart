@@ -1,3 +1,7 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jws_al_barokah/main.dart';
@@ -10,6 +14,7 @@ import 'package:jws_al_barokah/state/jws_controller.dart';
 import 'package:jws_al_barokah/theme/app_theme.dart';
 import 'package:jws_al_barokah/utils/prayer_calculator.dart';
 import 'package:jws_al_barokah/pages/app_update_page.dart';
+import 'package:jws_al_barokah/pages/firmware_page.dart';
 import 'package:jws_al_barokah/widgets/pinout_config_section.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -441,10 +446,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Dashboard'), findsNothing);
     expect(find.text('Pengaturan Sistem'), findsNothing);
-    expect(find.text('Firmware & OTA'), findsNothing);
     expect(find.text('Kelola Akun'), findsNothing);
     expect(find.text('Koneksi WiFi'), findsWidgets);
     expect(find.text('Update Aplikasi OTA'), findsOneWidget);
+    // Update Firmware JWS terbuka pra-koneksi untuk Langkah 1 (unduh kapsul saat HP online)
+    expect(find.text('Update Firmware JWS'), findsOneWidget);
 
     Navigator.of(tester.element(find.byType(Drawer))).pop();
     await tester.pump(const Duration(milliseconds: 300));
@@ -472,7 +478,7 @@ void main() {
       matching: find.byType(Scrollable),
     );
     await tester.scrollUntilVisible(find.text('Kelola Akun'), 150, scrollable: drawerScrollable);
-    expect(find.text('Firmware & OTA'), findsOneWidget);
+    expect(find.text('Update Firmware JWS'), findsOneWidget);
     expect(find.text('Kelola Akun'), findsOneWidget);
     expect(find.text('Pengaturan Sistem'), findsOneWidget);
 
@@ -497,7 +503,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.menu));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('Firmware & OTA'), findsNothing);
+    expect(find.text('Update Firmware JWS'), findsNothing);
     expect(find.text('Kelola Akun'), findsNothing);
     expect(find.text('Pengaturan Sistem'), findsNothing);
   }, timeout: const Timeout(Duration(seconds: 15)));
@@ -660,5 +666,96 @@ void main() {
       ),
     );
     expect(newerVerBtn.onPressed, isNotNull);
+  });
+
+  test('verifyFirmwareCapsule menerima paket JWSPKG01 bertanda tangan HMAC sah dan menolak paket rusak', () {
+    final header = Uint8List(64);
+    header.setRange(0, 8, ascii.encode('JWSPKG01'));
+    final bd = ByteData.sublistView(header);
+    bd.setUint32(8, 162, Endian.little);
+    header[12] = 2; // PCB B
+    bd.setUint32(16, 48, Endian.little);
+    header.setRange(20, 36, List<int>.generate(16, (i) => i + 1));
+    header.setRange(36, 42, ascii.encode('v1.6.2'));
+
+    final payload = Uint8List.fromList(List<int>.generate(48, (i) => (i * 13) & 0xff));
+    final plainSha = Uint8List.fromList(sha256.convert(payload).bytes);
+    final forHmac = Uint8List(64 + 48 + 32)
+      ..setRange(0, 64, header)
+      ..setRange(64, 112, payload)
+      ..setRange(112, 144, plainSha);
+    final tag = Hmac(sha256, utf8.encode(JwsProtocol.licenseSecret)).convert(forHmac).bytes;
+
+    final capsule = Uint8List(64 + 48 + 64)
+      ..setRange(0, 64, header)
+      ..setRange(64, 112, payload)
+      ..setRange(112, 144, plainSha)
+      ..setRange(144, 176, tag);
+
+    final info = JwsProtocol.verifyFirmwareCapsule(capsule);
+    expect(info.versionCode, 162);
+    expect(info.pcbMask, 2);
+    expect(info.payloadSize, 48);
+    expect(info.version, 'v1.6.2');
+    expect(info.compatibleWithPcb(2), isTrue);
+    expect(info.compatibleWithPcb(1), isFalse);
+
+    // Modifikasi 1 byte pada payload harus ditolak HMAC
+    final tampered = Uint8List.fromList(capsule);
+    tampered[70] ^= 0xff;
+    expect(() => JwsProtocol.verifyFirmwareCapsule(tampered), throwsFormatException);
+
+    // Biner .bin mentah (bukan JWSPKG01) harus ditolak
+    final plainBin = Uint8List.fromList([0xe9, 0x04, ...List<int>.filled(200, 0xaa)]);
+    expect(() => JwsProtocol.verifyFirmwareCapsule(plainBin), throwsFormatException);
+  });
+
+  testWidgets('FirmwarePage memakai alur 3 langkah tanpa pemilih .bin bebas dan mengunci Langkah 3 pra-koneksi', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final auth = AuthController(prefs);
+    await tester.runAsync(() async {
+      await auth.init();
+      await auth.register(
+        username: 'Pengurus Masjid',
+        email: 'takmir@masjid.id',
+        password: 'password123',
+        role: UserRole.manager,
+      );
+      await auth.login('takmir@masjid.id', 'password123');
+    });
+    final jws = JwsController(
+      prefs,
+      platformBridge: _StubBridge(),
+      jwsClient: _StubClient(),
+    );
+    await tester.runAsync(() => jws.init());
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: FirmwarePage(jws: jws, auth: auth),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Pilih File .bin'), findsNothing);
+    expect(find.text('Update Firmware Manual (.bin Lokal)'), findsNothing);
+    expect(find.text('Langkah 1 — Unduh Firmware dari Portal (Online Internet)'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Mulai Update Firmware JWS'),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    final flashBtn = tester.widget<FilledButton>(
+      find.ancestor(
+        of: find.text('Mulai Update Firmware JWS'),
+        matching: find.bySubtype<FilledButton>(),
+      ),
+    );
+    expect(flashBtn.onPressed, isNull);
   });
 }
