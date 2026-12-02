@@ -76,7 +76,7 @@ class UserAccount {
 
 class MessageStyle {
   final int color565;
-  final int font; // 0: Tahoma5, 1: Tahoma8, 2: Digital, 3: Font5x7
+  final int font; // 0: Tahoma5, 1: Tahoma8, 2: Org01, 3: Font5x7, 4: SansTebal, 5: Condensed, 6: Roboto, 7: Serif
   final int effect; // 0: Geser, 1: Diam, 2: Kedip, 3: Bolak-Balik
   final int speed; // 1..100 (jeda ms di ESP32; nilai lebih besar = lebih lambat)
   final int size; // 1..4
@@ -132,7 +132,7 @@ class MessageStyle {
   static MessageStyle fromSettingsJson(Map<String, dynamic> json, String prefix) {
     return MessageStyle(
       color565: (json['${prefix}_clr'] as num?)?.toInt() ?? 0xF800,
-      font: ((json['${prefix}_fnt'] as num?)?.toInt() ?? 1).clamp(0, 3),
+      font: ((json['${prefix}_fnt'] as num?)?.toInt() ?? 1).clamp(0, 7),
       effect: ((json['${prefix}_eff'] as num?)?.toInt() ?? 0).clamp(0, 3),
       speed: ((json['${prefix}_spd'] as num?)?.toInt() ?? 50).clamp(1, 255),
       size: ((json['${prefix}_sz'] as num?)?.toInt() ?? 1).clamp(1, 4),

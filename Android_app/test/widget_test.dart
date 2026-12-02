@@ -863,10 +863,11 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     expect(JwsProtocol.setDisplayMode(7), 'YMD7');
-    const stylePelangi = MessageStyle(flags: 7, size: 3, effect: 3);
+    const stylePelangi = MessageStyle(font: 7, flags: 7, size: 3, effect: 3);
     expect(stylePelangi.isBold, isTrue);
     expect(stylePelangi.isRainbow, isTrue);
     expect(stylePelangi.hasBorder, isTrue);
+    expect(MessageStyle.fromSettingsJson({'pesan_fnt': 7, 'pesan_eff': 3}, 'pesan').font, 7);
     for (final modeId in [0, 1, 2, 3, 4, 5, 6, 7]) {
       await tester.runAsync(() async {
         try {

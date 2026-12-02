@@ -160,7 +160,7 @@ class _PesanPageState extends State<PesanPage> {
               ),
               child: _LedPreviewBanner(
                 key: ValueKey(
-                  '$_selectedIdx-$_previewReplayKey-${style.effect}-${style.speed}-${style.size}-${style.flags}',
+                  '$_selectedIdx-$_previewReplayKey-${style.font}-${style.effect}-${style.speed}-${style.size}-${style.flags}',
                 ),
                 text: ctrl.text.isEmpty ? 'Pratinjau Teks ${slot.label}' : ctrl.text,
                 style: style,
@@ -311,26 +311,18 @@ class _PesanPageState extends State<PesanPage> {
                     children: [
                       Expanded(
                         child: DropdownButtonFormField<int>(
-                          initialValue: style.font.clamp(0, 3),
+                          initialValue: style.font.clamp(0, 7),
                           isExpanded: true,
                           decoration: const InputDecoration(labelText: 'Font Panel'),
                           items: const [
-                            DropdownMenuItem(
-                              value: 1,
-                              child: Text('Tahoma 8', overflow: TextOverflow.ellipsis),
-                            ),
-                            DropdownMenuItem(
-                              value: 0,
-                              child: Text('Tahoma 5', overflow: TextOverflow.ellipsis),
-                            ),
-                            DropdownMenuItem(
-                              value: 2,
-                              child: Text('Digital', overflow: TextOverflow.ellipsis),
-                            ),
-                            DropdownMenuItem(
-                              value: 3,
-                              child: Text('Font 5x7', overflow: TextOverflow.ellipsis),
-                            ),
+                            DropdownMenuItem(value: 0, child: Text('Tahoma 5 (Ramping)', overflow: TextOverflow.ellipsis)),
+                            DropdownMenuItem(value: 1, child: Text('Tahoma 8 (Halus)', overflow: TextOverflow.ellipsis)),
+                            DropdownMenuItem(value: 2, child: Text('Tekno Kotak', overflow: TextOverflow.ellipsis)),
+                            DropdownMenuItem(value: 3, child: Text('Font 5x7 (JWS)', overflow: TextOverflow.ellipsis)),
+                            DropdownMenuItem(value: 4, child: Text('Sans Tebal', overflow: TextOverflow.ellipsis)),
+                            DropdownMenuItem(value: 5, child: Text('Condensed Bold', overflow: TextOverflow.ellipsis)),
+                            DropdownMenuItem(value: 6, child: Text('Roboto Bold', overflow: TextOverflow.ellipsis)),
+                            DropdownMenuItem(value: 7, child: Text('Serif Klasik', overflow: TextOverflow.ellipsis)),
                           ],
                           onChanged: (v) {
                             if (v != null) {
@@ -497,20 +489,28 @@ class _LedPreviewBannerState extends State<_LedPreviewBanner> with SingleTickerP
 
   @override
   Widget build(BuildContext context) {
-    final baseFont = switch (widget.style.font) {
-      0 => 14.0,
-      1 => 19.0,
-      2 => 18.0,
-      _ => 16.0,
+    final baseFont = switch (widget.style.font.clamp(0, 7)) {
+      0 => 13.0,
+      1 => 17.0,
+      2 => 14.0,
+      3 => 15.0,
+      4 => 16.0,
+      5 => 17.0,
+      6 => 18.0,
+      _ => 18.0,
     };
-    final fontSize = (baseFont * (1.0 + (widget.style.size.clamp(1, 4) - 1) * 0.25)).clamp(14.0, 32.0);
+    final fontSize = (baseFont * (1.0 + (widget.style.size.clamp(1, 4) - 1) * 0.25)).clamp(13.0, 32.0);
     final textColor = widget.style.isRainbow ? Colors.white : widget.style.color;
     final textStyle = TextStyle(
       color: textColor,
       fontSize: fontSize,
-      fontWeight: widget.style.isBold ? FontWeight.w900 : FontWeight.w600,
-      fontFamily: widget.style.font == 2 ? 'monospace' : null,
-      letterSpacing: 1.4,
+      fontWeight: (widget.style.isBold || widget.style.font >= 4) ? FontWeight.w900 : FontWeight.w600,
+      fontFamily: switch (widget.style.font.clamp(0, 7)) {
+        2 || 3 => 'monospace',
+        7 => 'serif',
+        _ => null,
+      },
+      letterSpacing: widget.style.isBold ? 2.4 : 1.4,
       shadows: [
         Shadow(color: widget.style.color.withValues(alpha: 0.65), blurRadius: 8),
       ],

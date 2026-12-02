@@ -78,8 +78,8 @@ struct AudioConfig {
 
 struct MessageStyle {
   uint16_t color;  // Warna RGB565
-  uint8_t font;    // 0: Tahoma5, 1: Tahoma8, 2: Digital, 3: Font5x7
-  uint8_t effect;  // 0: Geser, 1: Diam, 2: Kedip
+  uint8_t font;    // 0: Tahoma5, 1: Tahoma8, 2: Org01, 3: Font5x7, 4: SansTebal, 5: Condensed, 6: Roboto, 7: Serif
+  uint8_t effect;  // 0: Geser, 1: Diam, 2: Kedip, 3: Bolak-Balik
   uint8_t speed;
   uint8_t flags;   // bit 0: Tebal, bit 1: Miring, bit 2: Garis bawah
   uint8_t size;    // Ukuran / skala huruf

@@ -21,6 +21,11 @@ extern SholahTimeCalulation sholat;
 #include "Fonts/Angka_6x15.h"
 #include "Fonts/Tahoma8.h"
 #include "Fonts/Tahoma5.h"
+#include "Fonts/Org_01.h"
+#include "Fonts/SansSerif_bold_10.h"
+#include "Fonts/DejaVu_LGC_Sans_Condensed_Bold_12.h"
+#include "Fonts/Roboto_Bold_14.h"
+#include "Fonts/Serif_bold_14.h"
 #include <DFRobotDFPlayerMini.h>
 
 
