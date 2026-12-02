@@ -364,6 +364,47 @@ void SavePrm() {
   Prm.k6 = EEPROMReadint(34);
   Prm.k7 = EEPROMReadint(35);
   Prm.MT = EEPROMReadint(96);
+
+  // Pulihkan otomatis parameter korup (NaN/ovf atau byte 0xFF/tergeser) agar jadwal sholat selalu valid
+  bool pulihPrm = false;
+  if (!isfinite(Prm.latitude) || Prm.latitude < -90.0f || Prm.latitude > 90.0f ||
+      !isfinite(Prm.longitude) || Prm.longitude < -180.0f || Prm.longitude > 180.0f ||
+      (fabsf(Prm.latitude) < 0.0001f && fabsf(Prm.longitude) < 0.0001f)) {
+    Prm.latitude = -7.9419f;
+    Prm.longitude = 112.6227f;
+    pulihPrm = true;
+  }
+  if (!isfinite(Prm.altitude) || Prm.altitude < 0.0f || Prm.altitude > 9000.0f) {
+    Prm.altitude = 510.0f;
+    pulihPrm = true;
+  }
+  if (!isfinite(Prm.zonawaktu) || Prm.zonawaktu < -12.0f || Prm.zonawaktu > 14.0f) {
+    Prm.zonawaktu = 7.0f;
+    pulihPrm = true;
+  }
+  if (Prm.kecerahan == 255) { Prm.kecerahan = 80; pulihPrm = true; }
+  if (Prm.ihyati > 15) { Prm.ihyati = 2; pulihPrm = true; }
+  if (Prm.buzzer > 1) { Prm.buzzer = 1; pulihPrm = true; }
+  if (Prm.SO == 0 || Prm.SO > 60) { Prm.SO = 5; pulihPrm = true; }
+  if (Prm.JM == 0 || Prm.JM > 60) { Prm.JM = 15; pulihPrm = true; }
+  if (Prm.MT > 1) { Prm.MT = 1; pulihPrm = true; }
+  for (uint8_t idx : {(uint8_t)1, (uint8_t)4, (uint8_t)5, (uint8_t)6, (uint8_t)7}) {
+    if (Iqomah[idx] == 0 || Iqomah[idx] > 60) {
+      Iqomah[idx] = 5;
+      pulihPrm = true;
+    }
+  }
+  if (Prm.k1 > 30) { Prm.k1 = 0; pulihPrm = true; }
+  if (Prm.k4 > 30) { Prm.k4 = 0; pulihPrm = true; }
+  if (Prm.k5 > 30) { Prm.k5 = 0; pulihPrm = true; }
+  if (Prm.k6 > 30) { Prm.k6 = 0; pulihPrm = true; }
+  if (Prm.k7 > 30) { Prm.k7 = 0; pulihPrm = true; }
+  if (pulihPrm) {
+    tulisPrmKeEeprom();
+    EEPROM.commit();
+    Serial.println("PRM korup dipulihkan ke nilai bawaan aman");
+  }
+
   uint8_t dm = EEPROMReadint(966);
   setDisplayMode(dm <= 5 ? dm : 0);
   segarkanCacheTampilan();
@@ -429,6 +470,8 @@ void SendCon() {
   Serial.print(Prm.latitude, 4);
   Serial.print(" lon=");
   Serial.println(Prm.longitude, 4);
+  Serial.printf("JADWAL: IMS=%s SBH=%s DZH=%s ASH=%s MGB=%s ISY=%s\n",
+                imsak, subuh, duhur, asar, magrib, isya);
 }
 
 // I2C_ClearBus menghindari gagal baca RTC (nilai 00 atau 165)

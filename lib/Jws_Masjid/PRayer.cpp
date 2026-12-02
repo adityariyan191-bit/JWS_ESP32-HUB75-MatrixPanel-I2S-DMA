@@ -19,44 +19,23 @@ void sholatCal()
     float Decl=Dql(EJD);
     float EqOfTime=EqT(EJD);
     Pray_Time(Prm.zonawaktu, Prm.latitude, Prm.longitude,Prm.altitude,Decl, EqOfTime );
-      for (int i = 0;i < 8 ;i++)
-      {
-        float stime  = sholatT[i];
-        uint8_t shour = floor(stime);
-        uint8_t sminute = floor((stime - (float)shour) * 60);
-        uint8_t ssecond = floor((stime - (float)shour - (float)sminute / 60) * 3600);
-       switch (i)
-    {
-    case 0:
-      sprintf(imsak, "%02d:%02d", shour, sminute);
-      break;
-    case 1:
-      sprintf(subuh, "%02d:%02d", shour, sminute);
-      break;
-    case 2:
-      sprintf(terbit, "%02d:%02d", shour, sminute);
-      break;
-    case 3:
-      sprintf(duha, "%02d:%02d", shour, sminute);
-      break;
-    case 4:
-      sprintf(duhur, "%02d:%02d", shour, sminute);
-      break;
-    case 5:
-      sprintf(asar, "%02d:%02d", shour, sminute);
-      break;
-    case 6:
-      sprintf(magrib, "%02d:%02d", shour, sminute);
-      break;
-    case 7:
-      sprintf(isya, "%02d:%02d", shour, sminute);
-      break;
-    default:
-      break;
-        }
-      }     
-  
-  
+    char *const kTarget[8] = {imsak, subuh, terbit, duha, duhur, asar, magrib, isya};
+    for (int i = 0; i < 8; i++) {
+      float stime = sholatT[i];
+      if (!isfinite(stime)) {
+        snprintf(kTarget[i], 6, "--:--");
+        continue;
+      }
+      stime = fix_hour(stime);
+      sholatT[i] = stime;
+      uint8_t shour = (uint8_t)floor(stime);
+      uint8_t sminute = (uint8_t)floor((stime - (float)shour) * 60.0f);
+      if (sminute >= 60) {
+        sminute = 0;
+        shour = (uint8_t)((shour + 1) % 24);
+      }
+      snprintf(kTarget[i], 6, "%02u:%02u", shour % 24, sminute % 60);
+    }
   }
 
 // Julian Date pada tengah hari GMT
@@ -110,11 +89,12 @@ float Dql(float EJD)
 
 float HourAngle( float Alfa, float Declination, float Latitude)
   {
-     float rn =acos(
-                      (-sin(d2r(Alfa))-sin(d2r(Latitude))*sin(d2r(Declination)))
-                      /
-                      (cos(d2r(Latitude))*cos(d2r(Declination)))
-                     )/15;
+     float cosArg = (-sin(d2r(Alfa))-sin(d2r(Latitude))*sin(d2r(Declination)))
+                    /
+                    (cos(d2r(Latitude))*cos(d2r(Declination)));
+     if (!isfinite(cosArg)) cosArg = 0.0f;
+     cosArg = constrain(cosArg, -1.0f, 1.0f);
+     float rn = acos(cosArg) / 15.0f;
      return r2d(rn);
   }
 
@@ -132,7 +112,7 @@ void Pray_Time(float TimeZone, float Latitude, float Longitude,float Altitude,fl
     sholatT[5] = BaseTime + HA + (float)Prm.ihyati/60+ (float)Prm.k5/60;
 
     // Maghrib
-    alfa = 0.8333f+0.0347f*sqrt(Altitude);
+    alfa = 0.8333f+0.0347f*sqrt(max(0.0f, Altitude));
     HA = HourAngle(alfa,Declination,Latitude);
     sholatT[6] = BaseTime + HA + (float)Prm.ihyati/60+ (float)Prm.k6/60;
 

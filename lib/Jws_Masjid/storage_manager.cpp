@@ -684,12 +684,12 @@ bool saveCloudConfig(const String &cloudUrl, bool autoOta, bool hasUrl, bool has
 }
 
 void populateJwsConfigJson(JsonDocument &doc, bool includeNetwork) {
-  doc["latitude"] = Prm.latitude;
-  doc["longitude"] = Prm.longitude;
-  doc["altitude"] = Prm.altitude;
-  doc["zonawaktu"] = Prm.zonawaktu;
+  doc["latitude"] = isfinite(Prm.latitude) ? Prm.latitude : -7.9419f;
+  doc["longitude"] = isfinite(Prm.longitude) ? Prm.longitude : 112.6227f;
+  doc["altitude"] = isfinite(Prm.altitude) ? Prm.altitude : 510.0f;
+  doc["zonawaktu"] = isfinite(Prm.zonawaktu) ? Prm.zonawaktu : 7.0f;
   doc["kecerahan"] = Prm.kecerahan;
-  doc["ihyati"] = Prm.ihyati;
+  doc["ihyati"] = (Prm.ihyati <= 15) ? Prm.ihyati : 2;
   doc["ch"] = Prm.ch;
   doc["buzzer"] = Prm.buzzer;
   doc["SO"] = Prm.SO;
@@ -836,28 +836,41 @@ bool applyJsonSettingsPatch(
     }
   }
 
-  if (doc.containsKey("latitude")) {
-    Prm.latitude = doc["latitude"].as<float>();
-    EEPROMWritefloat(1, Prm.latitude);
+  if (doc.containsKey("latitude") && !doc["latitude"].isNull()) {
+    float v = doc["latitude"].as<float>();
+    if (isfinite(v) && v >= -90.0f && v <= 90.0f) {
+      Prm.latitude = v;
+      EEPROMWritefloat(1, Prm.latitude);
+    }
   }
-  if (doc.containsKey("longitude")) {
-    Prm.longitude = doc["longitude"].as<float>();
-    EEPROMWritefloat(5, Prm.longitude);
+  if (doc.containsKey("longitude") && !doc["longitude"].isNull()) {
+    float v = doc["longitude"].as<float>();
+    if (isfinite(v) && v >= -180.0f && v <= 180.0f) {
+      Prm.longitude = v;
+      EEPROMWritefloat(5, Prm.longitude);
+    }
   }
-  if (doc.containsKey("altitude")) {
-    Prm.altitude = doc["altitude"].as<float>();
-    EEPROMWritefloat(9, Prm.altitude);
+  if (doc.containsKey("altitude") && !doc["altitude"].isNull()) {
+    float v = doc["altitude"].as<float>();
+    if (isfinite(v) && v >= 0.0f && v <= 9000.0f) {
+      Prm.altitude = v;
+      EEPROMWritefloat(9, Prm.altitude);
+    }
   }
-  if (doc.containsKey("zonawaktu")) {
-    Prm.zonawaktu = doc["zonawaktu"].as<float>();
-    EEPROMWritefloat(13, Prm.zonawaktu);
+  if (doc.containsKey("zonawaktu") && !doc["zonawaktu"].isNull()) {
+    float v = doc["zonawaktu"].as<float>();
+    if (isfinite(v) && v >= -12.0f && v <= 14.0f) {
+      Prm.zonawaktu = v;
+      EEPROMWritefloat(13, Prm.zonawaktu);
+    }
   }
-  if (doc.containsKey("kecerahan")) {
+  if (doc.containsKey("kecerahan") && !doc["kecerahan"].isNull()) {
     Prm.kecerahan = doc["kecerahan"].as<uint8_t>();
     EEPROM.put(17, Prm.kecerahan);
   }
-  if (doc.containsKey("ihyati")) {
-    Prm.ihyati = doc["ihyati"].as<uint8_t>();
+  if (doc.containsKey("ihyati") && !doc["ihyati"].isNull()) {
+    int v = doc["ihyati"].as<int>();
+    Prm.ihyati = (uint8_t)constrain(v, 0, 15);
     EEPROM.put(18, Prm.ihyati);
   }
   if (doc.containsKey("ch")) {
@@ -1169,5 +1182,13 @@ bool loadJwsConfig() {
   EEPROM.write(0, 99);
   EEPROM.commit();
   SavePrm();
+  // Jika /jws_config.json lama sempat menyimpan lat/lon/ihyati rusak, perbarui berkas LittleFS sekaligus
+  const float jLat = doc["latitude"] | NAN;
+  const float jLon = doc["longitude"] | NAN;
+  const int jIkh = doc["ihyati"] | 2;
+  if (!isfinite(jLat) || !isfinite(jLon) || jIkh < 0 || jIkh > 15 ||
+      (fabsf(jLat) < 0.0001f && fabsf(jLon) < 0.0001f)) {
+    saveJwsConfigToLittleFs();
+  }
   return true;
 }

@@ -179,7 +179,7 @@ static void pilihFontPesan(uint8_t fontId, uint8_t sz) {
 }
 
 static void formatJamSholat(float stime, char *buf, size_t len) {
-  if (stime <= 0.0f) {
+  if (!isfinite(stime) || stime <= 0.0f) {
     snprintf(buf, len, "--:--");
     return;
   }
@@ -198,6 +198,7 @@ static uint8_t cariJadwalBerikutnya(
   int32_t targetDet = 0;
   for (int i = 0; i < 5; i++) {
     uint8_t idx = kIdxWajib[i];
+    if (!isfinite(sholatT[idx])) continue;
     int32_t dSholat = (int32_t)lroundf(sholatT[idx] * 3600.0f);
     if (dSholat > sekarangDet) {
       ketemuPos = i;
@@ -209,7 +210,8 @@ static uint8_t cariJadwalBerikutnya(
   int32_t sisaDet = 0;
   if (ketemuPos < 0) {
     ketemuPos = 0;
-    int32_t subuhDet = (int32_t)lroundf(sholatT[kIdxWajib[0]] * 3600.0f);
+    const float subuhVal = isfinite(sholatT[kIdxWajib[0]]) ? sholatT[kIdxWajib[0]] : 4.5f;
+    int32_t subuhDet = (int32_t)lroundf(subuhVal * 3600.0f);
     sisaDet = (86400L - sekarangDet) + subuhDet;
   } else {
     sisaDet = targetDet - sekarangDet;
