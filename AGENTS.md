@@ -8,7 +8,7 @@ Aturan ini berlaku untuk seluruh monorepo **JWS Al-JANNAH** (Firmware ESP32 + An
 
 | Area | Lokasi | Peran |
 | :--- | :--- | :--- |
-| **Titik Masuk Firmware** | `src/main.cpp`, `platformio.ini` | Inisialisasi PCB (`PCB_A..D` + Custom GPIO `5`, bawaan `DEFAULT_PCB=2` PCB Hijau), saklar GPIO `34` Mode Tunggal AP/STA, NVS + LittleFS, mDNS `jws.local`, loop non-blokir |
+| **Titik Masuk Firmware** | `src/main.cpp`, `platformio.ini` | Inisialisasi PCB (`PCB_A..D` + Custom GPIO `5`, bawaan `DEFAULT_PCB=2` PCB Hijau), awal nyala Mode AP lalu Mode STA sesudah config WiFi & restart (fallback `GPIO 0`), NVS + LittleFS, mDNS `jws.local`, loop non-blokir |
 | **Modul JWS ESP32** | `lib/Jws_Masjid/` | `config.h`, `secrets.h`, `gpio_switch.*`, `storage_manager.*` (NVS + LittleFS `/jws_config.json`), `license_manager.*` (HMAC-SHA256), `jws_display.*`, `wifi_portal.*`, `web_sync.*`, `WebHandler.cpp`, `Bagian_Remot_Wifi.cpp`, `PRayer.cpp`, `Tampilan.cpp` |
 | **Aplikasi Android** | `Android_app/` | Aplikasi Flutter (`lib/`), jembatan native Android (`MainActivity.kt`), pengujian (`test/`), spesifikasi (`PRD.md`, `THEME_IMPLEMENTATION_SUMMARY.md`) |
 | **Portal Web & Sinkron** | `web_app/` | Monorepo npm workspaces (`shared`, `backend`, `frontend`), PM2 (`ecosystem.config.cjs`), Nginx UI (`nginx/`), pemaket hasil build (`scripts/`) |
@@ -35,18 +35,18 @@ Aturan ini berlaku untuk seluruh monorepo **JWS Al-JANNAH** (Firmware ESP32 + An
 ## 3. Aturan Arsitektur & Kontrak Protokol
 
 ### 3.1 Arsitektur Firmware (ESP32)
-- **Mode Tunggal Aktif & Saklar Fisik GPIO `34`**:
-  - Dilarang memakai `WIFI_AP_STA` bersamaan. Mode dipilih saat boot lewat `MODE_SWITCH_PIN` (`GPIO 34`, debounce `100 ms`; butuh pull-up eksternal `10kΩ` ke `3.3V` bila memakai saklar SPST ke `GND`): `HIGH` = **Mode AP (`AL_JANNAH_JWS` / `11.11.11.11`)**, `LOW` = **Mode STA (Sinkron Web)**.
-  - Perubahan saklar saat berjalan (stabil `>= 150 ms`) menampilkan `"SWITCHING MODE..."`, menyimpan status ke NVS `sys_state`, lalu memanggil `ESP.restart()`.
-  - `POST /api/wifi` dan `POST /api/wifi/config` hanya menyimpan SSID/sandi ke NVS `wifi_creds` dan mengembalikan `200 OK` — **DILARANG** langsung menghubungkan router atau memanggil `ESP.restart()`.
+- **Mode Tunggal Aktif (Awal Mode AP -> Konfigurasi WiFi -> Restart -> Mode STA)**:
+  - Dilarang memakai `WIFI_AP_STA` bersamaan. Saat awal nyala (belum ada `sta_ssid` atau `sta_mode == false`), ESP32 selalu menyala dalam **Mode AP (`AL_JANNAH_JWS` / `11.11.11.11`)**.
+  - `POST /api/wifi` dan `POST /api/wifi/config` menyimpan kredensial router (`sta_ssid`, `sta_pw`, `has_creds = true`, `sta_mode = true`) ke NVS `wifi_creds` dan mengembalikan `200 OK` (hanya restart bila `restart_now` diminta atau lewat `POST /api/wifi/mode`, `ZRB`/`ZST`, atau cabut-colok daya).
+  - Setelah direstart dengan kredensial valid (`sta_mode = true`), ESP32 otomatis masuk **Mode STA (Sinkron Web)**. Bila kredensial baru gagal tersambung `>= 45 detik` (`sta_ok == false`), ESP32 otomatis fallback ke Mode AP agar tidak terkunci. Tombol fisik `BOOT` (`GPIO 0`, tahan `>= 3 detik` saat STA) atau `POST /api/wifi/mode` (`ZAP`) juga dapat memulihkan Mode AP kapan saja.
 - **Penyimpanan Terpisah (NVS + LittleFS + Cermin EEPROM)**:
-  - **NVS (`Preferences`)**: `wifi_creds` (kredensial AP/STA + `has_creds`), `sys_state` (`last_mode`, `boot_count`), `nvs_license` (`is_licensed`, `tier`, `act_code`), `cloud_cfg` (`cloud_url`, `auto_ota`), `hw_cfg` (pin GPIO kustom bila `pcb_config == 5`; bawaan firmware `DEFAULT_PCB = 2` PCB Hijau).
+  - **NVS (`Preferences`)**: `wifi_creds` (kredensial AP/STA + `has_creds`, `sta_mode`, `sta_ok`), `sys_state` (`last_mode`, `boot_count`), `nvs_license` (`is_licensed`, `tier`, `act_code`), `cloud_cfg` (`cloud_url`, `auto_ota`), `hw_cfg` (pin GPIO kustom bila `pcb_config == 5`; bawaan firmware `DEFAULT_PCB = 2` PCB Hijau).
   - **LittleFS (`/jws_config.json`)**: seluruh parameter sholat, iqomah, pesan RGB565, konfigurasi panel HUB75, GPIO kustom, serta `cfg_ver` (`uint64_t`) via `ArduinoJson` (ganti nama atomik `.tmp` + `POST /api/config/import` + cadangan `loadDefaultConfig()`).
 - **Lisensi Perangkat (`HMAC-SHA256`)**:
   - `Device_ID` deterministik dari `ESP.getEfuseMac()` (`JWS-XXXXXX-XXXX`). Bila `UNLICENSED`, panel LED terkunci pada spanduk aktivasi dan endpoint perubahan (`POST /api/config`, `/api/config/import`, `/api/settings`, `/api/audio`) mengembalikan `403`. Aktivasi lewat `POST /api/activate` (Mode AP) atau aktivasi otomatis `GET /api/device/status` (Mode STA).
 - **Kanal Jaringan Ganda**:
-  - **TCP Port `137`** (`Bagian_Remot_Wifi.cpp`): perintah baris (`\n`) untuk kendali waktu-nyata & sinkronisasi cepat (`ZDTddMMyyHHmmss`, `ZPO`, `ZRB`, `ZBB<n>`, `YBL<0..255>`, `YMD<0..5>`, `YBZ<0|1>`, `YI1/4/5/6/7`, `YMP<1..20>`, `YMS`, `VOL|<0..30>`).
-  - **HTTP Port `80`** (`WebHandler.cpp`): konfigurasi terstruktur, ekspor/impor config v2, OTA lokal & Cloud OTA/Sinkron (`GET/POST /api/settings`, `GET/POST /api/config`, `GET /api/config/export`, `POST /api/config/import`, `GET /api/info`, `POST /api/system`, `GET /api/wifi/scan`, `GET /api/scan`, `POST /api/wifi/config`, `POST /api/wifi`, `POST /api/activate`, `GET/POST /api/audio`, `POST /api/play`, `POST /api/stop`, `POST /api/volume`, `POST /api/ota`, `GET/POST /api/cloud`, `POST /api/cloud/ota`, `POST /api/cloud/sync`).
+  - **TCP Port `137`** (`Bagian_Remot_Wifi.cpp`): perintah baris (`\n`) untuk kendali waktu-nyata & sinkronisasi cepat (`ZDTddMMyyHHmmss`, `ZPO`, `ZRB`, `ZAP`, `ZST`, `ZBB<n>`, `YBL<0..255>`, `YMD<0..5>`, `YBZ<0|1>`, `YI1/4/5/6/7`, `YMP<1..20>`, `YMS`, `VOL|<0..30>`).
+  - **HTTP Port `80`** (`WebHandler.cpp`): konfigurasi terstruktur, ekspor/impor config v2, OTA lokal & Cloud OTA/Sinkron (`GET/POST /api/settings`, `GET/POST /api/config`, `GET /api/config/export`, `POST /api/config/import`, `GET /api/info`, `POST /api/system`, `GET /api/wifi/scan`, `GET /api/scan`, `POST /api/wifi/config`, `POST /api/wifi`, `POST /api/wifi/mode`, `POST /api/activate`, `GET/POST /api/audio`, `POST /api/play`, `POST /api/stop`, `POST /api/volume`, `POST /api/ota`, `GET/POST /api/cloud`, `POST /api/cloud/ota`, `POST /api/cloud/sync`).
 - **Peta EEPROM (Kritis — `EEPROM.begin(2048)` — Jangan Tumpang Tindih)**:
   - `0..35`: `struct_prm` + `Iqomah[1,4,5,6,7]` + koreksi `k1,k4,k5,k6,k7`.
   - `100..239` + `240`: `info1` + `MessageStyle` (`i1`).

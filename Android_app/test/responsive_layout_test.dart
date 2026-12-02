@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:jws_al_barokah/main.dart';
 import 'package:jws_al_barokah/models/jws_models.dart';
+import 'package:jws_al_barokah/services/jws_protocol.dart';
 import 'package:jws_al_barokah/state/auth_controller.dart';
 import 'package:jws_al_barokah/state/jws_controller.dart';
 
@@ -88,11 +89,13 @@ Future<void> _auditViewport(WidgetTester tester, Size size) async {
 }
 
 void main() {
-  test('JwsDeviceInfo mem-parsing mode saklar GPIO 34 dan status lisensi', () {
+  test('JwsDeviceInfo mem-parsing mode awal AP/STA dan status lisensi', () {
     final info = JwsDeviceInfo.fromJson({
-      'version': 'v1.5.0',
-      'version_code': 150,
-      'mode': 'STA',
+      'version': 'v1.6.1',
+      'version_code': 161,
+      'mode': 'AP',
+      'next_boot_mode': 'STA',
+      'sta_verified': true,
       'switch_pin': 34,
       'device_id': 'JWS-A4CF12-89B0',
       'is_licensed': false,
@@ -100,13 +103,20 @@ void main() {
       'has_wifi_creds': true,
       'sta_ssid': 'Masjid_Router',
     });
-    expect(info.mode, 'STA');
+    expect(info.mode, 'AP');
+    expect(info.nextBootMode, 'STA');
+    expect(info.staVerified, isTrue);
     expect(info.switchPin, 34);
     expect(info.deviceId, 'JWS-A4CF12-89B0');
     expect(info.isLicensed, isFalse);
     expect(info.licenseTier, 'PRO');
     expect(info.hasWifiCreds, isTrue);
     expect(info.staSsid, 'Masjid_Router');
+  });
+
+  test('JwsProtocol menyediakan perintah TCP ZAP dan ZST untuk mode AP/STA', () {
+    expect(JwsProtocol.switchToApMode, 'ZAP');
+    expect(JwsProtocol.switchToStaMode, 'ZST');
   });
 
   testWidgets('Seluruh halaman bebas overflow di HP kecil 360x780', (tester) async {

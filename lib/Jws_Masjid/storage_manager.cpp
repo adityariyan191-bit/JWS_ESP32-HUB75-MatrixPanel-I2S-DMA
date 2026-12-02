@@ -344,15 +344,18 @@ void loadWifiCreds(WifiCreds &out) {
       out.staSsid = prefs.getString("sta_ssid", "");
       out.staPassword = prefs.getString("sta_pw", "");
       out.hasStaCreds = prefs.getBool("has_creds", out.staSsid.length() > 0);
+      out.staModeEnabled = prefs.getBool("sta_mode", false);
+      out.staVerifiedOk = prefs.getBool("sta_ok", false);
       prefs.end();
       if (out.apSsid.length() == 0) out.apSsid = DEFAULT_AP_SSID;
       if (out.apPassword.length() < 8) out.apPassword = DEFAULT_AP_PW;
+      if (!out.hasStaCreds || out.staSsid.length() == 0) out.staModeEnabled = false;
       return;
     }
     prefs.end();
   }
 
-  // Migrasi satu kali dari EEPROM legacy bila NVS wifi_creds masih kosong
+  // Migrasi satu kali dari EEPROM legacy bila NVS wifi_creds masih kosong (awal tetap Mode AP)
   String eAp = bacaEEPROMString(800, 31);
   String eApPw = bacaEEPROMString(850, 63);
   String eSta = bacaEEPROMString(1200, 31);
@@ -364,19 +367,25 @@ void loadWifiCreds(WifiCreds &out) {
   out.staSsid = (eSta != "null") ? eSta : "";
   out.staPassword = eStaPw;
   out.hasStaCreds = out.staSsid.length() > 0;
+  out.staModeEnabled = false;
+  out.staVerifiedOk = false;
   saveWifiCreds(out, false);
 }
 
 bool saveWifiCreds(const WifiCreds &in, bool mirrorEeprom) {
   Preferences prefs;
   bool ok = false;
+  const bool hasSta = in.staSsid.length() > 0;
+  const bool nextStaMode = hasSta && in.staModeEnabled;
   if (prefs.begin(kWifiNs, false)) {
     prefs.putString("ap_ssid", in.apSsid.length() > 0 ? in.apSsid : DEFAULT_AP_SSID);
     prefs.putString("ap_pw", in.apPassword.length() >= 8 ? in.apPassword : DEFAULT_AP_PW);
     prefs.putBool("hide_ssid", in.hideSsid);
     prefs.putString("sta_ssid", in.staSsid);
     prefs.putString("sta_pw", in.staPassword);
-    prefs.putBool("has_creds", in.staSsid.length() > 0);
+    prefs.putBool("has_creds", hasSta);
+    prefs.putBool("sta_mode", nextStaMode);
+    prefs.putBool("sta_ok", hasSta ? in.staVerifiedOk : false);
     prefs.end();
     ok = true;
   }
@@ -394,6 +403,15 @@ bool saveWifiCreds(const WifiCreds &in, bool mirrorEeprom) {
     EEPROM.commit();
   }
   return ok;
+}
+
+void saveStaModeFlags(bool staModeEnabled, bool staVerifiedOk, bool updateMode, bool updateVerified) {
+  Preferences prefs;
+  if (prefs.begin(kWifiNs, false)) {
+    if (updateMode) prefs.putBool("sta_mode", staModeEnabled);
+    if (updateVerified) prefs.putBool("sta_ok", staVerifiedOk);
+    prefs.end();
+  }
 }
 
 uint32_t recordBootMode(JwsRunMode mode) {
@@ -567,6 +585,7 @@ void populateJwsConfigJson(JsonDocument &doc, bool includeNetwork) {
     doc["password"] = wc.apPassword;
     doc["hide_ssid"] = wc.hideSsid ? 1 : 0;
     doc["sta_ssid"] = wc.staSsid;
+    doc["sta_mode"] = wc.staModeEnabled ? 1 : 0;
 
     String cloudUrl;
     bool autoOta = false;
@@ -797,6 +816,7 @@ bool applyJsonSettingsPatch(
 
     // Dukung pembaruan WiFi & Cloud dalam 1 transaksi Setup Awal / File Config
     if (doc.containsKey("sta_ssid") || doc.containsKey("sta_pw") ||
+        doc.containsKey("sta_mode") ||
         doc.containsKey("ap_ssid") || doc.containsKey("ap_pw") ||
         doc.containsKey("ssid") || doc.containsKey("password") ||
         doc.containsKey("hide_ssid")) {
@@ -806,9 +826,16 @@ bool applyJsonSettingsPatch(
         wc.staSsid = doc["sta_ssid"].as<String>();
         wc.staSsid.trim();
         wc.hasStaCreds = wc.staSsid.length() > 0;
+        wc.staModeEnabled = wc.hasStaCreds;
+        wc.staVerifiedOk = false;
       }
       if (doc.containsKey("sta_pw")) {
         wc.staPassword = doc["sta_pw"].as<String>();
+        wc.staVerifiedOk = false;
+      }
+      if (doc.containsKey("sta_mode")) {
+        bool wantSta = (doc["sta_mode"].as<int>() == 1) || (doc["sta_mode"].as<bool>() == true);
+        wc.staModeEnabled = wantSta && wc.hasStaCreds;
       }
       if (doc.containsKey("ap_ssid") || doc.containsKey("ssid")) {
         String s = (doc["ap_ssid"] | doc["ssid"]).as<String>();

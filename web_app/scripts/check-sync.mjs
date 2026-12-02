@@ -23,6 +23,7 @@ const requiredFirmwareEndpoints = [
   '/api/config/import',
   '/api/wifi/scan',
   '/api/wifi/config',
+  '/api/wifi/mode',
   '/api/activate',
   '/api/audio',
   '/api/play',

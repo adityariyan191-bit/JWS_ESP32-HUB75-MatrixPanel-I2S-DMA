@@ -2,6 +2,7 @@
 #include <Bagian_Remot_Wifi.h>
 #include <Definition.h>
 #include "license_manager.h"
+#include "jws_display.h"
 #include "storage_manager.h"
 #include "Tampilan.h"
 
@@ -383,6 +384,20 @@ void OpenCon() {
     }
   } else if (CH_Prm[0] == 'Z' and CH_Prm[1] == 'R' and CH_Prm[2] == 'B') {
     ESP.restart();
+  } else if (CH_Prm[0] == 'Z' and CH_Prm[1] == 'A' and CH_Prm[2] == 'P') {
+    saveStaModeFlags(false, false, true, false);
+    drawImmediateStatusScreen("KE MODE AP...", "RESTARTING...");
+    delay(250);
+    ESP.restart();
+  } else if (CH_Prm[0] == 'Z' and CH_Prm[1] == 'S' and CH_Prm[2] == 'T') {
+    WifiCreds wc;
+    loadWifiCreds(wc);
+    if (wc.hasStaCreds && wc.staSsid.length() > 0) {
+      saveStaModeFlags(true, wc.staVerifiedOk, true, false);
+      drawImmediateStatusScreen("KE MODE STA...", "RESTARTING...");
+      delay(250);
+      ESP.restart();
+    }
   } else if (CH_Prm[0] == 'Z' and CH_Prm[1] == 'P' and CH_Prm[2] == 'O') {
     screen_off = !screen_off;
   }

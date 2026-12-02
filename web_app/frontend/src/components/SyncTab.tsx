@@ -15,8 +15,8 @@ export function SyncTab({ manifest }: Props) {
           <div>
             <h2 style={{ margin: 0 }}>Sinkronisasi Single-Mode AP/STA, Lisensi &amp; OTA</h2>
             <p className="muted" style={{ margin: '4px 0 0' }}>
-              Kontrak protokol v{protocolVersion} menyatukan controller ESP32 (Saklar GPIO 34), Android
-              Flutter, dan Portal Web berlisensi HMAC-SHA256.
+              Kontrak protokol v{protocolVersion} menyatukan controller ESP32 (Boot AP -&gt; Config WiFi -&gt; Restart STA),
+              Android Flutter, dan Portal Web berlisensi HMAC-SHA256.
             </p>
           </div>
           <span className={`pill ${compatibility.compatible ? 'pill-success' : 'pill-danger'}`}>
@@ -30,27 +30,29 @@ export function SyncTab({ manifest }: Props) {
         <div className="card stack">
           <div className="row">
             <Wifi size={20} />
-            <strong>1. Mode AP Lokal (Saklar GPIO 34 = HIGH)</strong>
+            <strong>1. Awal Nyala Mode AP Lokal</strong>
           </div>
           <p className="muted" style={{ fontSize: '0.88rem', margin: 0 }}>
-            ESP32 menyalakan hotspot lokal <code className="mono">AL_JANNAH_JWS</code> tanpa{' '}
-            <code className="mono">WIFI_AP_STA</code> agar RAM stabil. Menyimpan Wi-Fi ke NVS lewat{' '}
-            <code className="mono">POST /api/wifi</code> tidak memicu restart paksa.
+            Saat awal menyala tanpa kredensial router, ESP32 membuka hotspot{' '}
+            <code className="mono">AL_JANNAH_JWS</code> (<code className="mono">11.11.11.11</code>)
+            tanpa <code className="mono">WIFI_AP_STA</code> agar RAM stabil. Simpan WiFi lewat{' '}
+            <code className="mono">POST /api/wifi</code> lalu restart untuk berpindah ke Mode STA.
           </p>
           <pre className="code-box mono">{`GET  http://11.11.11.11/api/scan
 POST http://11.11.11.11/api/wifi
-GET  http://11.11.11.11/api/config
+POST http://11.11.11.11/api/wifi/mode
 POST http://11.11.11.11/api/activate`}</pre>
         </div>
 
         <div className="card stack">
           <div className="row">
             <Cpu size={20} />
-            <strong>2. Mode STA Online (Saklar GPIO 34 = LOW)</strong>
+            <strong>2. Mode STA Online (Sesudah Konfigurasi &amp; Restart)</strong>
           </div>
           <p className="muted" style={{ fontSize: '0.88rem', margin: 0 }}>
-            Saat saklar dipindah ke GND (debounce 150ms &rarr; clean restart), ESP32 menghubungkan ke router,
-            mengecek aktivasi Zero-Touch, menarik antrean config LittleFS, dan memeriksa rilis OTA.
+            Setelah SSID &amp; sandi router disimpan dan ESP32 di-restart, perangkat otomatis masuk
+            Mode STA, cek aktivasi Zero-Touch, menarik antrean config LittleFS, dan mengecek OTA. Bila
+            sandi baru gagal &gt;45 detik atau tombol BOOT ditahan 3 detik, perangkat kembali ke Mode AP.
           </p>
           <pre className="code-box mono">{`GET  ${baseUrl}/api/device/status?id=JWS-...
 POST ${baseUrl}/api/public/device/sync

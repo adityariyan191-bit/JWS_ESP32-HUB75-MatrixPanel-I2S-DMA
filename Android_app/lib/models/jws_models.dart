@@ -953,6 +953,8 @@ class JwsDeviceInfo {
   final String staSsid;
   final bool hasWifiCreds;
   final String mode;
+  final String nextBootMode;
+  final bool staVerified;
   final int switchPin;
   final int pcbConfig;
   final int bootCount;
@@ -975,6 +977,8 @@ class JwsDeviceInfo {
     this.staSsid = '',
     this.hasWifiCreds = false,
     this.mode = 'AP',
+    this.nextBootMode = 'AP',
+    this.staVerified = false,
     this.switchPin = 34,
     this.pcbConfig = 2,
     this.bootCount = 0,
@@ -1007,6 +1011,9 @@ class JwsDeviceInfo {
         staSsid: json['sta_ssid']?.toString() ?? '',
         hasWifiCreds: json['has_wifi_creds'] == true,
         mode: json['mode']?.toString() ?? 'AP',
+        nextBootMode: json['next_boot_mode']?.toString() ??
+            ((json['has_wifi_creds'] == true) ? 'STA' : 'AP'),
+        staVerified: json['sta_verified'] == true,
         switchPin: (json['switch_pin'] as num?)?.toInt() ?? 34,
         pcbConfig: ((json['pcb_config'] as num?)?.toInt() ?? 2).clamp(1, 5),
         bootCount: (json['boot_count'] as num?)?.toInt() ?? 0,

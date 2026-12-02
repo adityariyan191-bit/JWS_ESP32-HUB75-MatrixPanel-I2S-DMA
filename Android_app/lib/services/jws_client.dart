@@ -195,6 +195,7 @@ class JwsClient {
     required String apPassword,
     String? staSsid,
     String? staPassword,
+    bool restartNow = false,
   }) async {
     final payload = <String, dynamic>{
       'ap_ssid': apSsid,
@@ -204,7 +205,21 @@ class JwsClient {
       payload['sta_ssid'] = staSsid.trim();
       payload['sta_pw'] = staPassword ?? '';
     }
+    if (restartNow) {
+      payload['restart_now'] = 1;
+    }
     return _postJson('/api/wifi/config', payload, timeoutMs: 5000);
+  }
+
+  Future<Map<String, dynamic>> switchWifiMode(
+    String mode, {
+    bool restart = true,
+  }) async {
+    return _postJson(
+      '/api/wifi/mode',
+      {'mode': mode.toUpperCase(), 'restart': restart},
+      timeoutMs: 5000,
+    );
   }
 
   Future<JwsAudioSettings> fetchAudio() async {

@@ -10,11 +10,14 @@ struct WifiCreds {
   String staSsid;
   String staPassword;
   bool hasStaCreds = false;
+  bool staModeEnabled = false; // false = boot ke Mode AP, true = boot ke Mode STA
+  bool staVerifiedOk = false;  // true setelah pernah sukses terhubung ke router
 };
 
 bool beginStorage();
 void loadWifiCreds(WifiCreds &out);
 bool saveWifiCreds(const WifiCreds &in, bool mirrorEeprom = true);
+void saveStaModeFlags(bool staModeEnabled, bool staVerifiedOk, bool updateMode, bool updateVerified);
 
 uint32_t recordBootMode(JwsRunMode mode);
 void saveLastModeBeforeRestart(JwsRunMode mode);

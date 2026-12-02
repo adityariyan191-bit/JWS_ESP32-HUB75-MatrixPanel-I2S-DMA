@@ -4,6 +4,7 @@
 class GpioSwitchManager {
  public:
   void begin(int switchPin = MODE_SWITCH_PIN);
+  void beginMode(JwsRunMode activeMode, bool enableBootApButton = true, int resetPin = 0);
   JwsRunMode readInitialMode(int switchPin = MODE_SWITCH_PIN);
   bool pollSwitchChanged();
 
@@ -12,11 +13,11 @@ class GpioSwitchManager {
   int rawLevel() const;
 
  private:
-  int pin_ = MODE_SWITCH_PIN;
+  int pin_ = 0;
+  bool bootButtonEnabled_ = true;
   JwsRunMode initialMode_ = JWS_MODE_AP;
-  JwsRunMode candidateMode_ = JWS_MODE_AP;
-  uint32_t changeStartedAt_ = 0;
-  bool trackingChange_ = false;
+  uint32_t pressStartedAt_ = 0;
+  bool pressing_ = false;
 };
 
 extern GpioSwitchManager gpioSwitch;

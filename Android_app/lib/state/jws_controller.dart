@@ -359,6 +359,26 @@ class JwsController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Mengubah mode boot WiFi ('AP' atau 'STA') pada NVS ESP32 lalu merestart perangkat bila diminta.
+  Future<Map<String, dynamic>> switchWifiMode(
+    String mode, {
+    bool restart = true,
+  }) async {
+    _setBusy(true);
+    try {
+      final res = await client.switchWifiMode(mode, restart: restart);
+      if (restart) {
+        _isConnected = false;
+        notifyListeners();
+      } else {
+        await syncAll();
+      }
+      return res;
+    } finally {
+      _setBusy(false);
+    }
+  }
+
   Future<void> beepTest([int count = 2]) async {
     await client.sendCommand(JwsProtocol.beepTest(count));
   }

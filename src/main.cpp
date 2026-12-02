@@ -326,19 +326,41 @@ void loadSystemConfig() {
 bool screen_off = false;
 unsigned long startTime = 0;
 
+static bool pinZeroDipakai(const pin_config_t &p) {
+  return p.R1_PIN == 0 || p.G1_PIN == 0 || p.B1_PIN == 0 ||
+         p.R2_PIN == 0 || p.G2_PIN == 0 || p.B2_PIN == 0 ||
+         p.A_PIN == 0 || p.B_PIN == 0 || p.C_PIN == 0 ||
+         p.D_PIN == 0 || p.E_PIN == 0 || p.LAT == 0 ||
+         p.OE == 0 || p.CLK == 0 || p.BUZZ == 0 ||
+         p.SDA == 0 || p.SCL == 0 || p.RXD2 == 0 ||
+         p.TXD2 == 0 || p.RELAY == 0;
+}
+
 void setup() {
   startTime = millis();
   EEPROM.begin(2048);
   Serial.begin(115200);
 
-  // 1. Muat konfigurasi pinout PCB, panel & NVS/LittleFS sebelum saklar dan panel HUB75
+  // 1. Muat konfigurasi pinout PCB, panel & NVS/LittleFS sebelum inisialisasi HUB75 dan WiFi
   beginStorage();
   loadSystemConfig();
 
-  // 2. Baca saklar fisik AP/STA sesuai SWITCH_PIN aktif dengan debounce 100ms
-  const JwsRunMode runMode = gpioSwitch.readInitialMode(ACTIVE_PIN.SWITCH_PIN);
-  Serial.printf("GPIO %d initial mode: %s\n", gpioSwitch.switchPin(),
-                runMode == JWS_MODE_STA ? "STA (LOW)" : "AP (HIGH)");
+  // 2. Muat konfigurasi WiFi NVS: awal nyala selalu Mode AP; jadi Mode STA setelah dikonfigurasi WiFi + restart
+  WifiCreds wifiCreds;
+  loadWifiCreds(wifiCreds);
+  ssid_str = wifiCreds.apSsid;
+  pw_str = wifiCreds.apPassword;
+  hide_ssid_val = wifiCreds.hideSsid;
+
+  const JwsRunMode runMode =
+      (wifiCreds.hasStaCreds && wifiCreds.staSsid.length() > 0 && wifiCreds.staModeEnabled)
+          ? JWS_MODE_STA
+          : JWS_MODE_AP;
+  gpioSwitch.beginMode(runMode, !pinZeroDipakai(ACTIVE_PIN), 0);
+  Serial.printf("Boot Single-Mode: %s (hasStaCreds=%d, staMode=%d)\n",
+                runMode == JWS_MODE_STA ? "STA" : "AP",
+                wifiCreds.hasStaCreds ? 1 : 0,
+                wifiCreds.staModeEnabled ? 1 : 0);
 
   // 3. Muat parameter sholat, pesan, audio dari /jws_config.json serta status lisensi HMAC
   loadJwsConfig();
@@ -350,7 +372,7 @@ void setup() {
                 licenseManager.getTier().c_str(),
                 (unsigned long)bootNum);
 
-  // 3. Inisialisasi panel HUB75 lebih awal agar status koneksi & lisensi langsung tampil
+  // 4. Inisialisasi panel HUB75 lebih awal agar status koneksi & lisensi langsung tampil
   HUB75_I2S_CFG mxconfig;
   mxconfig.mx_width = cfg_panel_width;
   mxconfig.mx_height = cfg_panel_height;
@@ -394,15 +416,9 @@ void setup() {
   CUSTOM = Disp->color565(255, 255, 255);
   Disp->clearScreen();
   drawImmediateStatusScreen("JWS AL-JANNAH",
-                            runMode == JWS_MODE_STA ? "MODE STA ONLINE" : "MODE AP LOKAL");
+                            runMode == JWS_MODE_STA ? "MODE STA ONLINE" : "MODE AP: SETUP WIFI");
 
-  // 4. Mode WiFi Tunggal Aktif (DILARANG WIFI_AP_STA) berbasis NVS wifi_creds
-  WifiCreds wifiCreds;
-  loadWifiCreds(wifiCreds);
-  ssid_str = wifiCreds.apSsid;
-  pw_str = wifiCreds.apPassword;
-  hide_ssid_val = wifiCreds.hideSsid;
-
+  // 5. Mode WiFi Tunggal Aktif (DILARANG WIFI_AP_STA) berbasis NVS wifi_creds
   if (runMode == JWS_MODE_STA) {
     initWifiStaMode(wifiCreds);
   } else {
@@ -507,12 +523,13 @@ void check_audio_timers() {
 }
 
 void loop() {
-  // Deteksi perubahan posisi saklar fisik GPIO 34 (debounce 150ms non-blocking)
+  // Deteksi tombol BOOT fisik (tahan GPIO 0 >= 3 detik saat STA untuk kembali ke Mode AP)
   if (gpioSwitch.pollSwitchChanged()) {
-    Serial.println("Switch GPIO 34 changed -> Switching mode & restarting...");
-    drawImmediateStatusScreen("SWITCHING MODE...", "RESTARTING...");
-    saveLastModeBeforeRestart(gpioSwitch.initialMode());
-    delay(150);
+    Serial.println("BOOT button held -> Resetting to Mode AP & restarting...");
+    drawImmediateStatusScreen("KE MODE AP...", "RESTARTING...");
+    saveStaModeFlags(false, false, true, true);
+    saveLastModeBeforeRestart(JWS_MODE_AP);
+    delay(250);
     ESP.restart();
   }
 

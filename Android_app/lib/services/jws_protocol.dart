@@ -28,6 +28,8 @@ class JwsProtocol {
   static String beepTest([int count = 1]) => 'ZBB${count.clamp(1, 9)}';
   static const String togglePower = 'ZPO';
   static const String reboot = 'ZRB';
+  static const String switchToApMode = 'ZAP';
+  static const String switchToStaMode = 'ZST';
 
   static String setPcbType(int type) => 'YPT${type.clamp(1, 4)}';
   static String setPanelWidth(int width) => 'YPW$width';

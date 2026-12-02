@@ -173,7 +173,7 @@ class _FirmwarePageState extends State<FirmwarePage> {
                 children: [
                   _InfoRow('Versi Firmware', info.version),
                   _InfoRow('Device ID', info.deviceId.isNotEmpty ? info.deviceId : '-'),
-                  _InfoRow('Mode Saklar', '${info.mode} (GPIO ${info.switchPin})'),
+                  _InfoRow('Mode WiFi', '${info.mode} (Boot berikut: ${info.nextBootMode})'),
                   _InfoRow(
                     'Lisensi HMAC',
                     info.isLicensed ? 'Aktif (${info.licenseTier})' : 'Terkunci (UNLICENSED)',

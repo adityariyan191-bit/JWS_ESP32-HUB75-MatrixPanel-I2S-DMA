@@ -181,7 +181,7 @@ export function PortalWorkspaceTab({
         display_mode: Number.parseInt(cfgDisplayMode, 10) || 0,
       });
       setToast(
-        `Konfigurasi diantrekan untuk ${selectedDevId}. Pindahkan saklar GPIO 34 ke STA agar ESP32 menarik otomatis.`,
+        `Konfigurasi diantrekan untuk ${selectedDevId}. ESP32 akan menariknya otomatis saat terhubung ke router (Mode STA).`,
       );
       await loadWorkspace();
     } catch (err) {

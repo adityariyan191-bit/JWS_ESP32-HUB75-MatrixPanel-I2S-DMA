@@ -5,11 +5,11 @@ Dokumen ini menjadi panduan langkah demi langkah bagi agen AI saat menyunting fi
 ---
 
 ## 1. Peta Berkas & Batas Tanggung Jawab
-- `src/main.cpp`: Inisialisasi awal sistem, preset pinout `PCB_A..PCB_D`, loop utama non-blokir, manajemen kecerahan malam (`23:00–03:30` diredupkan ke `10`), pembacaan RTC `DS3231` tiap `200 ms`, dan pantauan saklar mode.
-- `lib/Jws_Masjid/config.h`: `FIRMWARE_VERSION` (`v1.6.1`), `FIRMWARE_VERSION_CODE` (`161`), **`DEFAULT_PCB` (`2` = PCB Hijau / `PCB_B`)**, `MODE_SWITCH_PIN` (`34`), jalur `/jws_config.json`, serta interval sinkronisasi STA.
+- `src/main.cpp`: Inisialisasi awal sistem, preset pinout `PCB_A..PCB_D`, loop utama non-blokir, manajemen kecerahan malam (`23:00–03:30` diredupkan ke `10`), pembacaan RTC `DS3231` tiap `200 ms`, dan pantauan tombol darurat `BOOT` (`GPIO 0`).
+- `lib/Jws_Masjid/config.h`: `FIRMWARE_VERSION` (`v1.6.1`), `FIRMWARE_VERSION_CODE` (`161`), **`DEFAULT_PCB` (`2` = PCB Hijau / `PCB_B`)**, pin warisan `MODE_SWITCH_PIN` (`34`), jalur `/jws_config.json`, serta interval sinkronisasi STA.
 - `lib/Jws_Masjid/secrets.h`: Master secret `JWS_LICENSE_SECRET` (harus identik dengan `LICENSE_SECRET_KEY` di backend Portal Web).
 - `lib/Jws_Masjid/Definition.h` & `Common.h`: Struct `pin_config_t` (termasuk `SWITCH_PIN`), `struct_prm`, `AudioConfig`, dan `MessageStyle`.
-- `lib/Jws_Masjid/gpio_switch.*`: Pembacaan saklar fisik AP (`HIGH`) vs STA (`LOW`) pada pin `ACTIVE_PIN.SWITCH_PIN` (default `GPIO 34`) dengan debounce boot `100 ms` & runtime `150 ms`.
+- `lib/Jws_Masjid/gpio_switch.*`: Manajemen mode boot Single-Mode (`AP` saat awal menyala / belum dikonfigurasi WiFi, `STA` setelah kredensial STA disimpan dan direstart) + deteksi tombol `BOOT` (`GPIO 0`, tahan `>= 3 detik` saat STA) untuk reset darurat ke Mode AP.
 - `lib/Jws_Masjid/storage_manager.*`: Persistensi **NVS (`Preferences`)** (`wifi_creds`, `sys_state`, `nvs_license`, `cloud_cfg`, `hw_cfg`), validasi pinout `validasiPinoutJws()`, **LittleFS `/jws_config.json`** (`DynamicJsonDocument(6144)` + tulis atomik `.tmp`), serta cermin EEPROM `2048 B`.
 - `lib/Jws_Masjid/license_manager.*` & `jws_display.*`: `Device_ID` dari eFuse MAC, aktivasi/pencabutan `HMAC-SHA256`, dan layar status/kunci panel LED.
 - `lib/Jws_Masjid/wifi_portal.*` & `web_sync.*`: Manajemen Single-Mode (`WIFI_AP` atau `WIFI_STA`, DILARANG `WIFI_AP_STA`), klien HTTPS `setReuse(true)`, Cloud Sync `/api/public/device/sync`, Cloud OTA SHA-256, dan penerapan `pendingConfig` memakai `uint64_t cfg_ver`.
@@ -23,7 +23,7 @@ Di dalam `setup()` (`src/main.cpp`):
 1. `EEPROM.begin(2048)` & `Serial.begin(115200)`.
 2. `beginStorage()` -> mount LittleFS lebih awal.
 3. `loadSystemConfig()` -> panggil `loadHardwareConfig(pcb, ACTIVE_PIN)` (**NVS `hw_cfg` -> factory `/jws_config.json` jika eksplisit -> fallback EEPROM `940..964` memakai `DEFAULT_PCB = 2` PCB Hijau**). Pastikan `ACTIVE_PIN` dan dimensi panel sudah benar **sebelum** menyentuh GPIO atau `Disp->begin()`.
-4. `gpioSwitch.readInitialMode(ACTIVE_PIN.SWITCH_PIN)` -> baca saklar fisik AP/STA.
+4. Muat `wifiCreds` dari NVS `wifi_creds` -> awal nyala selalu `JWS_MODE_AP`, masuk `JWS_MODE_STA` hanya saat `hasStaCreds && staSsid.length() > 0 && staModeEnabled`, lalu panggil `gpioSwitch.beginMode(...)` untuk pantau tombol `BOOT` (`GPIO 0`).
 5. `loadJwsConfig()` -> muat seluruh parameter sholat, iqomah, pesan RGB565, dan audio dari `/jws_config.json` lalu segarkan cache tampilan (`segarkanCacheTampilan()`).
 6. `licenseManager.begin()` -> muat status lisensi HMAC dari NVS `nvs_license`.
 7. Inisialisasi `MatrixPanel_I2S_DMA` (`ACTIVE_PIN.*`), baru WiFi Mode Tunggal (`initWifiApMode` atau `initWifiStaMode`), RTC (`Wire.begin(ACTIVE_PIN.SDA, ACTIVE_PIN.SCL)`), dan DFPlayer Mini.
@@ -55,7 +55,9 @@ Setiap input pinout dari HTTP `/api/system`, `/api/config/import`, atau `/jws_co
 
 ## 4. Aturan Jaringan, Mode Tunggal AP/STA, & File Config
 1. **DILARANG** memakai `WiFi.mode(WIFI_AP_STA)`.
-2. `POST /api/wifi` dan `POST /api/wifi/config` hanya menyimpan NVS `wifi_creds` lalu merespons `200 OK` (`restart_via_switch: true`) — **DILARANG** langsung menghubungkan router atau memanggil `ESP.restart()`.
+2. Saat awal nyala (NVS `sta_mode == false` atau `has_creds == false`), ESP32 selalu masuk **Mode AP (`AL_JANNAH_JWS` / `11.11.11.11`)**.
+3. `POST /api/wifi` dan `POST /api/wifi/config` menyimpan kredensial router (`sta_ssid`, `sta_pw`, `sta_mode = true`) ke NVS `wifi_creds` lalu merespons `200 OK` (`next_boot_mode: "STA"`, `restart_required: true`) — tidak restart otomatis kecuali `"restart_now": true` atau memakai `POST /api/wifi/mode` / `ZRB` / `ZST`.
+4. Jika kredensial router baru (`sta_ok == false`) gagal terhubung selama `>= 45 detik` setelah restart ke STA, perangkat otomatis fallback `sta_mode = false` dan restart kembali ke Mode AP agar tidak terkunci.
 3. `POST /api/config/import` adalah endpoint transaksi Setup Awal 1-Langkah / impor file `jws_config.json` (`DynamicJsonDocument(6144)`): validasi `pins` dahulu (`400` jika tidak aman), baru simpan parameter sholat, pesan, audio, panel, pinout, WiFi, & Cloud. Hanya panggil `ESP.restart()` bila field hardware/panel/AP berubah.
 4. `syncWithCloudPortal()` wajib membaca `configVersion` sebagai **`uint64_t`** (bukan `uint32_t`, karena `Date.now()` Portal Web bernilai ~`1.79e12`) dan menyimpannya ke NVS `sys_state` (`cfg_ver`) agar ACK `pendingConfig` tidak hilang saat restart.
 5. `WebPage.h`: portal lokal AP (`WEB_PAGE_HTML_GZ`) terkompresi Gzip level 9. Jika mengubah HTML-nya, kompres ulang dengan Python `gzip.compress(..., compresslevel=9, mtime=0)`.

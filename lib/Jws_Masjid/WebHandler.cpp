@@ -72,20 +72,31 @@ void handlePostWifiConfig() {
     creds.staSsid = doc["ssid"].as<String>();
     creds.staSsid.trim();
     creds.hasStaCreds = creds.staSsid.length() > 0;
+    creds.staModeEnabled = creds.hasStaCreds;
+    creds.staVerifiedOk = false;
     changed = true;
   }
   if (doc.containsKey("password")) {
     creds.staPassword = doc["password"].as<String>();
+    creds.staVerifiedOk = false;
     changed = true;
   }
   if (doc.containsKey("sta_ssid")) {
     creds.staSsid = doc["sta_ssid"].as<String>();
     creds.staSsid.trim();
     creds.hasStaCreds = creds.staSsid.length() > 0;
+    creds.staModeEnabled = creds.hasStaCreds;
+    creds.staVerifiedOk = false;
     changed = true;
   }
   if (doc.containsKey("sta_pw")) {
     creds.staPassword = doc["sta_pw"].as<String>();
+    creds.staVerifiedOk = false;
+    changed = true;
+  }
+  if (doc.containsKey("sta_mode")) {
+    bool wantSta = (doc["sta_mode"].as<int>() == 1) || (doc["sta_mode"].as<bool>() == true);
+    creds.staModeEnabled = wantSta && creds.hasStaCreds;
     changed = true;
   }
   if (doc.containsKey("ap_ssid")) {
@@ -104,18 +115,79 @@ void handlePostWifiConfig() {
     changed = true;
   }
 
+  const bool restartNow = (doc["restart_now"].as<int>() == 1) || (doc["restart_now"].as<bool>() == true);
   if (changed) {
     saveWifiCreds(creds, true);
     beepFeedback(80);
-    Serial.printf("WiFi creds saved to NVS (Mode stays %s). STA SSID=%s\n",
-                  gpioSwitch.initialMode() == JWS_MODE_STA ? "STA" : "AP",
-                  creds.staSsid.c_str());
-    // SESUAI BLUEPRINT RULE 3: DILARANG memicu WiFi.begin() atau ESP.restart() otomatis!
-    // Perpindahan AP <-> STA hanya terjadi melalui saklar fisik GPIO 34.
-    serverHTTP.send(200, "application/json",
-                    "{\"status\":\"saved\",\"mode\":\"AP\",\"restart_via_switch\":true}");
+    const char *activeStr = (gpioSwitch.initialMode() == JWS_MODE_STA) ? "STA" : "AP";
+    const char *nextStr = (creds.hasStaCreds && creds.staModeEnabled) ? "STA" : "AP";
+    Serial.printf("WiFi creds saved to NVS (active=%s, next=%s, sta_ssid=%s)\n",
+                  activeStr, nextStr, creds.staSsid.c_str());
+
+    StaticJsonDocument<256> resp;
+    resp["status"] = "saved";
+    resp["mode"] = activeStr;
+    resp["next_boot_mode"] = nextStr;
+    resp["sta_mode"] = creds.staModeEnabled ? 1 : 0;
+    resp["restart_required"] = (strcmp(activeStr, nextStr) != 0);
+    resp["restarting"] = restartNow;
+    String out;
+    serializeJson(resp, out);
+    serverHTTP.send(200, "application/json", out);
+
+    if (restartNow) {
+      delay(400);
+      ESP.restart();
+    }
   } else {
     serverHTTP.send(200, "application/json", "{\"status\":\"no_change\"}");
+  }
+}
+
+void handlePostWifiMode() {
+  if (!serverHTTP.hasArg("plain")) {
+    serverHTTP.send(400, "application/json", "{\"error\":\"Body not received\"}");
+    return;
+  }
+  StaticJsonDocument<256> doc;
+  if (deserializeJson(doc, serverHTTP.arg("plain"))) {
+    serverHTTP.send(400, "application/json", "{\"error\":\"Invalid JSON\"}");
+    return;
+  }
+  String reqMode = doc["mode"] | "";
+  reqMode.toUpperCase();
+  const bool wantSta = (reqMode == "STA");
+  const bool wantAp = (reqMode == "AP");
+  if (!wantSta && !wantAp) {
+    serverHTTP.send(400, "application/json", "{\"error\":\"Mode harus AP atau STA\"}");
+    return;
+  }
+
+  WifiCreds creds;
+  loadWifiCreds(creds);
+  if (wantSta && (!creds.hasStaCreds || creds.staSsid.length() == 0)) {
+    serverHTTP.send(400, "application/json", "{\"error\":\"SSID router STA belum dikonfigurasi\"}");
+    return;
+  }
+
+  saveStaModeFlags(wantSta, creds.staVerifiedOk, true, false);
+  const bool doRestart = !doc.containsKey("restart") ||
+                         (doc["restart"].as<int>() == 1) ||
+                         (doc["restart"].as<bool>() == true);
+  beepFeedback(100);
+
+  StaticJsonDocument<192> resp;
+  resp["status"] = "ok";
+  resp["next_boot_mode"] = wantSta ? "STA" : "AP";
+  resp["restarting"] = doRestart;
+  String out;
+  serializeJson(resp, out);
+  serverHTTP.send(200, "application/json", out);
+
+  if (doRestart) {
+    drawImmediateStatusScreen(wantSta ? "KE MODE STA..." : "KE MODE AP...", "RESTARTING...");
+    delay(400);
+    ESP.restart();
   }
 }
 
@@ -265,6 +337,8 @@ void handleGetInfo() {
   doc["sta_ssid"] = wc.staSsid;
   doc["has_wifi_creds"] = wc.hasStaCreds;
   doc["mode"] = (gpioSwitch.initialMode() == JWS_MODE_STA) ? "STA" : "AP";
+  doc["next_boot_mode"] = (wc.hasStaCreds && wc.staModeEnabled) ? "STA" : "AP";
+  doc["sta_verified"] = wc.staVerifiedOk;
   doc["switch_pin"] = gpioSwitch.switchPin();
   doc["boot_count"] = getBootCount();
   doc["sta_state"] = (int)getStaConnState();
@@ -469,6 +543,7 @@ void setupWebServer() {
   serverHTTP.on("/api/ota", HTTP_POST, handleOTADone, handleOTAUpdate);
   serverHTTP.on("/api/wifi/scan", HTTP_GET, handleScanWifi);
   serverHTTP.on("/api/wifi/config", HTTP_POST, handlePostWifiConfig);
+  serverHTTP.on("/api/wifi/mode", HTTP_POST, handlePostWifiMode);
   serverHTTP.on("/api/cloud", HTTP_GET, handleGetCloudConfig);
   serverHTTP.on("/api/cloud", HTTP_POST, handlePostCloudConfig);
   serverHTTP.on("/api/cloud/ota", HTTP_POST, handleCloudOtaTrigger);

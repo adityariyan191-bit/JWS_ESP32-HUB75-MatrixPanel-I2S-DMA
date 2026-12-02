@@ -16,6 +16,7 @@
 
 static StaConnState gStaState = STA_DISABLED_NO_CREDS;
 static uint32_t gStaStartedAt = 0;
+static uint32_t gStaBootCycleAt = 0;
 static uint32_t gLastSyncAt = 0;
 static uint32_t gLastRetryAt = 0;
 static bool gInitialSyncDone = false;
@@ -361,6 +362,7 @@ void initWifiStaMode(const WifiCreds &creds) {
   WiFi.begin(creds.staSsid.c_str(), creds.staPassword.c_str());
   gStaState = STA_CONNECTING;
   gStaStartedAt = millis();
+  gStaBootCycleAt = gStaStartedAt;
   gInitialSyncDone = false;
   Serial.printf("STA Mode connecting to: %s\n", creds.staSsid.c_str());
   setLedStatusBanner("CONNECTING WIFI...", 0, true);
@@ -378,6 +380,10 @@ void handleWebSyncLoop() {
   if (gStaState == STA_CONNECTING) {
     if (WiFi.status() == WL_CONNECTED) {
       gStaState = STA_ONLINE;
+      if (!gStaCreds.staVerifiedOk) {
+        gStaCreds.staVerifiedOk = true;
+        saveStaModeFlags(true, true, false, true);
+      }
       Serial.println("STA Connected! IP: " + WiFi.localIP().toString());
       if (MDNS.begin("jws")) {
         MDNS.addService("http", "tcp", 80);
@@ -403,7 +409,15 @@ void handleWebSyncLoop() {
   }
 
   if (gStaState == STA_FAILED) {
-    if ((nowMs - gLastRetryAt) >= 60000UL && gStaCreds.staSsid.length() > 0) {
+    // Jika kredensial STA baru gagal tersambung > 45 detik, kembali otomatis ke Mode AP agar tidak terkunci
+    if (!gStaCreds.staVerifiedOk && (nowMs - gStaBootCycleAt) >= 45000UL) {
+      Serial.println("STA unverified timeout (>=45s) -> reverting to Mode AP");
+      drawImmediateStatusScreen("WIFI GAGAL", "KEMBALI MODE AP");
+      saveStaModeFlags(false, false, true, true);
+      delay(500);
+      ESP.restart();
+    }
+    if ((nowMs - gLastRetryAt) >= 30000UL && gStaCreds.staSsid.length() > 0) {
       WiFi.begin(gStaCreds.staSsid.c_str(), gStaCreds.staPassword.c_str());
       gStaState = STA_CONNECTING;
       gStaStartedAt = nowMs;

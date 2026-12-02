@@ -20,6 +20,7 @@ class SistemPage extends StatefulWidget {
 class _SistemPageState extends State<SistemPage> {
   late final TextEditingController _apSsidCtrl;
   late final TextEditingController _apPwCtrl;
+  late final TextEditingController _staSsidCtrl;
   late final TextEditingController _staPwCtrl;
   late final TextEditingController _widthCtrl;
   late final TextEditingController _heightCtrl;
@@ -28,7 +29,6 @@ class _SistemPageState extends State<SistemPage> {
   late final TextEditingController _cloudUrlCtrl;
 
   bool _hideSsid = false;
-  String? _selectedStaSsid;
   List<WifiNetworkItem> _espNetworks = [];
   bool _scanningEsp = false;
 
@@ -46,6 +46,7 @@ class _SistemPageState extends State<SistemPage> {
     super.initState();
     _apSsidCtrl = TextEditingController();
     _apPwCtrl = TextEditingController();
+    _staSsidCtrl = TextEditingController();
     _staPwCtrl = TextEditingController();
     _widthCtrl = TextEditingController();
     _heightCtrl = TextEditingController();
@@ -62,6 +63,9 @@ class _SistemPageState extends State<SistemPage> {
     _lastSynced = s;
     _apSsidCtrl.text = s.apSsid;
     _apPwCtrl.text = s.apPassword;
+    if (widget.jws.deviceInfo.staSsid.isNotEmpty) {
+      _staSsidCtrl.text = widget.jws.deviceInfo.staSsid;
+    }
     _hideSsid = s.hideSsid;
     _buzzer = s.buzzer;
     _pcbType = s.pcbConfig;
@@ -108,6 +112,7 @@ class _SistemPageState extends State<SistemPage> {
   void dispose() {
     _apSsidCtrl.dispose();
     _apPwCtrl.dispose();
+    _staSsidCtrl.dispose();
     _staPwCtrl.dispose();
     _widthCtrl.dispose();
     _heightCtrl.dispose();
@@ -124,8 +129,8 @@ class _SistemPageState extends State<SistemPage> {
       if (!mounted) return;
       setState(() {
         _espNetworks = nets;
-        if (nets.isNotEmpty && !nets.any((n) => n.ssid == _selectedStaSsid)) {
-          _selectedStaSsid = nets.first.ssid;
+        if (nets.isNotEmpty && _staSsidCtrl.text.trim().isEmpty) {
+          _staSsidCtrl.text = nets.first.ssid;
         }
       });
     } catch (e) {
@@ -135,9 +140,10 @@ class _SistemPageState extends State<SistemPage> {
     }
   }
 
-  Future<void> _saveWifiConfig() async {
+  Future<void> _saveWifiConfig({bool restartNow = false}) async {
     final apSsid = _apSsidCtrl.text.trim();
     final apPw = _apPwCtrl.text;
+    final staSsid = _staSsidCtrl.text.trim();
     if (apSsid.isEmpty) {
       showAppSnackBar(context, 'SSID Hotspot AP wajib diisi', isError: true);
       return;
@@ -146,23 +152,28 @@ class _SistemPageState extends State<SistemPage> {
       showAppSnackBar(context, 'Password Hotspot AP minimal 8 karakter', isError: true);
       return;
     }
+    if (restartNow && staSsid.isEmpty) {
+      showAppSnackBar(context, 'Pilih atau ketik SSID WiFi router dulu sebelum ke Mode STA', isError: true);
+      return;
+    }
     try {
       final res = await widget.jws.client.saveWifiConfig(
         apSsid: apSsid,
         apPassword: apPw,
-        staSsid: _selectedStaSsid,
+        staSsid: staSsid.isNotEmpty ? staSsid : null,
         staPassword: _staPwCtrl.text,
+        restartNow: restartNow,
       );
-      if (_hideSsid != widget.jws.settings.hideSsid) {
+      if (_hideSsid != widget.jws.settings.hideSsid && !restartNow) {
         await widget.jws.client.saveSystem({'hide_ssid': _hideSsid ? 1 : 0});
       }
       if (mounted) {
-        final switchHint = res['restart_via_switch'] == true;
+        final nextMode = res['next_boot_mode']?.toString() ?? (staSsid.isNotEmpty ? 'STA' : 'AP');
         showAppSnackBar(
           context,
-          switchHint
-              ? 'WiFi disimpan ke NVS (tetap di Mode AP). Pindahkan saklar GPIO ${widget.jws.deviceInfo.switchPin} ke STA (GND) untuk terhubung ke router.'
-              : 'Konfigurasi WiFi disimpan.',
+          restartNow
+              ? 'WiFi disimpan! ESP32 restart menuju Mode $nextMode...'
+              : 'WiFi disimpan. Saat ESP32 direstart otomatis masuk Mode $nextMode.',
           isSuccess: true,
         );
       }
@@ -211,7 +222,7 @@ class _SistemPageState extends State<SistemPage> {
         apSsid: apSsid,
         apPassword: apPw,
         hideSsid: _hideSsid,
-        staSsid: _selectedStaSsid,
+        staSsid: _staSsidCtrl.text.trim().isNotEmpty ? _staSsidCtrl.text.trim() : null,
         staPassword: _staPwCtrl.text,
         buzzer: _buzzer,
         pcbConfig: _pcbType,
@@ -329,8 +340,9 @@ class _SistemPageState extends State<SistemPage> {
             SectionCard(
               title: 'Hotspot AP & Router STA (Single-Mode NVS)',
               subtitle:
-                  'Mode aktif: ${widget.jws.deviceInfo.mode} (Saklar GPIO ${widget.jws.deviceInfo.switchPin}) • Simpan WiFi ke NVS tanpa restart otomatis',
+                  'Mode aktif: ${widget.jws.deviceInfo.mode} • Boot berikut: ${widget.jws.deviceInfo.nextBootMode} • Simpan WiFi lalu restart untuk ke Mode STA',
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   TextField(
                     controller: _apSsidCtrl,
@@ -355,7 +367,7 @@ class _SistemPageState extends State<SistemPage> {
                     children: [
                       const Expanded(
                         child: Text(
-                          'Router WiFi (STA Opsional)',
+                          'Router WiFi (Mode STA)',
                           style: TextStyle(fontWeight: FontWeight.w700),
                         ),
                       ),
@@ -372,11 +384,20 @@ class _SistemPageState extends State<SistemPage> {
                       ),
                     ],
                   ),
+                  if (widget.jws.deviceInfo.staSsid.isNotEmpty) ...[
+                    Text(
+                      'Router tersimpan: ${widget.jws.deviceInfo.staSsid} (${widget.jws.deviceInfo.staVerified ? 'Terverifikasi' : 'Belum terverifikasi'})',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 8),
+                  ],
                   if (_espNetworks.isNotEmpty) ...[
                     DropdownButtonFormField<String>(
-                      initialValue: _selectedStaSsid,
+                      initialValue: _espNetworks.where((n) => n.ssid == _staSsidCtrl.text).length == 1
+                          ? _staSsidCtrl.text
+                          : null,
                       isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'Pilih SSID Router'),
+                      decoration: const InputDecoration(labelText: 'Pilih dari Hasil Scan ESP32'),
                       items: _espNetworks
                           .map((n) => DropdownMenuItem(
                                 value: n.ssid,
@@ -386,23 +407,73 @@ class _SistemPageState extends State<SistemPage> {
                                 ),
                               ))
                           .toList(),
-                      onChanged: (v) => setState(() => _selectedStaSsid = v),
+                      onChanged: (v) {
+                        if (v != null) {
+                          setState(() => _staSsidCtrl.text = v);
+                        }
+                      },
                     ),
                     const SizedBox(height: 10),
-                    TextField(
-                      controller: _staPwCtrl,
-                      obscureText: true,
-                      decoration: const InputDecoration(labelText: 'Password Router STA (opsional)'),
-                    ),
                   ],
+                  TextField(
+                    controller: _staSsidCtrl,
+                    maxLength: 32,
+                    decoration: const InputDecoration(labelText: 'SSID Router WiFi (Mode STA)'),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _staPwCtrl,
+                    maxLength: 63,
+                    obscureText: true,
+                    decoration: const InputDecoration(labelText: 'Password Router WiFi (Mode STA)'),
+                  ),
                   const SizedBox(height: 14),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      onPressed: (widget.jws.canSync && !widget.jws.isBusy) ? _saveWifiConfig : null,
-                      icon: const Icon(Icons.save_rounded),
-                      label: const Text('Simpan Kredensial WiFi ke NVS'),
-                    ),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      FilledButton.tonalIcon(
+                        onPressed: (widget.jws.canSync && !widget.jws.isBusy)
+                            ? () => _saveWifiConfig(restartNow: false)
+                            : null,
+                        icon: const Icon(Icons.save_rounded),
+                        label: const Text('Simpan WiFi'),
+                      ),
+                      FilledButton.icon(
+                        onPressed: (widget.jws.canSync && !widget.jws.isBusy)
+                            ? () => _saveWifiConfig(restartNow: true)
+                            : null,
+                        icon: const Icon(Icons.restart_alt_rounded),
+                        label: const Text('Simpan & Restart -> Mode STA'),
+                      ),
+                      if (widget.jws.deviceInfo.mode == 'STA' || widget.jws.deviceInfo.nextBootMode == 'STA')
+                        OutlinedButton.icon(
+                          onPressed: (widget.jws.canSync && !widget.jws.isBusy)
+                              ? () async {
+                                  final messenger = ScaffoldMessenger.of(context);
+                                  try {
+                                    final res = await widget.jws.switchWifiMode('AP', restart: true);
+                                    if (!mounted) return;
+                                    messenger.showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          res['message']?.toString() ??
+                                              'Perintah pindah ke Mode AP dikirim. ESP32 restart.',
+                                        ),
+                                      ),
+                                    );
+                                  } catch (e) {
+                                    if (!mounted) return;
+                                    messenger.showSnackBar(
+                                      SnackBar(content: Text('Gagal pindah ke Mode AP: $e')),
+                                    );
+                                  }
+                                }
+                              : null,
+                          icon: const Icon(Icons.wifi_tethering_rounded),
+                          label: const Text('Kembali ke Mode AP'),
+                        ),
+                    ],
                   ),
                 ],
               ),
