@@ -72,8 +72,8 @@ pin_config_t PCB_B = {
     26, 25, 22,
     // Pin Buzzer, logika NYALA, logika MATI
     23, HIGH, LOW,
-    // Pin I2C SDA, SCL
-    33, 32,
+    // Pin I2C SDA, SCL (PCB Hijau: SDA=32, SCL=33 sesuai Definition.h)
+    32, 33,
     // Pin UART DFPlayer
     13, 14,
     // Pin Relay amplifier, Switch AP/STA
@@ -336,6 +336,25 @@ static bool pinZeroDipakai(const pin_config_t &p) {
          p.TXD2 == 0 || p.RELAY == 0;
 }
 
+static bool pinDipakaiHub75(int pin, const pin_config_t &p) {
+  if (pin < 0 || pin > 33 || (pin >= 6 && pin <= 11)) return true;
+  return pin == p.R1_PIN || pin == p.G1_PIN || pin == p.B1_PIN ||
+         pin == p.R2_PIN || pin == p.G2_PIN || pin == p.B2_PIN ||
+         pin == p.A_PIN  || pin == p.B_PIN  || pin == p.C_PIN  ||
+         pin == p.D_PIN  || pin == p.E_PIN  || pin == p.LAT    ||
+         pin == p.OE     || pin == p.CLK;
+}
+
+static bool ujiDs3231PadaPin(int sdaPin, int sclPin) {
+  if (sdaPin == sclPin || pinDipakaiHub75(sdaPin, ACTIVE_PIN) || pinDipakaiHub75(sclPin, ACTIVE_PIN)) {
+    return false;
+  }
+  Wire.end();
+  if (!Wire.begin(sdaPin, sclPin)) return false;
+  Wire.beginTransmission(0x68);
+  return Wire.endTransmission() == 0;
+}
+
 void setup() {
   startTime = millis();
   EEPROM.begin(2048);
@@ -425,25 +444,58 @@ void setup() {
     initWifiApMode(wifiCreds);
   }
 
-  // 5. Inisialisasi RTC I2C & DFPlayer Mini
+  // 5. Inisialisasi RTC I2C & DFPlayer Mini (selalu eksplisit sertakan pin SDA/SCL)
   int rtn = I2C_ClearBus();
-  if (rtn == 0) {
-    Wire.begin(ACTIVE_PIN.SDA, ACTIVE_PIN.SCL);
-  }
+  Serial.printf("I2C init: SDA=%d SCL=%d (clearBus=%d)\n",
+                ACTIVE_PIN.SDA, ACTIVE_PIN.SCL, rtn);
+  Wire.begin(ACTIVE_PIN.SDA, ACTIVE_PIN.SCL);
+  Rtc.Begin(ACTIVE_PIN.SDA, ACTIVE_PIN.SCL);
 
-  Rtc.Begin();
   Serial.println("\n--- I2C Scanner ---");
   byte count = 0;
+  bool rtcTerdeteksi = false;
   for (byte i = 8; i < 120; i++) {
     Wire.beginTransmission(i);
     if (Wire.endTransmission() == 0) {
       Serial.print("I2C device found at address 0x");
       Serial.println(i, HEX);
+      if (i == 0x68) rtcTerdeteksi = true;
       count++;
       delay(1);
     }
   }
-  if (count == 0) Serial.println("NO I2C DEVICES FOUND! (Cek Kabel RTC)");
+  if (!rtcTerdeteksi) {
+    const int kandidat[][2] = {
+        {ACTIVE_PIN.SCL, ACTIVE_PIN.SDA},
+        {32, 33},
+        {33, 32},
+        {23, 13},
+        {13, 23},
+        {14, 13},
+        {13, 14},
+    };
+    for (size_t k = 0; k < sizeof(kandidat) / sizeof(kandidat[0]); k++) {
+      const int cSda = kandidat[k][0];
+      const int cScl = kandidat[k][1];
+      if (cSda == ACTIVE_PIN.SDA && cScl == ACTIVE_PIN.SCL) continue;
+      if (ujiDs3231PadaPin(cSda, cScl)) {
+        ACTIVE_PIN.SDA = cSda;
+        ACTIVE_PIN.SCL = cScl;
+        Rtc.Begin(ACTIVE_PIN.SDA, ACTIVE_PIN.SCL);
+        rtcTerdeteksi = true;
+        count++;
+        Serial.printf("AUTO-RECOVER RTC: DS3231 (0x68) ditemukan di SDA=%d SCL=%d!\n",
+                      cSda, cScl);
+        break;
+      }
+    }
+    if (!rtcTerdeteksi) {
+      Wire.end();
+      Wire.begin(ACTIVE_PIN.SDA, ACTIVE_PIN.SCL);
+      Rtc.Begin(ACTIVE_PIN.SDA, ACTIVE_PIN.SCL);
+    }
+  }
+  if (count == 0) Serial.println("NO I2C DEVICES FOUND! (Cek kabel SDA/SCL & daya DS3231)");
   Serial.println("-------------------");
 
   Serial2.begin(9600, SERIAL_8N1, ACTIVE_PIN.RXD2, ACTIVE_PIN.TXD2);
@@ -453,11 +505,13 @@ void setup() {
     digitalWrite(ACTIVE_PIN.RELAY, LOW);
   }
 
-  if (!Rtc.GetIsRunning()) {
-    Rtc.SetIsRunning(true);
+  if (rtcTerdeteksi) {
+    if (!Rtc.GetIsRunning()) {
+      Rtc.SetIsRunning(true);
+    }
+    Rtc.Enable32kHzPin(false);
+    Rtc.SetSquareWavePin(DS3231SquareWavePin_ModeNone);
   }
-  Rtc.Enable32kHzPin(false);
-  Rtc.SetSquareWavePin(DS3231SquareWavePin_ModeNone);
   Serial.println("Setup RTC selesai");
 
   Serial.println("Attempting DFPlayer begin...");
@@ -479,8 +533,28 @@ void setup() {
   }
 
   firstRtc();
+  if (rtcTerdeteksi &&
+      (!Rtc.IsDateTimeValid() || now.Year() < 2024 || now.Year() > 2099 ||
+       now.Month() < 1 || now.Month() > 12 || now.Day() < 1 ||
+       now.Day() > 31)) {
+    // Bersihkan flag OSF / register tanggal acak dengan tanggal bawaan aman
+    Rtc.SetDateTime(RtcDateTime(2026, 12, 2, 12, 0, 0));
+    firstRtc();
+    Serial.println("RTC OSF -> disetel awal (sinkron via App)");
+  }
+  Serial.printf("RTC Boot: %02d/%02d/%04d %02d:%02d:%02d (det=%d val=%d run=%d err=%u)\n",
+                now.Day(), now.Month(), now.Year(),
+                now.Hour(), now.Minute(), now.Second(),
+                rtcTerdeteksi ? 1 : 0,
+                Rtc.IsDateTimeValid() ? 1 : 0,
+                Rtc.GetIsRunning() ? 1 : 0,
+                (unsigned)Rtc.LastError());
   SavePrm();
   updateTime();
+  if (now.Year() >= 2020 && now.Month() >= 1 && now.Month() <= 12 &&
+      now.Day() >= 1 && now.Day() <= 31) {
+    update_All_data();
+  }
   SendCon();
   if (ACTIVE_PIN.BUZZ != -1) {
     pinMode(ACTIVE_PIN.BUZZ, OUTPUT);

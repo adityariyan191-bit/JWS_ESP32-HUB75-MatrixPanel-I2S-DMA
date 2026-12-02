@@ -772,8 +772,11 @@ void Animasi_tanggal() {
   static uint32_t mT;
   char out[24];
   char thnH[8];
+  uint8_t blnH = (tanggalHijriah.bulan >= 1 && tanggalHijriah.bulan <= 12)
+                     ? tanggalHijriah.bulan
+                     : 1;
   sprintf(out, "%02d %s", tanggalHijriah.tanggal,
-          namaBulanHijriah[tanggalHijriah.bulan - 1]);
+          namaBulanHijriah[blnH - 1]);
   sprintf(thnH, "%04dH", tanggalHijriah.tahun);
   // sprintf(hari,"%s %s %02d - %02d - %04d
   // ",weekDay[now.DayOfWeek()],namaHariPasaran[tanggalJawa.pasaran],now.Day(),now.Month(),now.Year());
@@ -805,11 +808,13 @@ void Animasi_tanggal() {
   }
 
   if (j == 0) {
+    uint8_t hIdx = (now.DayOfWeek() <= 6) ? now.DayOfWeek() : 0;
+    uint8_t pIdx = (tanggalJawa.pasaran <= 4) ? tanggalJawa.pasaran : 0;
     Disp->setCursor(0, 30 - y);
     Disp->setTextColor(CIAN);
-    Disp->print(weekDay[now.DayOfWeek()]);
+    Disp->print(weekDay[hIdx]);
     Disp->print(".");
-    Disp->print(namaHariPasaran[tanggalJawa.pasaran]);
+    Disp->print(namaHariPasaran[pIdx]);
   }
   if (j == 1) {
     Disp->setCursor(3, 30 - y);

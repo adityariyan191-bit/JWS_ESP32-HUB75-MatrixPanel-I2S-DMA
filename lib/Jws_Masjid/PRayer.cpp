@@ -270,6 +270,9 @@ uint8_t hariDariTanggal(TanggalDanWaktu tanggalDanWaktu) {
 void printKonversi(TanggalDanWaktu tanggalMasehi, TanggalE
                    tanggalHijriah, TanggalJawa tanggalJawa)
 {
-  sprintf(HIJRIAH_STR, "%d %s %d", tanggalHijriah.tanggal, namaBulanHijriah[tanggalHijriah.bulan - 1], tanggalHijriah.tahun);
-  sprintf(JAWA_STR, "%s %s", namaHariPasaran[tanggalJawa.pasaran], namaBulanJawa[tanggalJawa.bulan - 1]);
+  const uint8_t blnH = (tanggalHijriah.bulan >= 1 && tanggalHijriah.bulan <= 12) ? tanggalHijriah.bulan : 1;
+  const uint8_t pasJ = (tanggalJawa.pasaran <= 4) ? tanggalJawa.pasaran : 0;
+  const uint8_t blnJ = (tanggalJawa.bulan >= 1 && tanggalJawa.bulan <= 12) ? tanggalJawa.bulan : 1;
+  sprintf(HIJRIAH_STR, "%d %s %d", tanggalHijriah.tanggal, namaBulanHijriah[blnH - 1], tanggalHijriah.tahun);
+  sprintf(JAWA_STR, "%s %s", namaHariPasaran[pasJ], namaBulanJawa[blnJ - 1]);
 }
