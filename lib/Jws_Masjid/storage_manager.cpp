@@ -1182,12 +1182,30 @@ bool loadJwsConfig() {
   EEPROM.write(0, 99);
   EEPROM.commit();
   SavePrm();
-  // Jika /jws_config.json lama sempat menyimpan lat/lon/ihyati rusak, perbarui berkas LittleFS sekaligus
+  // Migrasikan bawaan lama ("Ayo Jumatan" / "Ayo Sholat") & pulihkan /jws_config.json jika rusak
+  bool perluSimpanLittleFs = false;
+  String curJumat = bacaEEPROMString(710, 69);
+  curJumat.trim();
+  if (curJumat.length() == 0 || curJumat.equalsIgnoreCase("Ayo Jumatan")) {
+    writeEepromFixedString(710, 70, "Khatib : USTADZ | Imam : USTADZ");
+    perluSimpanLittleFs = true;
+  }
+  String curSholat = bacaEEPROMString(630, 69);
+  curSholat.trim();
+  if (curSholat.length() == 0 || curSholat.equalsIgnoreCase("Ayo Sholat")) {
+    writeEepromFixedString(630, 70, "LURUS DAN RAPATKAN SHAF");
+    perluSimpanLittleFs = true;
+  }
   const float jLat = doc["latitude"] | NAN;
   const float jLon = doc["longitude"] | NAN;
   const int jIkh = doc["ihyati"] | 2;
   if (!isfinite(jLat) || !isfinite(jLon) || jIkh < 0 || jIkh > 15 ||
       (fabsf(jLat) < 0.0001f && fabsf(jLon) < 0.0001f)) {
+    perluSimpanLittleFs = true;
+  }
+  if (perluSimpanLittleFs) {
+    EEPROM.commit();
+    segarkanCacheTampilan();
     saveJwsConfigToLittleFs();
   }
   return true;

@@ -466,12 +466,10 @@ static void gambarModeMultiJadwal(uint16_t W, uint16_t H) {
   } else {
     Disp->drawFastHLine(0, 8, W, BIRU);
     static const uint8_t kIdx[6] = {1, 4, 5, 6, 7, 0};
-    static const char *kNama6[6] = {"SBH", "DZH", "ASH", "MGB", "ISY", "IMS"};
-    const char *kJam6[6] = {subuh, duhur, asar, magrib, isya, imsak};
     uint8_t slot = (uint8_t)((millis() / 2500UL) % 6);
     Disp->setTextColor((kIdx[slot] == nextIdx) ? HIJAU : PUTIH);
     char satu[14];
-    snprintf(satu, sizeof(satu), "%s %s", kNama6[slot], kJam6[slot]);
+    snprintf(satu, sizeof(satu), "%s %s", labelPendekUntukIdx(kIdx[slot]), teksJamUntukIdx(kIdx[slot]));
     Disp->setCursor(3, 16);
     Disp->print(satu);
   }
@@ -532,9 +530,12 @@ static void gambarModeMasjidKalender(uint16_t W, uint16_t H) {
   while (*cur != '\0' && nSeg < 4) {
     while (*cur == ' ' || *cur == '|' || *cur == ';') cur++;
     if (*cur == '\0') break;
-    segmen[nSeg++] = cur;
+    char *awal = cur;
     while (*cur != '\0' && *cur != '|' && *cur != ';') cur++;
+    char *akhir = cur;
     if (*cur != '\0') *cur++ = '\0';
+    while (akhir > awal && akhir[-1] == ' ') *--akhir = '\0';
+    if (*awal != '\0') segmen[nSeg++] = awal;
   }
   if (nSeg == 0) {
     segmen[0] = salin;
@@ -661,7 +662,6 @@ void jadwalSholat() {
 
   static const char *const kNama[8] = {
       "IMSAK", "SHUBUH", "TERBIT", "DUHA", "DZUHUR", "ASHAR", "MAGRIB", "ISYA'"};
-  const char *const kJam[8] = {imsak, subuh, terbit, duha, duhur, asar, magrib, isya};
   const uint16_t lx = (jadwal == 0) ? 35 : (jadwal == 3 ? 37 : 33);
 
   Disp->setFont(&Font5x78pt7b);
@@ -671,7 +671,7 @@ void jadwalSholat() {
   Disp->print(kNama[jadwal]);
   Disp->setTextColor(KUNING);
   Disp->setCursor(33, (int16_t)y - 5);
-  Disp->print(kJam[jadwal]);
+  Disp->print(teksJamUntukIdx(jadwal));
 }
 
 void drawText(uint16_t x, uint16_t y, const char *msg) {
@@ -693,7 +693,6 @@ void informasi(int address, int style_addr, int DrawAdd) {
   uint16_t w = 0;
 
   if (cached) {
-    if (cached->teks[0] == '\0') { dwDone(DrawAdd); return; }
     teksPtr = cached->teks;
     style = cached->style;
     w = cached->textWidth;
@@ -703,12 +702,16 @@ void informasi(int address, int style_addr, int DrawAdd) {
       if (fallbackData[i] == '\0') break;
     }
     fallbackData[143] = '\0';
-    if (fallbackData[0] == '\0') { dwDone(DrawAdd); return; }
     teksPtr = fallbackData;
     EEPROM.get(style_addr, style);
     if (style.color == 0xFFFF && style.font == 0xFF) { // Bawaan
       style.color = KUNING; style.font = 3; style.effect = 0; style.speed = 50;
     }
+  }
+  const bool teksKosong = (teksPtr[0] == '\0');
+  if (teksKosong) {
+    dwDone(DrawAdd);
+    x = 0;
   }
 
   pilihFontPesan(style.font, style.size);
@@ -716,7 +719,7 @@ void informasi(int address, int style_addr, int DrawAdd) {
 
   // Hitung kemajuan animasi pesan sebelum menggambar tata letak mode aktif
   static uint32_t lastAnim;
-  if (!cached) {
+  if (!cached && !teksKosong) {
     int16_t x1, y1; uint16_t h;
     Disp->getTextBounds(teksPtr, 0, 0, &x1, &y1, &w, &h);
   }
@@ -742,7 +745,7 @@ void informasi(int address, int style_addr, int DrawAdd) {
   // Mode 2 (Multi-Jadwal) pada H=32 hanya menyisakan 8px bawah; pakai Font5x7 jika bawaan Tahoma8
   const uint8_t effFont = (modeEfektif == 2 && H <= 32 && W >= 120 && style.font == 1) ? 3 : style.font;
   const uint8_t effSz = (H <= 32 && (style.font == 1 || (modeEfektif == 2 && W >= 120))) ? 1 : style.size;
-  if (effFont != style.font || effSz != style.size) {
+  if (!teksKosong && (effFont != style.font || effSz != style.size)) {
     int16_t x1, y1;
     uint16_t h;
     pilihFontPesan(effFont, effSz);
@@ -750,28 +753,30 @@ void informasi(int address, int style_addr, int DrawAdd) {
   }
 
   int16_t cursorX = areaLeft;
-  bool gambarTeks = true;
+  bool gambarTeks = !teksKosong;
 
-  if (style.effect == 0 || (style.effect == 1 && (int16_t)w > areaW)) { // GESER (SCROLL) / teks panjang
-    int fullWidth = (int)w + areaW;
-    if ((millis() - lastAnim) > style.speed) {
-      if (x < (uint32_t)fullWidth) { lastAnim = millis(); ++x; }
-      else { dwDone(DrawAdd); x = 0; }
-    }
-    cursorX = areaRight - (int16_t)x;
-  } else if (style.effect == 1) { // DIAM (STATIC)
-    if (x == 0) x = millis();
-    if (millis() - x > 5000) { dwDone(DrawAdd); x = 0; }
-    cursorX = areaLeft + (areaW - (int16_t)w) / 2;
-  } else { // KEDIP (BLINK)
-    if (x == 0) x = millis();
-    if (millis() - x > 5000) { dwDone(DrawAdd); x = 0; }
-    if ((millis() / 500) % 2 == 0) {
-      cursorX = ((int16_t)w <= areaW)
-                    ? (areaLeft + (areaW - (int16_t)w) / 2)
-                    : (areaLeft - hitungGeserMarquee((int16_t)w, areaW, 55));
-    } else {
-      gambarTeks = false;
+  if (!teksKosong) {
+    if (style.effect == 0 || (style.effect == 1 && (int16_t)w > areaW)) { // GESER (SCROLL) / teks panjang
+      int fullWidth = (int)w + areaW;
+      if ((millis() - lastAnim) > style.speed) {
+        if (x < (uint32_t)fullWidth) { lastAnim = millis(); ++x; }
+        else { dwDone(DrawAdd); x = 0; }
+      }
+      cursorX = areaRight - (int16_t)x;
+    } else if (style.effect == 1) { // DIAM (STATIC)
+      if (x == 0) x = millis();
+      if (millis() - x > 5000) { dwDone(DrawAdd); x = 0; }
+      cursorX = areaLeft + (areaW - (int16_t)w) / 2;
+    } else { // KEDIP (BLINK)
+      if (x == 0) x = millis();
+      if (millis() - x > 5000) { dwDone(DrawAdd); x = 0; }
+      if ((millis() / 500) % 2 == 0) {
+        cursorX = ((int16_t)w <= areaW)
+                      ? (areaLeft + (areaW - (int16_t)w) / 2)
+                      : (areaLeft - hitungGeserMarquee((int16_t)w, areaW, 55));
+      } else {
+        gambarTeks = false;
+      }
     }
   }
 
