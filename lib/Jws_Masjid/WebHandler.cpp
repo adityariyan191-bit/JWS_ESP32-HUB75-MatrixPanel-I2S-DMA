@@ -29,6 +29,33 @@ static bool requireActivatedDevice() {
   return false;
 }
 
+// Helper tunggal untuk menghindari duplikasi instansiasi template ArduinoJson di Flash
+static void kirimJsonDoc(int code, DynamicJsonDocument &doc) {
+  String out;
+  serializeJson(doc, out);
+  serverHTTP.send(code, "application/json", out);
+}
+
+static void kirimJsonError(int code, const String &msg, const char *cadangan) {
+  DynamicJsonDocument errDoc(256);
+  errDoc["error"] = msg.length() > 0 ? msg : cadangan;
+  kirimJsonDoc(code, errDoc);
+}
+
+static bool bacaBodyJsonDoc(DynamicJsonDocument &doc, bool respPlain = false) {
+  if (!serverHTTP.hasArg("plain")) {
+    serverHTTP.send(400, respPlain ? "text/plain" : "application/json",
+                    respPlain ? "Body not received" : "{\"error\":\"Body not received\"}");
+    return false;
+  }
+  if (deserializeJson(doc, serverHTTP.arg("plain"))) {
+    serverHTTP.send(400, respPlain ? "text/plain" : "application/json",
+                    respPlain ? "Invalid JSON" : "{\"error\":\"Invalid JSON\"}");
+    return false;
+  }
+  return true;
+}
+
 void handleRoot() {
   serverHTTP.sendHeader("Content-Encoding", "gzip");
   serverHTTP.send_P(200, "text/html", reinterpret_cast<const char *>(WEB_PAGE_HTML_GZ), sizeof(WEB_PAGE_HTML_GZ));
@@ -154,7 +181,7 @@ void handlePostWifiConfig() {
     Serial.printf("WiFi creds saved to NVS (active=%s, next=%s, ap_ssid=%s, sta_ssid=%s)\n",
                   activeStr, nextStr, creds.apSsid.c_str(), creds.staSsid.c_str());
 
-    StaticJsonDocument<384> resp;
+    DynamicJsonDocument resp(384);
     resp["status"] = "saved";
     resp["mode"] = activeStr;
     resp["next_boot_mode"] = nextStr;
@@ -163,9 +190,7 @@ void handlePostWifiConfig() {
     resp["sta_mode"] = creds.staModeEnabled ? 1 : 0;
     resp["restart_required"] = (strcmp(activeStr, nextStr) != 0);
     resp["restarting"] = restartNow;
-    String out;
-    serializeJson(resp, out);
-    serverHTTP.send(200, "application/json", out);
+    kirimJsonDoc(200, resp);
 
     if (restartNow) {
       delay(400);
@@ -177,15 +202,8 @@ void handlePostWifiConfig() {
 }
 
 void handlePostWifiMode() {
-  if (!serverHTTP.hasArg("plain")) {
-    serverHTTP.send(400, "application/json", "{\"error\":\"Body not received\"}");
-    return;
-  }
-  StaticJsonDocument<256> doc;
-  if (deserializeJson(doc, serverHTTP.arg("plain"))) {
-    serverHTTP.send(400, "application/json", "{\"error\":\"Invalid JSON\"}");
-    return;
-  }
+  DynamicJsonDocument doc(256);
+  if (!bacaBodyJsonDoc(doc)) return;
   String reqMode = doc["mode"] | "";
   reqMode.toUpperCase();
   const bool wantSta = (reqMode == "STA");
@@ -208,13 +226,11 @@ void handlePostWifiMode() {
                          (doc["restart"].as<bool>() == true);
   beepFeedback(100);
 
-  StaticJsonDocument<192> resp;
+  DynamicJsonDocument resp(256);
   resp["status"] = "ok";
   resp["next_boot_mode"] = wantSta ? "STA" : "AP";
   resp["restarting"] = doRestart;
-  String out;
-  serializeJson(resp, out);
-  serverHTTP.send(200, "application/json", out);
+  kirimJsonDoc(200, resp);
 
   if (doRestart) {
     drawImmediateStatusScreen(wantSta ? "KE MODE STA..." : "KE MODE AP...", "RESTARTING...");
@@ -224,28 +240,19 @@ void handlePostWifiMode() {
 }
 
 void handleActivateDevice() {
-  if (!serverHTTP.hasArg("plain")) {
-    serverHTTP.send(400, "application/json", "{\"error\":\"Body not received\"}");
-    return;
-  }
-  StaticJsonDocument<256> doc;
-  if (deserializeJson(doc, serverHTTP.arg("plain"))) {
-    serverHTTP.send(400, "application/json", "{\"error\":\"Invalid JSON\"}");
-    return;
-  }
+  DynamicJsonDocument doc(256);
+  if (!bacaBodyJsonDoc(doc)) return;
 
   String code = doc["code"] | doc["activation_code"] | "";
   if (licenseManager.activateWithCode(code)) {
     beepFeedback(180);
     setLedStatusBanner("LISENSI AKTIF - TERIMA KASIH", 4000, false);
-    StaticJsonDocument<256> resp;
+    DynamicJsonDocument resp(256);
     resp["status"] = "activated";
     resp["device_id"] = licenseManager.getDeviceId();
     resp["tier"] = licenseManager.getTier();
     resp["is_licensed"] = true;
-    String out;
-    serializeJson(resp, out);
-    serverHTTP.send(200, "application/json", out);
+    kirimJsonDoc(200, resp);
   } else {
     serverHTTP.send(401, "application/json", "{\"error\":\"Invalid Activation Code\"}");
   }
@@ -254,23 +261,13 @@ void handleActivateDevice() {
 void handleGetSettings() {
   DynamicJsonDocument doc(6144);
   populateJwsConfigJson(doc, true);
-  String response;
-  serializeJson(doc, response);
-  serverHTTP.send(200, "application/json", response);
+  kirimJsonDoc(200, doc);
 }
 
 void handlePostSettings() {
   if (!requireActivatedDevice()) return;
-  if (!serverHTTP.hasArg("plain")) {
-    serverHTTP.send(400, "text/plain", "Body not received");
-    return;
-  }
-
   DynamicJsonDocument doc(4096);
-  if (deserializeJson(doc, serverHTTP.arg("plain"))) {
-    serverHTTP.send(400, "application/json", "{\"error\":\"Failed to parse JSON\"}");
-    return;
-  }
+  if (!bacaBodyJsonDoc(doc)) return;
 
   bool ignoredRestart = false;
   applyJsonSettingsPatch(doc.as<JsonVariantConst>(), false, true, ignoredRestart);
@@ -280,25 +277,13 @@ void handlePostSettings() {
 
 void handlePostConfigImport() {
   if (!requireActivatedDevice()) return;
-  if (!serverHTTP.hasArg("plain")) {
-    serverHTTP.send(400, "application/json", "{\"error\":\"Body JSON tidak diterima\"}");
-    return;
-  }
   DynamicJsonDocument doc(6144);
-  DeserializationError derr = deserializeJson(doc, serverHTTP.arg("plain"));
-  if (derr) {
-    serverHTTP.send(400, "application/json", "{\"error\":\"Format file JSON tidak valid\"}");
-    return;
-  }
+  if (!bacaBodyJsonDoc(doc)) return;
 
   bool shouldRestart = false;
   String errMsg;
   if (!applyJsonSettingsPatch(doc.as<JsonVariantConst>(), true, true, shouldRestart, &errMsg)) {
-    StaticJsonDocument<256> errDoc;
-    errDoc["error"] = errMsg.length() > 0 ? errMsg : "Konfigurasi gagal diterapkan";
-    String out;
-    serializeJson(errDoc, out);
-    serverHTTP.send(400, "application/json", out);
+    kirimJsonError(400, errMsg, "Konfigurasi gagal diterapkan");
     return;
   }
 
@@ -317,25 +302,13 @@ void handlePostConfigImport() {
 
 void handlePostSystem() {
   if (!requireActivatedDevice()) return;
-  if (!serverHTTP.hasArg("plain")) {
-    serverHTTP.send(400, "text/plain", "Body not received");
-    return;
-  }
-
   DynamicJsonDocument doc(2048);
-  if (deserializeJson(doc, serverHTTP.arg("plain"))) {
-    serverHTTP.send(400, "application/json", "{\"error\":\"Format JSON tidak valid\"}");
-    return;
-  }
+  if (!bacaBodyJsonDoc(doc)) return;
 
   bool shouldRestart = false;
   String errMsg;
   if (!applyJsonSettingsPatch(doc.as<JsonVariantConst>(), true, true, shouldRestart, &errMsg)) {
-    StaticJsonDocument<256> errDoc;
-    errDoc["error"] = errMsg.length() > 0 ? errMsg : "Validasi sistem/pinout gagal";
-    String out;
-    serializeJson(errDoc, out);
-    serverHTTP.send(400, "application/json", out);
+    kirimJsonError(400, errMsg, "Validasi sistem/pinout gagal");
     return;
   }
 
@@ -456,26 +429,23 @@ void handleOTADone() {
   ESP.restart();
 }
 
-void handleGetAudio() {
-  StaticJsonDocument<1536> doc;
-  populateAudioJson(doc.to<JsonObject>());
+static void kirimHasilCloud(bool ok, const String &msg) {
+  DynamicJsonDocument doc(256);
+  doc["ok"] = ok;
+  doc["message"] = msg;
+  kirimJsonDoc(ok ? 200 : 400, doc);
+}
 
-  String output;
-  serializeJson(doc, output);
-  serverHTTP.send(200, "application/json", output);
+void handleGetAudio() {
+  DynamicJsonDocument doc(1536);
+  populateAudioJson(doc.to<JsonObject>());
+  kirimJsonDoc(200, doc);
 }
 
 void handlePostAudio() {
   if (!requireActivatedDevice()) return;
-  if (!serverHTTP.hasArg("plain")) {
-    serverHTTP.send(400, "application/json", "{\"error\":\"Body not received\"}");
-    return;
-  }
-  StaticJsonDocument<1536> doc;
-  if (deserializeJson(doc, serverHTTP.arg("plain"))) {
-    serverHTTP.send(400, "application/json", "{\"error\":\"Invalid JSON\"}");
-    return;
-  }
+  DynamicJsonDocument doc(1536);
+  if (!bacaBodyJsonDoc(doc)) return;
   applyAudioJson(doc.as<JsonObjectConst>());
 
   EEPROM.put(1100, PrmAudio);
@@ -489,7 +459,7 @@ void handlePostAudio() {
 void handleManualPlay() {
   if (!requireActivatedDevice()) return;
   if (serverHTTP.hasArg("plain")) {
-    StaticJsonDocument<200> doc;
+    DynamicJsonDocument doc(256);
     deserializeJson(doc, serverHTTP.arg("plain"));
     int trk = doc["track"] | 1;
     myDFPlayer.play(trk);
@@ -507,7 +477,7 @@ void handleManualStop() {
 void handleSetVolume() {
   if (!requireActivatedDevice()) return;
   if (serverHTTP.hasArg("plain")) {
-    StaticJsonDocument<200> doc;
+    DynamicJsonDocument doc(256);
     deserializeJson(doc, serverHTTP.arg("plain"));
     int vol = doc["vol"] | 20;
     PrmAudio.vol = constrain(vol, 0, 30);
@@ -523,7 +493,7 @@ void handleGetCloudConfig() {
   bool autoOta = false;
   loadCloudConfig(cloudUrl, autoOta);
 
-  StaticJsonDocument<384> doc;
+  DynamicJsonDocument doc(384);
   doc["cloud_url"] = cloudUrl;
   doc["device_id"] = licenseManager.getDeviceId();
   doc["auto_ota"] = autoOta ? 1 : 0;
@@ -531,21 +501,12 @@ void handleGetCloudConfig() {
   doc["version"] = FIRMWARE_VERSION;
   doc["is_licensed"] = licenseManager.isActivated();
   doc["license_tier"] = licenseManager.getTier();
-  String out;
-  serializeJson(doc, out);
-  serverHTTP.send(200, "application/json", out);
+  kirimJsonDoc(200, doc);
 }
 
 void handlePostCloudConfig() {
-  if (!serverHTTP.hasArg("plain")) {
-    serverHTTP.send(400, "text/plain", "Body not received");
-    return;
-  }
-  StaticJsonDocument<384> doc;
-  if (deserializeJson(doc, serverHTTP.arg("plain"))) {
-    serverHTTP.send(400, "text/plain", "Invalid JSON");
-    return;
-  }
+  DynamicJsonDocument doc(384);
+  if (!bacaBodyJsonDoc(doc, true)) return;
   const bool hasUrl = doc.containsKey("cloud_url");
   const bool hasAuto = doc.containsKey("auto_ota");
   saveCloudConfig(
@@ -560,12 +521,7 @@ void handlePostCloudConfig() {
 void handleCloudOtaTrigger() {
   String msg;
   bool ok = performCloudOta(msg);
-  StaticJsonDocument<256> doc;
-  doc["ok"] = ok;
-  doc["message"] = msg;
-  String out;
-  serializeJson(doc, out);
-  serverHTTP.send(ok ? 200 : 400, "application/json", out);
+  kirimHasilCloud(ok, msg);
   if (ok) {
     saveLastModeBeforeRestart(gpioSwitch.initialMode());
     delay(500);
@@ -576,12 +532,7 @@ void handleCloudOtaTrigger() {
 void handleCloudSyncTrigger() {
   String msg;
   bool ok = syncWithCloudPortal(msg);
-  StaticJsonDocument<256> doc;
-  doc["ok"] = ok;
-  doc["message"] = msg;
-  String out;
-  serializeJson(doc, out);
-  serverHTTP.send(ok ? 200 : 400, "application/json", out);
+  kirimHasilCloud(ok, msg);
 }
 
 void handleCloudTasks() {

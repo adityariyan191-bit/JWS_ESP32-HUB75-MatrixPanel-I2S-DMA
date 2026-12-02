@@ -489,9 +489,7 @@ int I2C_ClearBus() {
       INPUT_PULLUP); // Jadikan pin SDA (data) dan SCL (clock) input ber-pullup.
   pinMode(ACTIVE_PIN.SCL, INPUT_PULLUP);
 
-  delay(2500); // Tunggu 2,5 detik. Diperlukan saat penyalaan awal modul DS3231
-               // agar siap beroperasi serta memberi jeda IDE unggah program
-               // sebelum serial mengganggu jalur pemrograman.
+  delay(300); // Tunggu singkat stabilisasi jalur I2C/DS3231 sebelum pemindaian bus
 
   boolean SCL_LOW =
       (digitalRead(ACTIVE_PIN.SCL) == LOW); // Periksa apakah jalur SCL sedang LOW.

@@ -514,7 +514,8 @@ void setup() {
   Serial.println("RTC OK");
 
   mySerial.begin(9600, SERIAL_8N1, ACTIVE_PIN.RXD2, ACTIVE_PIN.TXD2);
-  delay(2000);
+  // Tunggu 600ms awal agar modul siap; loop 3x retry sudah memberi total hingga ~2,1s bila lambat
+  delay(600);
   bool dfPlayerReady = false;
   for (int i = 0; i < 3; i++) {
     if (myDFPlayer.begin(mySerial)) {
