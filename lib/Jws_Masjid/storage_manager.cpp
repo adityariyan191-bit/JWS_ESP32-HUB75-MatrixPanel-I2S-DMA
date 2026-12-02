@@ -1122,8 +1122,8 @@ void loadDefaultConfig() {
   writeEepromFixedString(100, 140, infoAwal);
   writeEepromFixedString(250, 140, "Luruskan dan rapatkan shaf sholat");
   writeEepromFixedString(400, 140, "Matikan atau senyapkan ponsel Anda");
-  writeEepromFixedString(630, 70, "Ayo Sholat");
-  writeEepromFixedString(710, 70, "Ayo Jumatan");
+  writeEepromFixedString(630, 70, "LURUS DAN RAPATKAN SHAF");
+  writeEepromFixedString(710, 70, "Khatib : USTADZ | Imam : USTADZ");
   EEPROM.put(966, (uint8_t)0);
   setDisplayMode(0);
   EEPROM.commit();
@@ -1165,6 +1165,8 @@ bool loadJwsConfig() {
 
   bool ignored = false;
   applyJsonSettingsPatch(doc.as<JsonVariantConst>(), false, false, ignored);
+  // Tandai header EEPROM terinisialisasi agar SavePrm() tidak menimpa data /jws_config.json setelah NVS dihapus
+  EEPROM.write(0, 99);
   EEPROM.commit();
   SavePrm();
   return true;

@@ -10,6 +10,7 @@
 
 char CH_Prm[255];
 extern bool screen_off;
+static void tulisPrmKeEeprom();
 void SerialWifi() {
   if (!client.connected()) {
     client = server.available();
@@ -141,7 +142,7 @@ void SerialWifi() {
         if (ACTIVE_PIN.RELAY != -1) digitalWrite(ACTIVE_PIN.RELAY, LOW);
     }
 
-    EEPROM.put(0, Prm);
+    tulisPrmKeEeprom();
     EEPROM.put(1100, PrmAudio);
     EEPROM.commit();
     SavePrm();
@@ -338,8 +339,7 @@ String bacaEEPROMString(int addr, int length) {
 }
 
 void SavePrm() {
-
-  EEPROM.get(0, Prm);
+  Prm.stt = EEPROM.read(0);
   if (Prm.stt != 99) // Periksa nilai status Prm .. muat bawaan bila kosong
   {
     set_default_prm();
@@ -375,32 +375,65 @@ void SavePrm() {
   update_All_data();
 }
 
+static void tulisPrmKeEeprom() {
+  // Simpan Prm & Iqomah pada offset EEPROM terkemas (0..35) tanpa bentrok padding struct
+  EEPROM.write(0, 99);
+  EEPROMWritefloat(1, Prm.latitude);
+  EEPROMWritefloat(5, Prm.longitude);
+  EEPROMWritefloat(9, Prm.altitude);
+  EEPROMWritefloat(13, Prm.zonawaktu);
+  EEPROM.write(17, Prm.kecerahan);
+  EEPROM.write(18, Prm.ihyati);
+  EEPROM.write(19, Prm.ch);
+  EEPROM.write(20, Prm.buzzer);
+  EEPROM.write(21, Prm.kecepatan);
+  EEPROM.write(22, Prm.kecepatan_jadwal);
+  EEPROM.write(23, Prm.SO);
+  EEPROM.write(24, Prm.JM);
+  EEPROM.write(25, Prm.jumlah_panel);
+  EEPROM.write(26, Iqomah[1]);
+  EEPROM.write(27, Iqomah[4]);
+  EEPROM.write(28, Iqomah[5]);
+  EEPROM.write(29, Iqomah[6]);
+  EEPROM.write(30, Iqomah[7]);
+  EEPROM.write(31, Prm.k1);
+  EEPROM.write(32, Prm.k4);
+  EEPROM.write(33, Prm.k5);
+  EEPROM.write(34, Prm.k6);
+  EEPROM.write(35, Prm.k7);
+  EEPROM.write(96, Prm.MT);
+}
+
 void set_default_prm() {
-  // Simpan parameter bawaan mulai awal alamat EEPROM 0
-  Prm = (struct_prm){99, -7.9419, 112.6227, 510, 7, 220, 0, 5,  5,  5, 5,  5,
-                     0,  0,       0,        0,   0, 1,   1, 40, 60, 5, 15, 1};
-  EEPROM.put(0, Prm);
-  EEPROM.put(55, "BULAN PURNAMA\0");
-  EEPROM.put(130, "Info 1\0");
-  EEPROM.put(280, "Info 2\0");
-  EEPROM.put(430, "Info 3\0");
-  EEPROM.put(580, "Ayo Sholat\0");
-  EEPROM.put(730, "Ayo Jumatan\0");
-
-  EEPROMWritefloat(1, -7.9419);
-  EEPROMWritefloat(5, 112.6227);
-  EEPROMWritefloat(9, 510);
-  EEPROMWritefloat(13, 7);
-
+  Prm.stt = 99;
+  Prm.latitude = -7.9419f;
+  Prm.longitude = 112.6227f;
+  Prm.altitude = 510.0f;
+  Prm.zonawaktu = 7.0f;
+  Prm.kecerahan = 80;
+  Prm.ihyati = 2;
+  Prm.ch = 0;
+  Prm.buzzer = 1;
+  Prm.kecepatan = 40;
+  Prm.kecepatan_jadwal = 60;
+  Prm.SO = 5;
+  Prm.JM = 15;
+  Prm.jumlah_panel = 2;
+  Prm.MT = 1;
+  Prm.k1 = Prm.k4 = Prm.k5 = Prm.k6 = Prm.k7 = 0;
+  Iqomah[1] = Iqomah[4] = Iqomah[5] = Iqomah[6] = Iqomah[7] = 5;
+  tulisPrmKeEeprom();
   EEPROM.commit();
 }
 
 void set_default_time() { Rtc.SetDateTime(RtcDateTime(20, 01, 01, 12, 0, 0)); }
 
 void SendCon() {
-  Serial.printf("PRM: stt=%u lat=%.4f lon=%.4f alt=%.0f tz=%.0f ikh=%u so=%u jm=%u bz=%u bri=%u\n",
-                Prm.stt, Prm.latitude, Prm.longitude, Prm.altitude, Prm.zonawaktu,
-                Prm.ihyati, Prm.SO, Prm.JM, Prm.buzzer, Prm.kecerahan);
+  Serial.printf("PRM: stt=%u bri=%u ikh=%u so=%u jm=%u bz=%u lat=",
+                Prm.stt, Prm.kecerahan, Prm.ihyati, Prm.SO, Prm.JM, Prm.buzzer);
+  Serial.print(Prm.latitude, 4);
+  Serial.print(" lon=");
+  Serial.println(Prm.longitude, 4);
 }
 
 // I2C_ClearBus menghindari gagal baca RTC (nilai 00 atau 165)

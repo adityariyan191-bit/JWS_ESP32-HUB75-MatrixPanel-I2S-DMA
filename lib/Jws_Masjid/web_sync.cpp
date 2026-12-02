@@ -359,6 +359,7 @@ void initWifiStaMode(const WifiCreds &creds) {
     return;
   }
 
+  WiFi.persistent(false);
   WiFi.mode(WIFI_STA);
   WiFi.begin(creds.staSsid.c_str(), creds.staPassword.c_str());
   gStaState = STA_CONNECTING;
