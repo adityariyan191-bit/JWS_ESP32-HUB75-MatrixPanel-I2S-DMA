@@ -607,6 +607,8 @@ export function PortalWorkspaceTab({
                 <option value="5">5 — Otomatis Bergantian (Auto Cycle)</option>
                 <option value="6">6 — Jam Besar &amp; Info (Tanpa Kaligrafi)</option>
                 <option value="7">7 — Running Text Penuh (RGB Full Panel)</option>
+                <option value="8">8 — Kalender Hijriah &amp; Jawa</option>
+                <option value="9">9 — Laporan Kas &amp; Infaq Masjid</option>
               </select>
             </div>
             {cfgBundleExtra?.pcb_config && (

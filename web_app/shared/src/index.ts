@@ -37,6 +37,7 @@ export interface PendingJwsConfig {
   info3?: string;
   teks_sholat?: string;
   teks_jumat?: string;
+  teks_kas?: string;
   iqom1?: number;
   iqom4?: number;
   iqom5?: number;

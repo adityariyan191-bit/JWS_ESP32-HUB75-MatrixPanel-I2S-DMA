@@ -848,7 +848,7 @@ void main() {
     expect(jws.savedWifiPasswords['AL_BAROKAH'], 'JWS@0B1E6279');
   });
 
-  testWidgets('DisplayModeSelectorCard merender seluruh mode 0..7 bebas overflow di layar sempit', (tester) async {
+  testWidgets('DisplayModeSelectorCard merender seluruh mode 0..9 bebas overflow di layar sempit', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     final jws = JwsController(
@@ -863,12 +863,21 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     expect(JwsProtocol.setDisplayMode(7), 'YMD7');
+    expect(JwsProtocol.setDisplayMode(8), 'YMD8');
+    expect(JwsProtocol.setDisplayMode(9), 'YMD9');
+    final kasSettings = JwsSettings.fromJson({
+      'display_mode': 9,
+      'teks_kas': 'Saldo : Rp 5.000.000 | Masuk : Rp 500.000',
+    });
+    expect(kasSettings.displayMode, 9);
+    expect(kasSettings.messages['teks_kas'], 'Saldo : Rp 5.000.000 | Masuk : Rp 500.000');
+    expect(kasSettings.toConfigJson()['teks_kas'], 'Saldo : Rp 5.000.000 | Masuk : Rp 500.000');
     const stylePelangi = MessageStyle(font: 7, flags: 7, size: 3, effect: 3);
     expect(stylePelangi.isBold, isTrue);
     expect(stylePelangi.isRainbow, isTrue);
     expect(stylePelangi.hasBorder, isTrue);
     expect(MessageStyle.fromSettingsJson({'pesan_fnt': 7, 'pesan_eff': 3}, 'pesan').font, 7);
-    for (final modeId in [0, 1, 2, 3, 4, 5, 6, 7]) {
+    for (final modeId in [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]) {
       await tester.runAsync(() async {
         try {
           await jws.setDisplayMode(modeId);

@@ -183,9 +183,11 @@ class _PesanPageState extends State<PesanPage> {
                     decoration: InputDecoration(
                       hintText: slot.jsonKey == 'teks_jumat'
                           ? 'Khatib : Ust. Fulan | Imam : Ust. Fulan'
-                          : (slot.jsonKey == 'teks_sholat'
-                              ? 'LURUS DAN RAPATKAN SHAF'
-                              : 'Tulis teks untuk ${slot.label}...'),
+                          : (slot.jsonKey == 'teks_kas'
+                              ? 'Saldo : Rp 12.500.000 | Masuk : Rp 1.250.000'
+                              : (slot.jsonKey == 'teks_sholat'
+                                  ? 'LURUS DAN RAPATKAN SHAF'
+                                  : 'Tulis teks untuk ${slot.label}...')),
                       counterText: '${ctrl.text.length}/${slot.maxLength} karakter',
                     ),
                   ),

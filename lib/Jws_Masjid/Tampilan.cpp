@@ -4,7 +4,7 @@
 #include <RtcDS3231.h>
 #include <Tampilan.h>
 
-// Cache RAM untuk 6 slot pesan EEPROM agar loop render bebas pembacaan EEPROM berulang
+// Cache RAM untuk 7 slot pesan EEPROM agar loop render bebas pembacaan EEPROM berulang
 struct SlotTampilanCache {
   int address;
   char teks[144];
@@ -13,13 +13,14 @@ struct SlotTampilanCache {
   bool valid;
 };
 
-static SlotTampilanCache gCachePesan[6] = {
+static SlotTampilanCache gCachePesan[7] = {
     {550, "", {}, 0, false},
     {100, "", {}, 0, false},
     {250, "", {}, 0, false},
     {400, "", {}, 0, false},
     {630, "", {}, 0, false},
     {710, "", {}, 0, false},
+    {1520, "", {}, 0, false},
 };
 
 static uint8_t gDisplayMode = 0;
@@ -29,7 +30,7 @@ uint8_t getDisplayMode() {
 }
 
 void setDisplayMode(uint8_t mode) {
-  gDisplayMode = (mode <= 7) ? mode : 0;
+  gDisplayMode = (mode <= 9) ? mode : 0;
 }
 
 // Konversi fase warna integer (0..255) ke RGB565 tanpa floating point untuk efek Pelangi RGB
@@ -564,7 +565,8 @@ static void gambarModeMultiJadwal(uint16_t W, uint16_t H) {
 
 static SlotTampilanCache *ambilCacheSlot(int address, int style_addr);
 
-static void gambarBarisPetugas(int16_t cx, int16_t cw, int16_t y, const char *entri) {
+static void gambarBarisBerlabel(
+    int16_t cx, int16_t cw, int16_t y, const char *entri, uint16_t clrKiri, uint16_t clrKanan) {
   const char *titik = strchr(entri, ':');
   Disp->setFont(&Font5x78pt7b);
   Disp->setTextSize(1);
@@ -576,37 +578,36 @@ static void gambarBarisPetugas(int16_t cx, int16_t cw, int16_t y, const char *en
                        : (cx - hitungGeserMarquee((int16_t)tw, cw, 65));
   Disp->setCursor(startX, y);
   if (titik) {
-    Disp->setTextColor(HIJAU);
+    Disp->setTextColor(clrKiri);
     for (const char *p = entri; p <= titik; ++p) Disp->print(*p);
-    Disp->setTextColor(PINK);
+    Disp->setTextColor(clrKanan);
     Disp->print(titik + 1);
   } else {
-    Disp->setTextColor(HIJAU);
+    Disp->setTextColor(clrKiri);
     Disp->print(entri);
   }
 }
 
-// Mode 3: Kufi Biru-Putih + Petugas Sholat Jum'at (Strip 6 pada foto)
-static void gambarModeMasjidKalender(uint16_t W, uint16_t H) {
-  const int16_t margin = lebarMarginSisi(W);
+// Helper bersama Mode 3 (Petugas Jum'at) & Mode 9 (Laporan Kas & Infaq Masjid)
+static void gambarDaftarBerlabel(
+    uint16_t W, uint16_t H, int16_t margin, const char *judul, int addr, int styleAddr,
+    const char *cadangan, uint16_t clrJudul, uint16_t clrKiri, uint16_t clrKanan, bool garisJudul) {
   const int16_t cw = (int16_t)W - 2 * margin;
   Disp->fillRect(margin, 0, cw, (H >= 48) ? (H - 12) : H, HITAM);
 
   Disp->setFont(&Font5x78pt7b);
   Disp->setTextSize(1);
-  const char *judul = (cw >= 132) ? "PETUGAS SHOLAT JUM'AT" : "PETUGAS JUM'AT";
   int16_t x1, y1;
   uint16_t jw = 0, jh = 0;
   Disp->getTextBounds(judul, 0, 0, &x1, &y1, &jw, &jh);
-  Disp->setTextColor(CIAN);
+  Disp->setTextColor(clrJudul);
   Disp->setCursor(margin + (int16_t)max(0, ((int)cw - (int)jw) / 2), 7);
   Disp->print(judul);
+  if (garisJudul) Disp->drawFastHLine(margin, 9, cw, BIRU);
 
-  SlotTampilanCache *slotJumat = ambilCacheSlot(710, 780);
-  const char *sumber = (slotJumat && slotJumat->teks[0] != '\0')
-                           ? slotJumat->teks
-                           : "Khatib : USTADZ | Imam : USTADZ";
-  char salin[72];
+  SlotTampilanCache *slotData = ambilCacheSlot(addr, styleAddr);
+  const char *sumber = (slotData && slotData->teks[0] != '\0') ? slotData->teks : cadangan;
+  char salin[144];
   snprintf(salin, sizeof(salin), "%s", sumber);
 
   // Pecah baris berdasarkan '|' atau ';' tanpa tarik strtok dari libc
@@ -628,15 +629,25 @@ static void gambarModeMasjidKalender(uint16_t W, uint16_t H) {
     nSeg = 1;
   }
   const int baseIdx = (nSeg > 2) ? (int)((millis() / 3500UL) % nSeg) : 0;
-  gambarBarisPetugas(margin, cw, 18, segmen[baseIdx]);
+  gambarBarisBerlabel(margin, cw, 18, segmen[baseIdx], clrKiri, clrKanan);
   if (nSeg >= 2) {
-    gambarBarisPetugas(margin, cw, 29, segmen[(baseIdx + 1) % nSeg]);
+    gambarBarisBerlabel(margin, cw, 29, segmen[(baseIdx + 1) % nSeg], clrKiri, clrKanan);
   } else {
     SlotTampilanCache *slotMasjid = ambilCacheSlot(550, 620);
     const char *masjidStr =
         (slotMasjid && slotMasjid->teks[0] != '\0') ? slotMasjid->teks : HIJRIAH_STR;
-    gambarBarisPetugas(margin, cw, 29, masjidStr);
+    gambarBarisBerlabel(margin, cw, 29, masjidStr, clrKiri, clrKanan);
   }
+}
+
+// Mode 3: Kufi Biru-Putih + Petugas Sholat Jum'at (Strip 6 pada foto)
+static void gambarModeMasjidKalender(uint16_t W, uint16_t H) {
+  const int16_t margin = lebarMarginSisi(W, SISI_KUFI_BIRU, MASK_KEDUA);
+  const int16_t cw = (int16_t)W - 2 * margin;
+  const char *judul = (cw >= 132) ? "PETUGAS SHOLAT JUM'AT" : "PETUGAS JUM'AT";
+  gambarDaftarBerlabel(
+      W, H, margin, judul, 710, 780, "Khatib : USTADZ | Imam : USTADZ",
+      CIAN, HIJAU, PINK, false);
 }
 
 static void gambarModeMinimalisMalam(uint16_t W, uint16_t H) {
@@ -760,22 +771,65 @@ static void gambarModeJamBesarInfoTop(uint16_t W, uint16_t H) {
   Disp->print(jamS);
 }
 
+// Mode 8: Jam merah penuh + Kalender Hari/Pasaran/Masehi/Hijriah + Running Text
+static void gambarModeKalenderHijriahJawa(uint16_t W, uint16_t H) {
+  const int16_t rx = (H >= 48) ? 56 : 45;
+  const int16_t rw = (int16_t)W - rx;
+  const uint16_t yDiv = (H >= 48) ? (H - 17) : 16;
+  Disp->fillRect(rx, 0, rw, yDiv, HITAM);
+
+  Disp->setFont(&Font5x78pt7b);
+  Disp->setTextSize(1);
+  char baris1[28];
+  const bool faseTgl = ((millis() / 4000UL) & 1UL) != 0;
+  if (faseTgl) {
+    snprintf(baris1, sizeof(baris1), "%02d-%02d-%04d", now.Day(), now.Month(), now.Year());
+    Disp->setTextColor(CIAN);
+  } else {
+    uint8_t hIdx = (now.DayOfWeek() <= 6) ? now.DayOfWeek() : 0;
+    uint8_t pIdx = (tanggalJawa.pasaran <= 4) ? tanggalJawa.pasaran : 0;
+    snprintf(baris1, sizeof(baris1), "%s %s", weekDay[hIdx], namaHariPasaran[pIdx]);
+    Disp->setTextColor(KUNING);
+  }
+  int16_t x1, y1;
+  uint16_t tw = 0, th = 0;
+  Disp->getTextBounds(baris1, 0, 0, &x1, &y1, &tw, &th);
+  const int16_t bx1 = ((int16_t)tw <= rw)
+                          ? (rx + (rw - (int16_t)tw) / 2)
+                          : (rx - hitungGeserMarquee((int16_t)tw, rw, 65));
+  Disp->setCursor(bx1, (H >= 48) ? (int16_t)(yDiv / 2 - 2) : 7);
+  Disp->print(baris1);
+
+  Disp->setTextColor(HIJAU);
+  Disp->getTextBounds(HIJRIAH_STR, 0, 0, &x1, &y1, &tw, &th);
+  const int16_t bx2 = ((int16_t)tw <= rw)
+                          ? (rx + (rw - (int16_t)tw) / 2)
+                          : (rx - hitungGeserMarquee((int16_t)tw, rw, 65));
+  Disp->setCursor(bx2, (H >= 48) ? (int16_t)(yDiv - 3) : 15);
+  Disp->print(HIJRIAH_STR);
+  Disp->drawFastHLine(rx, yDiv, rw, BIRU);
+}
+
 void segarkanCacheTampilan() {
-  for (int i = 0; i < 6; i++) {
+  for (int i = 0; i < 7; i++) {
     gCachePesan[i].valid = false;
   }
 }
 
 static SlotTampilanCache *ambilCacheSlot(int address, int style_addr) {
-  for (int i = 0; i < 6; i++) {
+  for (int i = 0; i < 7; i++) {
     if (gCachePesan[i].address != address) continue;
     SlotTampilanCache &slot = gCachePesan[i];
     if (!slot.valid) {
-      const int maxLen = (address == 100 || address == 250 || address == 400) ? 139 : 69;
+      const int maxLen =
+          (address == 100 || address == 250 || address == 400 || address == 1520) ? 139 : 69;
       for (int c = 0; c < maxLen; c++) {
-        char ch = (char)EEPROM.read(address + c);
-        slot.teks[c] = ch;
-        if (ch == '\0') break;
+        uint8_t b = EEPROM.read(address + c);
+        if (b == '\0' || b == 0xFF) {
+          slot.teks[c] = '\0';
+          break;
+        }
+        slot.teks[c] = (char)b;
       }
       slot.teks[maxLen] = '\0';
       EEPROM.get(style_addr, slot.style);
@@ -872,8 +926,12 @@ void informasi(int address, int style_addr, int DrawAdd) {
     w = cached->textWidth;
   } else {
     for (int i = 0; i < 143; i++) {
-      fallbackData[i] = EEPROM.read(address + i);
-      if (fallbackData[i] == '\0') break;
+      uint8_t b = EEPROM.read(address + i);
+      if (b == '\0' || b == 0xFF) {
+        fallbackData[i] = '\0';
+        break;
+      }
+      fallbackData[i] = (char)b;
     }
     fallbackData[143] = '\0';
     teksPtr = fallbackData;
@@ -918,7 +976,11 @@ void informasi(int address, int style_addr, int DrawAdd) {
   if ((modeEfektif == 0 || modeEfektif == 1 || modeEfektif == 3) && W >= 120) {
     areaLeft = margin;
     areaRight = (int16_t)W - margin;
-  } else if (modeEfektif == 6 && W >= 120) {
+  } else if (modeEfektif == 9 && W >= 180) {
+    const int16_t m9 = lebarMarginSisi(W, SISI_ORGANIK_HIJAU, MASK_KEDUA);
+    areaLeft = m9;
+    areaRight = (int16_t)W - m9;
+  } else if ((modeEfektif == 6 || modeEfektif == 8) && W >= 120) {
     areaLeft = (H >= 48) ? 56 : 45;
   } else if (modeRunningPenuh && (style.flags & 4) && W >= 16) {
     areaLeft = 2;
@@ -927,7 +989,7 @@ void informasi(int address, int style_addr, int DrawAdd) {
   const int16_t areaW = max((int16_t)16, (int16_t)(areaRight - areaLeft));
 
   // Rasio 1:1 proporsional (tanpa setTextSize vertikal); skala 1..4 dibatasi sesuai tinggi zona
-  const bool modeJamBesar = (modeEfektif == 6 && W >= 120);
+  const bool modeJamBesar = ((modeEfektif == 6 || modeEfektif == 8) && W >= 120);
   const uint8_t effFont = (modeEfektif == 2 && H <= 32 && W >= 120) ? 3 : style.font;
   int16_t bx = 0, by = -6;
   uint16_t th = 7;
@@ -1003,14 +1065,30 @@ void informasi(int address, int style_addr, int DrawAdd) {
   } else if (modeEfektif == 4) {
     gambarModeMinimalisMalam(W, H);
     gambarTeks = false;
-  } else if (modeEfektif == 6) {
+  } else if (modeEfektif == 6 || modeEfektif == 8) {
     if (W < 120) {
       gambarModeMinimalisMalam(W, H);
       gambarTeks = false;
     } else {
-      gambarModeJamBesarInfoTop(W, H);
-      uint16_t yTop = (H >= 48) ? (H - 16) : 16;
+      if (modeEfektif == 8) {
+        gambarModeKalenderHijriahJawa(W, H);
+      } else {
+        gambarModeJamBesarInfoTop(W, H);
+      }
+      uint16_t yTop = (H >= 48) ? (H - 16) : ((modeEfektif == 8) ? 17 : 16);
       Disp->fillRect(areaLeft, yTop, areaW, H - yTop, HITAM);
+    }
+  } else if (modeEfektif == 9) {
+    const int16_t m9 = (W >= 180) ? lebarMarginSisi(W, SISI_ORGANIK_HIJAU, MASK_KEDUA) : 0;
+    const int16_t cw9 = (int16_t)W - 2 * m9;
+    const char *judul9 = (cw9 >= 120) ? "KAS & INFAQ MASJID" : "KAS MASJID";
+    gambarDaftarBerlabel(
+        W, H, m9, judul9, 1520, 1660, "Saldo : Rp 0 | Masuk : Rp 0",
+        CIAN, KUNING, HIJAU, true);
+    if (H >= 48) {
+      Disp->fillRect(areaLeft, H - 11, areaW, 11, HITAM);
+    } else {
+      gambarTeks = false;
     }
   } else if (modeRunningPenuh) {
     Disp->fillScreen(HITAM);
@@ -1041,7 +1119,7 @@ void informasi(int address, int style_addr, int DrawAdd) {
       if (modeEfektif == 2 && W >= 120) {
         yBase = 30; // Baris teks 24..30 tepat di bawah garis y=23
       } else if (W >= 120 && th > 0) {
-        const int16_t yZone = modeJamBesar ? 16 : ((modeEfektif == 1) ? 18 : 17);
+        const int16_t yZone = (modeEfektif == 8) ? 17 : (modeJamBesar ? 16 : ((modeEfektif == 1) ? 18 : 17));
         const int16_t hZone = (int16_t)H - yZone;
         yBase = yZone + (int16_t)(((int)hZone - (int)th) / 2 - by);
       } else {
@@ -1049,7 +1127,7 @@ void informasi(int address, int style_addr, int DrawAdd) {
       }
     }
     const uint16_t clrSolid =
-        (!modeRunningPenuh && (modeEfektif <= 1 || modeEfektif == 6) && style.color == KUNING)
+        (!modeRunningPenuh && (modeEfektif <= 1 || modeEfektif == 6 || modeEfektif == 8) && style.color == KUNING)
             ? CIAN
             : style.color;
     cetakTeksGaya(cursorX, yBase, teksPtr, style, clrSolid);
@@ -1065,8 +1143,10 @@ void informasi(int address, int style_addr, int DrawAdd) {
     gambarKaligrafiSisi(W, H, SISI_BINGKAI_EMAS, MASK_KEDUA);
   } else if (modeEfektif == 3) {
     gambarKaligrafiSisi(W, H, SISI_KUFI_BIRU, MASK_KEDUA);
-  } else if (modeEfektif == 6 && W >= 120) {
+  } else if ((modeEfektif == 6 || modeEfektif == 8) && W >= 120) {
     gambarJamBesarPenuh(W, H);
+  } else if (modeEfektif == 9 && W >= 180) {
+    gambarKaligrafiSisi(W, H, SISI_ORGANIK_HIJAU, MASK_KEDUA);
   } else if (modeRunningPenuh && (style.flags & 4) && W >= 16) {
     Disp->fillRect(0, 0, 2, H, HITAM);
     Disp->fillRect((int16_t)W - 2, 0, 2, H, HITAM);

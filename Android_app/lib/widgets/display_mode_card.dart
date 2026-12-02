@@ -34,7 +34,7 @@ class DisplayModeSelectorCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final activeId = jws.settings.displayMode.clamp(0, 7);
+    final activeId = jws.settings.displayMode.clamp(0, 9);
     final activeOpt = JwsDisplayModeOption.presets[activeId];
     final masjidName = jws.settings.messages['n_masjid']?.trim().isNotEmpty == true
         ? jws.settings.messages['n_masjid']!.trim()
@@ -99,6 +99,8 @@ class DisplayModeSelectorCard extends StatelessWidget {
       5 => Icons.autorenew_rounded,
       6 => Icons.access_time_filled_rounded,
       7 => Icons.subtitles_rounded,
+      8 => Icons.calendar_month_rounded,
+      9 => Icons.account_balance_wallet_rounded,
       _ => Icons.view_quilt_rounded,
     };
   }
@@ -428,6 +430,90 @@ class _LedModePreview extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
+                        ),
+                      ] else if (effective == 8) ...[
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            RichText(
+                              text: const TextSpan(
+                                style: TextStyle(
+                                  fontFamily: 'monospace',
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w900,
+                                  height: 1.0,
+                                ),
+                                children: [
+                                  TextSpan(text: '15', style: TextStyle(color: Color(0xFFFF3333))),
+                                  TextSpan(text: ':', style: TextStyle(color: Color(0xFFFACC15))),
+                                  TextSpan(text: '13', style: TextStyle(color: Color(0xFFFF3333))),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Text(
+                                    'Kamis Wage • 22 Jumadil Akhir 1448',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: Color(0xFFFACC15),
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  const Divider(color: Color(0xFF3B82F6), height: 4, thickness: 1),
+                                  Text(
+                                    masjidName.toUpperCase(),
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      color: Color(0xFF22D3EE),
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ] else if (effective == 9) ...[
+                        const Text(
+                          'KAS & INFAQ MASJID',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: Color(0xFF22D3EE),
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const Divider(color: Color(0xFF3B82F6), height: 4, thickness: 1),
+                        const Text.rich(
+                          TextSpan(
+                            children: [
+                              TextSpan(text: 'Saldo : ', style: TextStyle(color: Color(0xFFFACC15))),
+                              TextSpan(text: 'Rp 12.500.000', style: TextStyle(color: Color(0xFF4ADE80))),
+                            ],
+                          ),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 10.5),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const Text.rich(
+                          TextSpan(
+                            children: [
+                              TextSpan(text: 'Masuk : ', style: TextStyle(color: Color(0xFFFACC15))),
+                              TextSpan(text: 'Rp 1.250.000', style: TextStyle(color: Color(0xFF4ADE80))),
+                            ],
+                          ),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 10.5),
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ] else ...[
                         const Wrap(

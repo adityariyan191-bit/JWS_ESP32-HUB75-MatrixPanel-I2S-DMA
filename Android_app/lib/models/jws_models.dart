@@ -216,6 +216,14 @@ class MessageSlotDef {
       maxLength: 69,
       legacyTcpPrefix: 'XJM',
     ),
+    MessageSlotDef(
+      id: 'kas',
+      label: 'Kas & Infaq',
+      jsonKey: 'teks_kas',
+      stylePrefix: 'kas',
+      maxLength: 139,
+      legacyTcpPrefix: '',
+    ),
   ];
 }
 
@@ -692,6 +700,16 @@ class JwsDisplayModeOption {
       label: 'Running Text Penuh',
       description: 'Teks berjalan layar penuh dengan setelan warna RGB, ukuran, pelangi & bingkai',
     ),
+    JwsDisplayModeOption(
+      id: 8,
+      label: 'Hijriah & Jawa',
+      description: 'Jam merah penuh, hari Pasaran Jawa / Masehi, tanggal Hijriah & info berjalan',
+    ),
+    JwsDisplayModeOption(
+      id: 9,
+      label: 'Kas & Infaq Masjid',
+      description: 'Papan laporan keuangan kas & infaq masjid berlabel otomatis (pemisah "|")',
+    ),
   ];
 }
 
@@ -701,7 +719,7 @@ class JwsSettings {
   final double altitude;
   final double timezone;
   final int brightness; // 0..255
-  final int displayMode; // 0..7 mode tampilan panel LED
+  final int displayMode; // 0..9 mode tampilan panel LED
   final int ihyati;
   final int koreksiHijriah;
   final bool buzzer;
@@ -864,7 +882,7 @@ class JwsSettings {
       altitude: (json['altitude'] as num?)?.toDouble() ?? 10.0,
       timezone: (tz != null && tz != 0.0) ? tz : 7.0,
       brightness: ((json['kecerahan'] as num?)?.toInt() ?? 220).clamp(0, 255),
-      displayMode: ((json['display_mode'] as num?)?.toInt() ?? 0).clamp(0, 7),
+      displayMode: ((json['display_mode'] as num?)?.toInt() ?? 0).clamp(0, 9),
       ihyati: ((json['ihyati'] as num?)?.toInt() ?? 2).clamp(0, 15),
       koreksiHijriah: ((json['ch'] as num?)?.toInt() ?? 0),
       buzzer: ((json['buzzer'] as num?)?.toInt() ?? 1) == 1,

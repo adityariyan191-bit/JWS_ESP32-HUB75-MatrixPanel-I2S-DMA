@@ -729,13 +729,14 @@ struct MsgSlotDefCfg {
   uint16_t styAddr;
 };
 
-static const MsgSlotDefCfg kMsgSlotCfg[6] = {
+static const MsgSlotDefCfg kMsgSlotCfg[7] = {
     {"n_masjid", "pesan", 550, 70, 620},
     {"info1", "i1", 100, 140, 240},
     {"info2", "i2", 250, 140, 390},
     {"info3", "i3", 400, 140, 540},
     {"teks_sholat", "shl", 630, 70, 700},
     {"teks_jumat", "jum", 710, 70, 780},
+    {"teks_kas", "kas", 1520, 140, 1660},
 };
 
 struct PanelUintField {
@@ -891,7 +892,7 @@ bool applyJsonSettingsPatch(
     EEPROM.put(18, Prm.ihyati);
   }
   if (doc.containsKey("display_mode")) {
-    uint8_t mode = (uint8_t)constrain(doc["display_mode"].as<int>(), 0, 7);
+    uint8_t mode = (uint8_t)constrain(doc["display_mode"].as<int>(), 0, 9);
     EEPROM.put(966, mode);
     setDisplayMode(mode);
   }
@@ -1094,6 +1095,7 @@ void loadDefaultConfig() {
   writeEepromFixedString(400, 140, "Matikan atau senyapkan ponsel Anda");
   writeEepromFixedString(630, 70, "LURUS DAN RAPATKAN SHAF");
   writeEepromFixedString(710, 70, "Khatib : USTADZ | Imam : USTADZ");
+  writeEepromFixedString(1520, 140, "Saldo : Rp 0 | Masuk : Rp 0");
   EEPROM.put(966, (uint8_t)0);
   setDisplayMode(0);
   EEPROM.commit();
@@ -1145,6 +1147,13 @@ bool loadJwsConfig() {
   curJumat.trim();
   if (curJumat.length() == 0 || curJumat.equalsIgnoreCase("Ayo Jumatan")) {
     writeEepromFixedString(710, 70, "Khatib : USTADZ | Imam : USTADZ");
+    perluSimpanLittleFs = true;
+  }
+  // Isi teks bawaan laporan kas bila slot EEPROM 1520 masih kosong
+  String curKas = bacaEEPROMString(1520, 139);
+  curKas.trim();
+  if (curKas.length() == 0) {
+    writeEepromFixedString(1520, 140, "Saldo : Rp 0 | Masuk : Rp 0");
     perluSimpanLittleFs = true;
   }
   String curSholat = bacaEEPROMString(630, 69);

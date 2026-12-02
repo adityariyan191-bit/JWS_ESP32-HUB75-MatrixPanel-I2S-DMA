@@ -755,6 +755,7 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
       ...(typeof body.info3 === 'string' ? { info3: body.info3.slice(0, 139) } : {}),
       ...(typeof body.teks_sholat === 'string' ? { teks_sholat: body.teks_sholat.slice(0, 69) } : {}),
       ...(typeof body.teks_jumat === 'string' ? { teks_jumat: body.teks_jumat.slice(0, 69) } : {}),
+      ...(typeof body.teks_kas === 'string' ? { teks_kas: body.teks_kas.slice(0, 139) } : {}),
       ...(typeof body.iqom1 === 'number' ? { iqom1: Math.max(0, Math.min(30, body.iqom1)) } : {}),
       ...(typeof body.iqom4 === 'number' ? { iqom4: Math.max(0, Math.min(30, body.iqom4)) } : {}),
       ...(typeof body.iqom5 === 'number' ? { iqom5: Math.max(0, Math.min(30, body.iqom5)) } : {}),
@@ -764,7 +765,7 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
         ? { kecerahan: Math.max(5, Math.min(255, body.kecerahan)) }
         : {}),
       ...(typeof body.display_mode === 'number'
-        ? { display_mode: Math.max(0, Math.min(7, Math.trunc(body.display_mode))) }
+        ? { display_mode: Math.max(0, Math.min(9, Math.trunc(body.display_mode))) }
         : {}),
       ...(typeof body.latitude === 'number' ? { latitude: body.latitude } : {}),
       ...(typeof body.longitude === 'number' ? { longitude: body.longitude } : {}),
