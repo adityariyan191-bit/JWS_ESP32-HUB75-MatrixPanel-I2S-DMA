@@ -652,33 +652,33 @@ class JwsDisplayModeOption {
   static const List<JwsDisplayModeOption> presets = [
     JwsDisplayModeOption(
       id: 0,
-      label: 'Klasik',
-      description: 'Jam, jadwal geser & teks berjalan standar',
+      label: 'Kaligrafi & Jadwal',
+      description: 'Kaligrafi Muhammad/Allah hijau, jam merah, kolom jadwal & teks berjalan',
     ),
     JwsDisplayModeOption(
       id: 1,
-      label: 'Jam + Countdown',
-      description: 'Jam besar & hitung mundur sholat berikutnya',
+      label: 'Bingkai Emas',
+      description: 'Kaligrafi bingkai emas kuning, jam merah & jadwal sholat berikutnya',
     ),
     JwsDisplayModeOption(
       id: 2,
-      label: 'Multi-Jadwal',
-      description: 'Tampilkan beberapa jadwal sholat sekaligus',
+      label: 'Multi-Jadwal Lengkap',
+      description: 'Tampilkan jam, penanda NEXT & daftar jadwal fardhu lengkap',
     ),
     JwsDisplayModeOption(
       id: 3,
-      label: 'Masjid & Kalender',
-      description: 'Nama masjid, kalender Hijriah & Jawa',
+      label: 'Kufi & Petugas Jum\'at',
+      description: 'Kaligrafi Kufi biru-putih, Khatib/Imam (pisahkan dengan "|")',
     ),
     JwsDisplayModeOption(
       id: 4,
       label: 'Minimalis Malam',
-      description: 'Tampilan tenang minim cahaya saat malam',
+      description: 'Tampilan tenang minim cahaya saat malam hari',
     ),
     JwsDisplayModeOption(
       id: 5,
       label: 'Otomatis',
-      description: 'Berganti otomatis antar mode tiap 20 detik',
+      description: 'Berganti otomatis mode 0 -> 1 -> 2 -> 3 tiap 20 detik',
     ),
   ];
 }

@@ -213,155 +213,49 @@ void OpenCon() {
   }
 
   else if (CH_Prm[0] == 'Y') {
-    wifi = String(CH_Prm);
-    if (wifi.substring(1, 3).equals("LA")) {
-      eeadd = 1;
-      eeput = 1;
-    } else if (wifi.substring(1, 3).equals("LO")) {
-      eeadd = 5;
-      eeput = 1;
-    } else if (wifi.substring(1, 3).equals("AL")) {
-      eeadd = 9;
-      eeput = 1;
-    } else if (wifi.substring(1, 3).equals("TZ")) {
-      eeadd = 13;
-      eeput = 1;
-    } else if (wifi.substring(1, 3).equals("BL")) {
-      eeadd = 17;
-      eeput = 2;
-    } // kecerahan
-    else if (wifi.substring(1, 3).equals("IH")) {
-      eeadd = 18;
-      eeput = 2;
-    } // ihyati
-    else if (wifi.substring(1, 3).equals("CH")) {
-      eeadd = 19;
-      eeput = 2;
-    } // koreksi hijriah
-    else if (wifi.substring(1, 3).equals("BZ")) {
-      eeadd = 20;
-      eeput = 2;
-    } // Buzzer
-    else if (wifi.substring(1, 3).equals("S1")) {
-      eeadd = 21;
-      eeput = 2;
-    } // kecepatan Text1
-    else if (wifi.substring(1, 3).equals("S2")) {
-      eeadd = 22;
-      eeput = 2;
-    } // kecepatan Text2
-    else if (wifi.substring(1, 3).equals("SO")) {
-      eeadd = 23;
-      eeput = 2;
-    } // Lama Sholat
-    else if (wifi.substring(1, 3).equals("SM")) {
-      eeadd = 24;
-      eeput = 2;
-    } // LamaJumat
-    else if (wifi.substring(1, 3).equals("JP")) {
-      eeadd = 25;
-      eeput = 2;
-    } // Jumlah Panel
-    else if (wifi.substring(1, 3).equals("PW")) {
-      eeadd = 960;
-      eeput = 2;
-    } // Lebar panel LED
-    else if (wifi.substring(1, 3).equals("PH")) {
-      eeadd = 961;
-      eeput = 2;
-    } // Tinggi panel LED
-    else if (wifi.substring(1, 3).equals("PS")) {
-      eeadd = 963;
-      eeput = 2;
-    } // Mode scan panel LED
-    else if (wifi.substring(1, 3).equals("PD")) {
-      eeadd = 964;
-      eeput = 2;
-    } // Driver IC panel LED
-    else if (wifi.substring(1, 3).equals("PT")) {
-      eeadd = 950;
-      eeput = 2;
-    } // Tipe PCB (1=A, 2=B)
-    else if (wifi.substring(1, 3).equals("PC")) {
-      eeadd = 962;
-      eeput = 2;
-    } // Jumlah rantai panel LED
-    else if (wifi.substring(1, 3).equals("I1")) {
-      eeadd = 26;
-      eeput = 2;
-    } // iqomah subuh
-    else if (wifi.substring(1, 3).equals("I4")) {
-      eeadd = 27;
-      eeput = 2;
-    } // iqomah dzuhur
-    else if (wifi.substring(1, 3).equals("I5")) {
-      eeadd = 28;
-      eeput = 2;
-    } // iqomah ashar
-    else if (wifi.substring(1, 3).equals("I6")) {
-      eeadd = 29;
-      eeput = 2;
-    } // iqomah Magrib
-    else if (wifi.substring(1, 3).equals("I7")) {
-      eeadd = 30;
-      eeput = 2;
-    } // iqomah isya
-    else if (wifi.substring(1, 3).equals("K1")) {
-      eeadd = 31;
-      eeput = 2;
-    } // Koreksi subuh
-    else if (wifi.substring(1, 3).equals("K4")) {
-      eeadd = 32;
-      eeput = 2;
-    } // Koreksi Dzuhur
-    else if (wifi.substring(1, 3).equals("K5")) {
-      eeadd = 33;
-      eeput = 2;
-    } // Koreksi Ashar
-    else if (wifi.substring(1, 3).equals("K6")) {
-      eeadd = 34;
-      eeput = 2;
-    } // Koreksi Maghrib
-    else if (wifi.substring(1, 3).equals("K7")) {
-      eeadd = 35;
-      eeput = 2;
-    } // Koreksi Isya
-    else if (wifi.substring(1, 3).equals("SL")) {
-      eeadd = 66;
-      eeput = 2;
-    } else if (wifi.substring(1, 3).equals("SJ")) {
-      eeadd = 99;
-      eeput = 2;
-    } else if (wifi.substring(1, 3).equals("MT")) {
-      eeadd = 96;
-      eeput = 1;
-    } else if (wifi.substring(1, 3).equals("MD")) {
-      uint8_t mode = (uint8_t)constrain(wifi.substring(3, wifi.length()).toInt(), 0, 5);
+    const char c1 = CH_Prm[1], c2 = CH_Prm[2];
+    const char *arg = CH_Prm + 3;
+    // Peta ringkas perintah TCP Y** -> offset EEPROM & tipe (1=float, 2=uint8)
+    struct PetaY {
+      char tag[3];
+      uint16_t addr;
+      uint8_t typ;
+    };
+    static const PetaY kPetaY[] = {
+        {"LA", 1, 1},   {"LO", 5, 1},   {"AL", 9, 1},   {"TZ", 13, 1},
+        {"BL", 17, 2},  {"IH", 18, 2},  {"CH", 19, 2},  {"BZ", 20, 2},
+        {"S1", 21, 2},  {"S2", 22, 2},  {"SO", 23, 2},  {"SM", 24, 2},
+        {"JP", 25, 2},  {"PW", 960, 2}, {"PH", 961, 2}, {"PS", 963, 2},
+        {"PD", 964, 2}, {"PT", 950, 2}, {"PC", 962, 2}, {"I1", 26, 2},
+        {"I4", 27, 2},  {"I5", 28, 2},  {"I6", 29, 2},  {"I7", 30, 2},
+        {"K1", 31, 2},  {"K4", 32, 2},  {"K5", 33, 2},  {"K6", 34, 2},
+        {"K7", 35, 2},  {"SL", 66, 2},  {"SJ", 99, 2},  {"MT", 96, 1},
+    };
+    for (const auto &it : kPetaY) {
+      if (it.tag[0] == c1 && it.tag[1] == c2) {
+        eeadd = it.addr;
+        eeput = it.typ;
+        break;
+      }
+    }
+    if (c1 == 'M' && c2 == 'D') {
+      uint8_t mode = (uint8_t)constrain((int)strtol(arg, nullptr, 10), 0, 5);
       EEPROM.put(966, mode);
       EEPROM.commit();
       setDisplayMode(mode);
       saveJwsConfigToLittleFs();
-    } else if (wifi.substring(1, 3).equals("MP")) { // Perintah putar MP3
-      int trackNumber = wifi.substring(3, wifi.length()).toInt();
-      myDFPlayer.play(trackNumber);
-      digitalWrite(ACTIVE_PIN.RELAY, HIGH); // Nyalakan relay saat MP3 diputar
-    } else if (wifi.substring(1, 3).equals("MS")) { // Perintah hentikan MP3
+    } else if (c1 == 'M' && c2 == 'P') {
+      myDFPlayer.play((int)strtol(arg, nullptr, 10));
+      if (ACTIVE_PIN.RELAY != -1) digitalWrite(ACTIVE_PIN.RELAY, HIGH);
+    } else if (c1 == 'M' && c2 == 'S') {
       myDFPlayer.stop();
-      digitalWrite(ACTIVE_PIN.RELAY, LOW); // Matikan relay saat MP3 berhenti
+      if (ACTIVE_PIN.RELAY != -1) digitalWrite(ACTIVE_PIN.RELAY, LOW);
     }
 
     if (eeput == 1) {
-      EEPROM.put(eeadd, (float)wifi.substring(3, wifi.length()).toFloat());
-      EEPROM.commit();
-    }
-    if (eeput == 2) {
-      EEPROM.put(eeadd, (uint8_t)wifi.substring(3, wifi.length()).toInt());
-      EEPROM.commit();
-    }
-
-    if (eeput == 3) {
-      EEPROM.put(eeadd, (uint8_t)wifi.substring(4, wifi.length()).toInt());
-      EEPROM.commit();
+      EEPROM.put(eeadd, (float)strtod(arg, nullptr));
+    } else if (eeput == 2) {
+      EEPROM.put(eeadd, (uint8_t)strtol(arg, nullptr, 10));
     }
     EEPROM.commit();
   }
@@ -504,45 +398,9 @@ void set_default_prm() {
 void set_default_time() { Rtc.SetDateTime(RtcDateTime(20, 01, 01, 12, 0, 0)); }
 
 void SendCon() {
-
-  Serial.print(F("PARAMETER :"));
-  Serial.print("\n");
-  Serial.print(F("=============================="));
-  Serial.print("\n");
-  Serial.print(F("1. Stt  : "));
-  Serial.print(Prm.stt);
-  Serial.print("\n"); // Lintang (latitude)
-  Serial.print(F("1. Latitude  : "));
-  Serial.print(Prm.latitude, 7);
-  Serial.print("\n"); // Lintang (latitude)
-  Serial.print(F("2. Longitude  : "));
-  Serial.print(Prm.longitude, 7);
-  Serial.print("\n"); // Bujur (longitude)
-  Serial.print(F("3. Altitude  : "));
-  Serial.print(Prm.altitude, 7);
-  Serial.print("\n"); // Ketinggian (altitude)
-  Serial.print(F("4. Time Zone  : "));
-  Serial.print(Prm.zonawaktu, 0);
-  Serial.print("\n"); // Zona waktu (WIB/WITA/WIT)
-  Serial.print(F("5. Ikhtiyati  : "));
-  Serial.print(Prm.ihyati);
-  Serial.print("\n"); // Lama ikhtiyati
-  Serial.print(F("6. Lama Sholat  : "));
-  Serial.print(Prm.SO);
-  Serial.print("\n"); // Lama sholat
-  Serial.print(F("7. Lama Sholat Jum'at  : "));
-  Serial.print(Prm.JM);
-  Serial.print("\n"); // Lama sholat jumat
-  Serial.print(F("8.Kondisi Buzzer  : "));
-  Serial.print(Prm.buzzer);
-  Serial.print("\n"); // Status nyala/mati buzzer
-  Serial.print(F("kecerahan  : "));
-  Serial.print(Prm.kecerahan);
-  Serial.print("\n");
-  Serial.print(F("=============================="));
-  Serial.print("\n");
-  Serial.print(F("END OF PARAMETER :"));
-  Serial.print("\n");
+  Serial.printf("PRM: stt=%u lat=%.4f lon=%.4f alt=%.0f tz=%.0f ikh=%u so=%u jm=%u bz=%u bri=%u\n",
+                Prm.stt, Prm.latitude, Prm.longitude, Prm.altitude, Prm.zonawaktu,
+                Prm.ihyati, Prm.SO, Prm.JM, Prm.buzzer, Prm.kecerahan);
 }
 
 // I2C_ClearBus menghindari gagal baca RTC (nilai 00 atau 165)

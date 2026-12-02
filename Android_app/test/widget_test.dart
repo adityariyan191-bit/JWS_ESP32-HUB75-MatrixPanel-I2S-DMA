@@ -16,6 +16,7 @@ import 'package:jws_al_barokah/utils/prayer_calculator.dart';
 import 'package:jws_al_barokah/pages/app_update_page.dart';
 import 'package:jws_al_barokah/pages/firmware_page.dart';
 import 'package:jws_al_barokah/pages/wifi_page.dart';
+import 'package:jws_al_barokah/widgets/display_mode_card.dart';
 import 'package:jws_al_barokah/widgets/pinout_config_section.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -845,6 +846,43 @@ void main() {
 
     expect(bridge.lastAttemptedPassword, 'JWS@0B1E6279');
     expect(jws.savedWifiPasswords['AL_BAROKAH'], 'JWS@0B1E6279');
+  });
+
+  testWidgets('DisplayModeSelectorCard merender seluruh mode 0..5 bebas overflow di layar sempit', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final jws = JwsController(
+      prefs,
+      platformBridge: _StubBridge(),
+      jwsClient: _StubClient(licensed: true),
+    );
+    await tester.runAsync(() => jws.init());
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    for (final modeId in [0, 1, 2, 3, 4, 5]) {
+      await tester.runAsync(() async {
+        try {
+          await jws.setDisplayMode(modeId);
+        } catch (_) {}
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: DisplayModeSelectorCard(jws: jws),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    }
+    expect(find.text('Mode Tampilan Panel LED'), findsOneWidget);
   });
 }
 

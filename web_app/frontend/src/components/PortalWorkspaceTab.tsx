@@ -599,10 +599,10 @@ export function PortalWorkspaceTab({
                 value={cfgDisplayMode}
                 onChange={(e) => setCfgDisplayMode(e.target.value)}
               >
-                <option value="0">0 — Klasik (Jam, Jadwal Geser &amp; Teks)</option>
-                <option value="1">1 — Jam Besar + Countdown Sholat</option>
-                <option value="2">2 — Multi-Jadwal Fardhu</option>
-                <option value="3">3 — Masjid &amp; Kalender Islam</option>
+                <option value="0">0 — Kaligrafi Hijau &amp; Jadwal</option>
+                <option value="1">1 — Bingkai Emas &amp; Jadwal Berikut</option>
+                <option value="2">2 — Multi-Jadwal Lengkap</option>
+                <option value="3">3 — Kufi Biru &amp; Petugas Jum&apos;at</option>
                 <option value="4">4 — Minimalis Malam</option>
                 <option value="5">5 — Otomatis Bergantian (Auto Cycle)</option>
               </select>
@@ -672,10 +672,10 @@ export function PortalWorkspaceTab({
                     </strong>
                     <span
                       className={`pill ${fw.status === 'PUBLISHED'
-                          ? 'pill-success'
-                          : fw.status === 'DRAFT'
-                            ? 'pill-warn'
-                            : 'pill-danger'
+                        ? 'pill-success'
+                        : fw.status === 'DRAFT'
+                          ? 'pill-warn'
+                          : 'pill-danger'
                         }`}
                     >
                       {fw.status}

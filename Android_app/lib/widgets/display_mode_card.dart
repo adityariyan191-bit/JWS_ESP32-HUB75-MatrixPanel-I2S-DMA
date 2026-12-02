@@ -51,10 +51,15 @@ class DisplayModeSelectorCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _LedModePreview(mode: activeId, masjidName: masjidName),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           Text(
             activeOpt.description,
             style: TextStyle(fontSize: 12.5, color: context.statusColors.textMuted),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Saat masuk waktu: Adzan (Kufi + Muadzin) -> Menuju Iqomah -> "LURUS DAN RAPATKAN SHAF".',
+            style: TextStyle(fontSize: 11.5, color: context.statusColors.textMuted),
           ),
           const SizedBox(height: 10),
           Wrap(
@@ -103,9 +108,53 @@ class _LedModePreview extends StatelessWidget {
 
   const _LedModePreview({required this.mode, required this.masjidName});
 
+  Widget _badgeSisi(bool kiri, int effective) {
+    final teks = kiri ? 'محمد' : 'الله';
+    final warna = effective == 1
+        ? const Color(0xFFFACC15)
+        : (effective == 3 ? Colors.white : const Color(0xFF4ADE80));
+    final borderClr = effective == 1
+        ? const Color(0xFFFACC15)
+        : (effective == 3 ? const Color(0xFF22D3EE) : Colors.transparent);
+    return Container(
+      width: 26,
+      height: 32,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: effective == 3 ? const Color(0xFF0A1D37) : Colors.transparent,
+        borderRadius: BorderRadius.circular(effective == 3 ? 3 : 2),
+        border: Border.all(
+          color: borderClr,
+          width: borderClr == Colors.transparent ? 0 : 1.2,
+        ),
+      ),
+      child: Text(
+        teks,
+        style: TextStyle(color: warna, fontSize: 10, fontWeight: FontWeight.w800),
+      ),
+    );
+  }
+
+  Widget _kolomJadwal(String label, String jam) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(color: Color(0xFF4ADE80), fontSize: 8.5, fontWeight: FontWeight.w700),
+        ),
+        Text(
+          jam,
+          style: const TextStyle(color: Color(0xFFE879F9), fontSize: 8.5, fontWeight: FontWeight.w700),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final effective = mode == 5 ? 1 : mode;
+    final effective = mode == 5 ? 0 : mode;
+    final pakaiSisi = effective == 0 || effective == 1 || effective == 3;
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
@@ -118,138 +167,207 @@ class _LedModePreview extends StatelessWidget {
           fontFamily: 'monospace',
           fontSize: 11,
           color: Colors.white,
-          height: 1.25,
+          height: 1.2,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (effective == 0) ...[
-              const Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 8,
-                runSpacing: 4,
-                children: [
-                  Text(
-                    '06:35',
-                    style: TextStyle(color: Color(0xFFFF4444), fontSize: 16, fontWeight: FontWeight.w800),
-                  ),
-                  Text(
-                    'SUBUH 04:28',
-                    style: TextStyle(color: Color(0xFF4ADE80), fontSize: 10.5, fontWeight: FontWeight.w700),
-                  ),
-                  Text('JUM KLIWON', style: TextStyle(color: Color(0xFF22D3EE), fontSize: 10)),
-                ],
-              ),
-              const SizedBox(height: 4),
-              const Text(
-                '<< SELAMAT DATANG DI MASJID AL-JANNAH >>',
-                style: TextStyle(color: Color(0xFFFACC15), fontSize: 10.5),
-                overflow: TextOverflow.ellipsis,
-              ),
-            ] else if (effective == 1) ...[
-              const Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 8,
-                runSpacing: 4,
-                children: [
-                  Text(
-                    '06:35:23',
-                    style: TextStyle(color: Color(0xFFFACC15), fontSize: 16, fontWeight: FontWeight.w800),
-                  ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                if (pakaiSisi) ...[_badgeSisi(true, effective), const SizedBox(width: 6)],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text('SBH 04:28', style: TextStyle(color: Color(0xFF4ADE80), fontSize: 10.5)),
-                      Text('-01:24:10', style: TextStyle(color: Color(0xFF22D3EE), fontSize: 11)),
+                      if (effective == 0) ...[
+                        Row(
+                          children: [
+                            const Text(
+                              '14:59',
+                              style: TextStyle(
+                                color: Color(0xFFFF4444),
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerRight,
+                                child: Row(
+                                  children: [
+                                    _kolomJadwal('DZH', '12:09'),
+                                    const SizedBox(width: 6),
+                                    _kolomJadwal('ASH', '15:26'),
+                                    const SizedBox(width: 6),
+                                    _kolomJadwal('MGB', '18:20'),
+                                    const SizedBox(width: 6),
+                                    _kolomJadwal('ISY', '19:32'),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const Divider(color: Color(0xFF1D4ED8), height: 6, thickness: 1),
+                        Text(
+                          '<< ${masjidName.toUpperCase()} >>',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: Color(0xFF22D3EE), fontSize: 9.5),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ] else if (effective == 1) ...[
+                        Row(
+                          children: [
+                            const Text(
+                              '15:09',
+                              style: TextStyle(
+                                color: Color(0xFFFF4444),
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.center,
+                                child: Row(
+                                  children: const [
+                                    Text(
+                                      'SUBUH',
+                                      style: TextStyle(
+                                        color: Color(0xFF4ADE80),
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                    SizedBox(width: 8),
+                                    Text(
+                                      '04:35',
+                                      style: TextStyle(
+                                        color: Color(0xFFE879F9),
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const Divider(color: Color(0xFF1D4ED8), height: 6, thickness: 1),
+                        Text(
+                          '<< ${masjidName.toUpperCase()} >>',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: Color(0xFF22D3EE), fontSize: 9.5),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ] else if (effective == 2) ...[
+                        const Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 8,
+                          runSpacing: 2,
+                          children: [
+                            Text(
+                              '06:35:23',
+                              style: TextStyle(color: Color(0xFFFACC15), fontWeight: FontWeight.w700),
+                            ),
+                            Text('NEXT DZH 11:51', style: TextStyle(color: Color(0xFF4ADE80), fontSize: 10.5)),
+                          ],
+                        ),
+                        const Divider(color: Color(0xFF1D4ED8), height: 6, thickness: 1),
+                        const Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          spacing: 8,
+                          runSpacing: 2,
+                          children: [
+                            Text('SBH 04:28', style: TextStyle(color: Colors.white, fontSize: 10.5)),
+                            Text('DZH 11:51', style: TextStyle(color: Color(0xFF4ADE80), fontSize: 10.5)),
+                            Text('ASH 15:14', style: TextStyle(color: Color(0xFF22D3EE), fontSize: 10.5)),
+                          ],
+                        ),
+                        const Divider(color: Color(0xFF1D4ED8), height: 6, thickness: 1),
+                        Text(
+                          '<< ${masjidName.toUpperCase()} >>',
+                          style: const TextStyle(color: Color(0xFFFACC15), fontSize: 10),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ] else if (effective == 3) ...[
+                        const Text(
+                          'PETUGAS SHOLAT JUM\'AT',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: Color(0xFF22D3EE),
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 2),
+                        RichText(
+                          textAlign: TextAlign.center,
+                          overflow: TextOverflow.ellipsis,
+                          text: const TextSpan(
+                            style: TextStyle(fontFamily: 'monospace', fontSize: 9.5),
+                            children: [
+                              TextSpan(text: 'Khatib :', style: TextStyle(color: Color(0xFFFACC15))),
+                              TextSpan(text: ' USTAD FULAN', style: TextStyle(color: Color(0xFFE879F9))),
+                            ],
+                          ),
+                        ),
+                        RichText(
+                          textAlign: TextAlign.center,
+                          overflow: TextOverflow.ellipsis,
+                          text: const TextSpan(
+                            style: TextStyle(fontFamily: 'monospace', fontSize: 9.5),
+                            children: [
+                              TextSpan(text: 'Imam :', style: TextStyle(color: Color(0xFFFACC15))),
+                              TextSpan(text: ' USTAD FULAN', style: TextStyle(color: Color(0xFFE879F9))),
+                            ],
+                          ),
+                        ),
+                      ] else ...[
+                        const Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 8,
+                          runSpacing: 4,
+                          children: [
+                            Text(
+                              '23:45',
+                              style: TextStyle(
+                                color: Color(0xFFDC2626),
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            Text(
+                              'SBH 04:28 -04:43:15',
+                              style: TextStyle(color: Color(0xFF16A34A), fontSize: 10.5),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        const Text(
+                          '22 Jumadil Akhir 1448H (Mode Tenang)',
+                          style: TextStyle(color: Color(0xFF64748B), fontSize: 10),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
                     ],
                   ),
-                ],
-              ),
-              const Divider(color: Color(0xFF1D4ED8), height: 8, thickness: 1),
-              Text(
-                '<< ${masjidName.toUpperCase()} >>',
-                style: const TextStyle(color: Color(0xFFFACC15), fontSize: 10.5),
-                overflow: TextOverflow.ellipsis,
-              ),
-            ] else if (effective == 2) ...[
-              const Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 8,
-                runSpacing: 2,
-                children: [
-                  Text('06:35:23', style: TextStyle(color: Color(0xFFFACC15), fontWeight: FontWeight.w700)),
-                  Text('NEXT DZH 11:51', style: TextStyle(color: Color(0xFF4ADE80), fontSize: 10.5)),
-                ],
-              ),
-              const Divider(color: Color(0xFF1D4ED8), height: 6, thickness: 1),
-              const Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                spacing: 8,
-                runSpacing: 2,
-                children: [
-                  Text('SBH 04:28', style: TextStyle(color: Colors.white, fontSize: 10.5)),
-                  Text('DZH 11:51', style: TextStyle(color: Color(0xFF4ADE80), fontSize: 10.5)),
-                  Text('ASH 15:14', style: TextStyle(color: Color(0xFF22D3EE), fontSize: 10.5)),
-                ],
-              ),
-              const Divider(color: Color(0xFF1D4ED8), height: 6, thickness: 1),
-              const Text(
-                '<< INFO KAJIAN RUTIN BA\'DA MAGHRIB >>',
-                style: TextStyle(color: Color(0xFFFACC15), fontSize: 10),
-                overflow: TextOverflow.ellipsis,
-              ),
-            ] else if (effective == 3) ...[
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Text(
-                      masjidName.toUpperCase(),
-                      style: const TextStyle(color: Color(0xFFFACC15), fontWeight: FontWeight.w700),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  const Text('06:35', style: TextStyle(color: Color(0xFF4ADE80))),
-                ],
-              ),
-              const Divider(color: Color(0xFF1D4ED8), height: 6, thickness: 1),
-              const Text('22 J.AKIR 1448H • JUMAT PAHING', style: TextStyle(color: Color(0xFF22D3EE))),
-              const Divider(color: Color(0xFF1D4ED8), height: 6, thickness: 1),
-              const Text(
-                '<< LURUSKAN DAN RAPATKAN SHAF >>',
-                style: TextStyle(color: Colors.white, fontSize: 10),
-                overflow: TextOverflow.ellipsis,
-              ),
-            ] else ...[
-              const Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 8,
-                runSpacing: 4,
-                children: [
-                  Text(
-                    '23:45',
-                    style: TextStyle(color: Color(0xFFDC2626), fontSize: 16, fontWeight: FontWeight.w800),
-                  ),
-                  Text(
-                    'SBH 04:28 -04:43:15',
-                    style: TextStyle(color: Color(0xFF16A34A), fontSize: 10.5),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 2),
-              const Text(
-                '22 Jumadil Akhir 1448H (Mode Tenang)',
-                style: TextStyle(color: Color(0xFF64748B), fontSize: 10),
-              ),
-            ],
+                ),
+                if (pakaiSisi) ...[const SizedBox(width: 6), _badgeSisi(false, effective)],
+              ],
+            ),
             if (mode == 5)
               const Padding(
-                padding: EdgeInsets.only(top: 4),
+                padding: EdgeInsets.only(top: 5),
                 child: Text(
                   'AUTO CYCLE: Bergantian otomatis Mode 0 -> 1 -> 2 -> 3 tiap 20 detik',
                   style: TextStyle(color: Color(0xFFFDBA21), fontSize: 9.5),

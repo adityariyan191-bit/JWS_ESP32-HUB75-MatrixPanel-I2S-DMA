@@ -2,11 +2,11 @@
 #include <Arduino.h>
 
 #ifndef FIRMWARE_VERSION
-#define FIRMWARE_VERSION "v1.6.2"
+#define FIRMWARE_VERSION "v1.6.3"
 #endif
 
 #ifndef FIRMWARE_VERSION_CODE
-#define FIRMWARE_VERSION_CODE 162
+#define FIRMWARE_VERSION_CODE 163
 #endif
 
 // PCB bawaan firmware: 2 = PCB Hijau (PCB_B: BUZZ=23, RXD2=13, TXD2=14, RELAY=12)

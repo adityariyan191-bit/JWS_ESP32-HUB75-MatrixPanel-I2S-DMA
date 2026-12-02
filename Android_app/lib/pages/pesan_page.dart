@@ -149,7 +149,11 @@ class _PesanPageState extends State<PesanPage> {
                     maxLines: 3,
                     onChanged: (_) => setState(() {}),
                     decoration: InputDecoration(
-                      hintText: 'Tulis teks untuk ${slot.label}...',
+                      hintText: slot.jsonKey == 'teks_jumat'
+                          ? 'Khatib : Ust. Fulan | Imam : Ust. Fulan'
+                          : (slot.jsonKey == 'teks_sholat'
+                              ? 'LURUS DAN RAPATKAN SHAF'
+                              : 'Tulis teks untuk ${slot.label}...'),
                       counterText: '${ctrl.text.length}/${slot.maxLength} karakter',
                     ),
                   ),
