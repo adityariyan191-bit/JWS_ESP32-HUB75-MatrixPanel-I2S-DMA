@@ -75,7 +75,7 @@ async function terbitkanKeHttp({ baseUrl, ciToken, adminEmail, adminPassword, me
     fwForm.append('minAppVersion', '1.0.0');
     fwForm.append('minLicensedTier', 'STD');
     fwForm.append('channel', 'Stable');
-    fwForm.append('changelog', `Rilis resmi firmware ${meta.fwVersion} (GPIO 34 Single-Mode AP/STA & Cloud OTA)`);
+    fwForm.append('changelog', `Rilis resmi firmware ${meta.fwVersion} (Kapsul OTA Terenkripsi JWSPKG01)`);
     fwForm.append(
       'file',
       new Blob([await fsp.readFile(fwPath)]),

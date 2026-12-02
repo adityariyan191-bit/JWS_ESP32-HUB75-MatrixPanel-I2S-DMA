@@ -84,8 +84,8 @@ export function PortalWorkspaceTab({
   const [cfgBundleExtra, setCfgBundleExtra] = useState<Partial<PendingJwsConfig> | null>(null);
 
   // State unggah rilis Programmer
-  const [fwVersion, setFwVersion] = useState('v1.6.1');
-  const [fwVersionCode, setFwVersionCode] = useState('161');
+  const [fwVersion, setFwVersion] = useState('v1.6.2');
+  const [fwVersionCode, setFwVersionCode] = useState('162');
   const [fwVariant, setFwVariant] = useState('ESP32_HUB75');
   const [fwTier, setFwTier] = useState<LicenseTier>('STD');
   const [fwChannel, setFwChannel] = useState<'Stable' | 'Beta' | 'VIP'>('Stable');
@@ -671,13 +671,12 @@ export function PortalWorkspaceTab({
                       {fw.version} (code {fw.versionCode}) • Tier {fw.minLicensedTier}
                     </strong>
                     <span
-                      className={`pill ${
-                        fw.status === 'PUBLISHED'
+                      className={`pill ${fw.status === 'PUBLISHED'
                           ? 'pill-success'
                           : fw.status === 'DRAFT'
                             ? 'pill-warn'
                             : 'pill-danger'
-                      }`}
+                        }`}
                     >
                       {fw.status}
                     </span>
