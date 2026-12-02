@@ -27,6 +27,12 @@ static WifiCreds gStaCreds;
 static WiFiClient gPlainClient;
 static WiFiClientSecure gTlsClient;
 
+// Baca payload HTTP ke JSON via satu templat String agar ukuran kode ArduinoJson tetap ringkas
+static DeserializationError parseHttpJson(HTTPClient &http, JsonDocument &doc) {
+  String body = http.getString();
+  return deserializeJson(doc, body);
+}
+
 static bool beginHttpWithUrl(HTTPClient &http, const String &url, uint16_t timeoutMs = 5000) {
   http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
   http.setReuse(true);
@@ -128,12 +134,13 @@ bool performCloudOta(String &statusOut) {
 
   HTTPClient http;
   int code = -1;
-  String body;
+  StaticJsonDocument<768> doc;
+  DeserializationError err = DeserializationError::EmptyInput;
 
   if (beginHttpWithUrl(http, checkUrl, 10000)) {
     code = http.GET();
     if (code == 200) {
-      body = http.getString();
+      err = parseHttpJson(http, doc);
     }
     http.end();
   }
@@ -151,12 +158,11 @@ bool performCloudOta(String &statusOut) {
       http.end();
       return false;
     }
-    body = http.getString();
+    err = parseHttpJson(http, doc);
     http.end();
   }
 
-  StaticJsonDocument<768> doc;
-  if (deserializeJson(doc, body)) {
+  if (err) {
     statusOut = "Respons manifest tidak valid";
     return false;
   }
@@ -223,7 +229,7 @@ static void checkZeroTouchLicense(const String &cloudUrl) {
   int code = http.GET();
   if (code == 200) {
     StaticJsonDocument<512> doc;
-    if (!deserializeJson(doc, http.getString())) {
+    if (!parseHttpJson(http, doc)) {
       terapkanStatusLisensiJson(doc.as<JsonObjectConst>());
     }
   }
@@ -260,45 +266,48 @@ bool syncWithCloudPortal(String &statusOut) {
   }
   http.addHeader("Content-Type", "application/json");
 
-  DynamicJsonDocument payload(1024);
-  payload["deviceId"] = licenseManager.getDeviceId();
-  String masjid = bacaEEPROMString(550, 69);
-  payload["name"] = masjid.length() > 0 ? masjid : "JWS Al-JANNAH";
-  payload["firmwareVersion"] = FIRMWARE_VERSION;
-  payload["firmwareVersionCode"] = FIRMWARE_VERSION_CODE;
-  payload["hardwareVariant"] = HARDWARE_VARIANT;
-  payload["pcbType"] = getActivePcbType();
-  payload["ipAddress"] = WiFi.localIP().toString();
-  payload["mode"] = "STA";
-  payload["isLicensed"] = licenseManager.isActivated();
-  payload["licenseTier"] = licenseManager.getTier();
-  payload["updatedBy"] = "esp32";
-  payload["ackConfigVersion"] = gAppliedConfigVer;
+  int code = -1;
+  {
+    StaticJsonDocument<640> payload;
+    payload["deviceId"] = licenseManager.getDeviceId();
+    String masjid = bacaEEPROMString(550, 69);
+    payload["name"] = masjid.length() > 0 ? masjid : "JWS Al-JANNAH";
+    payload["firmwareVersion"] = FIRMWARE_VERSION;
+    payload["firmwareVersionCode"] = FIRMWARE_VERSION_CODE;
+    payload["hardwareVariant"] = HARDWARE_VARIANT;
+    payload["pcbType"] = getActivePcbType();
+    payload["ipAddress"] = WiFi.localIP().toString();
+    payload["mode"] = "STA";
+    payload["isLicensed"] = licenseManager.isActivated();
+    payload["licenseTier"] = licenseManager.getTier();
+    payload["updatedBy"] = "esp32";
+    payload["ackConfigVersion"] = gAppliedConfigVer;
 
-  JsonObject snap = payload.createNestedObject("settingsSnapshot");
-  snap["kecerahan"] = Prm.kecerahan;
-  snap["display_mode"] = getDisplayMode();
-  snap["iqom1"] = Iqomah[1];
-  snap["iqom4"] = Iqomah[4];
-  snap["iqom5"] = Iqomah[5];
-  snap["iqom6"] = Iqomah[6];
-  snap["iqom7"] = Iqomah[7];
-  snap["latitude"] = Prm.latitude;
-  snap["longitude"] = Prm.longitude;
-  snap["zonawaktu"] = Prm.zonawaktu;
-  snap["n_masjid"] = masjid;
+    JsonObject snap = payload.createNestedObject("settingsSnapshot");
+    snap["kecerahan"] = Prm.kecerahan;
+    snap["display_mode"] = getDisplayMode();
+    snap["iqom1"] = Iqomah[1];
+    snap["iqom4"] = Iqomah[4];
+    snap["iqom5"] = Iqomah[5];
+    snap["iqom6"] = Iqomah[6];
+    snap["iqom7"] = Iqomah[7];
+    snap["latitude"] = Prm.latitude;
+    snap["longitude"] = Prm.longitude;
+    snap["zonawaktu"] = Prm.zonawaktu;
+    snap["n_masjid"] = masjid;
 
-  String body;
-  serializeJson(payload, body);
-  int code = http.POST(body);
+    String body;
+    serializeJson(payload, body);
+    code = http.POST(body);
+  }
   if (code != 200) {
     statusOut = "Sync HTTP " + String(code);
     http.end();
     return false;
   }
 
-  DynamicJsonDocument resp(2560);
-  DeserializationError err = deserializeJson(resp, http.getString());
+  DynamicJsonDocument resp(2048);
+  DeserializationError err = parseHttpJson(http, resp);
   http.end();
   if (err) {
     statusOut = "Payload sync tidak valid";

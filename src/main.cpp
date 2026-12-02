@@ -28,7 +28,6 @@ RtcDS3231<TwoWire> Rtc(Wire);
 #include "Fonts/Tahoma8.h"
 #include <EEPROM.h>
 #include <Fonts/Angka_6x15.h>
-#include <Fonts/Digital4x7B.h>
 #include <Fonts/Font5x7.h> // Font bawaan
 
 // ===================================
@@ -605,6 +604,7 @@ void loop() {
     ESP.restart();
   }
 
+  updateBuzzerNonBlokir();
   handleCloudTasks();
   handleWebServer();
   if (WiFi.getMode() != WIFI_OFF) {
@@ -612,6 +612,10 @@ void loop() {
   }
   updateTime();
   Timer_Minute(1);
+  scan();
+  matrix_init();
+  check_azzan();
+  check_audio_timers();
 
 #if CORE_DEBUG_LEVEL > 0
   static uint32_t lastRtcPrint = 0;
@@ -621,35 +625,35 @@ void loop() {
   }
 #endif
 
-  // Kunci perangkat jika belum teraktivasi atau tampilkan status koneksi/update di LED
-  if (renderLedOverlayOrLock(licenseManager.isActivated(), licenseManager.getDeviceId())) {
-    return;
+  // Batasi refresh buffer DMA ke ~60 FPS (16 ms) agar CPU tidak menggambar frame identik terus-menerus
+  static uint32_t lastRenderMs = 0;
+  const uint32_t nowMs = millis();
+  if ((nowMs - lastRenderMs) >= 16UL) {
+    lastRenderMs = nowMs;
+
+    // Kunci perangkat jika belum teraktivasi atau tampilkan status koneksi/update di LED
+    if (!renderLedOverlayOrLock(licenseManager.isActivated(), licenseManager.getDeviceId())) {
+      if (screen_off) {
+        Disp->fillScreen(0);
+        Disp->flipDMABuffer();
+      } else {
+        Disp->flipDMABuffer();
+        informasi(550, 620, 1); // Pesan Bulan / Nama Masjid
+        informasi(100, 240, 2); // Info 1
+        informasi(250, 390, 3); // Info 2
+        informasi(400, 540, 4); // Info 3
+
+        informasi(630, 700, 102); // Teks Sholat
+        informasi(710, 780, 103); // Teks Jumat
+
+        drawQori(105);
+        drawTarkhim(106);
+        drawAzzan(100);
+        drawIqomah1(101);
+        blinkBlock(104);
+      }
+    }
   }
-
-  if (screen_off) {
-    Disp->fillScreen(0);
-    Disp->flipDMABuffer();
-    return;
-  }
-
-  Disp->flipDMABuffer();
-  scan();
-  matrix_init();
-  check_azzan();
-  check_audio_timers();
-  informasi(550, 620, 1); // Pesan Bulan / Nama Masjid
-  informasi(100, 240, 2); // Info 1
-  informasi(250, 390, 3); // Info 2
-  informasi(400, 540, 4); // Info 3
-
-  informasi(630, 700, 102); // Teks Sholat
-  informasi(710, 780, 103); // Teks Jumat
-
-  drawQori(105);
-  drawTarkhim(106);
-  drawAzzan(100);
-  drawIqomah1(101);
-  blinkBlock(104);
 
   if (RunFinish == 1) {
     RunSel = 2;

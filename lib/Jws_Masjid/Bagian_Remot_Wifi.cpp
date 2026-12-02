@@ -149,8 +149,7 @@ void SerialWifi() {
     saveJwsConfigToLittleFs();
     
     if (Prm.buzzer != 0) {
-      digitalWrite(ACTIVE_PIN.BUZZ, ACTIVE_PIN.BUZZ_ON); delay(80);
-      digitalWrite(ACTIVE_PIN.BUZZ, ACTIVE_PIN.BUZZ_OFF);
+      picuBeepBuzzer(1, 80);
     }
     client.println("OK");
   }
@@ -273,10 +272,7 @@ void OpenCon() {
   } else if (CH_Prm[0] == 'Z' and CH_Prm[1] == 'B' and CH_Prm[2] == 'B') {
     int count = String(CH_Prm).substring(3, 4).toInt();
     if (count <= 0 || count > 9) count = 1;
-    for (int i=0; i<count; i++) {
-        digitalWrite(ACTIVE_PIN.BUZZ, ACTIVE_PIN.BUZZ_ON); delay(100);
-        digitalWrite(ACTIVE_PIN.BUZZ, ACTIVE_PIN.BUZZ_OFF); delay(150);
-    }
+    picuBeepBuzzer((uint8_t)count, 100, 150);
   } else if (CH_Prm[0] == 'Z' and CH_Prm[1] == 'R' and CH_Prm[2] == 'B') {
     ESP.restart();
   } else if (CH_Prm[0] == 'Z' and CH_Prm[1] == 'A' and CH_Prm[2] == 'P') {
@@ -299,8 +295,7 @@ void OpenCon() {
   SavePrm();
   
   if (Prm.buzzer == 1) {
-      digitalWrite(ACTIVE_PIN.BUZZ, ACTIVE_PIN.BUZZ_ON); delay(80);
-      digitalWrite(ACTIVE_PIN.BUZZ, ACTIVE_PIN.BUZZ_OFF);
+    picuBeepBuzzer(1, 80);
   }
 } // Akhir fungsi OpenCon
 

@@ -5,3 +5,5 @@ void setLedStatusBanner(const String &message, uint32_t durationMs = 3000, bool 
 void clearLedStatusBanner();
 bool renderLedOverlayOrLock(bool isActivated, const String &deviceId);
 void drawImmediateStatusScreen(const String &line1, const String &line2 = "");
+void picuBeepBuzzer(uint8_t ulang = 1, uint16_t durasiOnMs = 90, uint16_t jedaOffMs = 130);
+void updateBuzzerNonBlokir();

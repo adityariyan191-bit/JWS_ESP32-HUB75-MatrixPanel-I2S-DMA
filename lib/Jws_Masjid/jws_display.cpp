@@ -6,6 +6,44 @@ static String gBannerText;
 static uint32_t gBannerUntilMs = 0;
 static bool gBannerSticky = false;
 
+// Mesin status buzzer non-blokir agar HTTP/TCP tidak menahan refresh panel HUB75
+struct StatusBuzzer {
+  uint8_t sisaUlang;
+  bool sedangNyala;
+  uint16_t durasiOnMs;
+  uint16_t jedaOffMs;
+  uint32_t mulaiFaseMs;
+};
+
+static StatusBuzzer gBuzzer = {0, false, 90, 130, 0};
+
+void picuBeepBuzzer(uint8_t ulang, uint16_t durasiOnMs, uint16_t jedaOffMs) {
+  if (ACTIVE_PIN.BUZZ == -1 || ulang == 0) return;
+  gBuzzer.sisaUlang = ulang;
+  gBuzzer.durasiOnMs = durasiOnMs > 0 ? durasiOnMs : 80;
+  gBuzzer.jedaOffMs = jedaOffMs > 0 ? jedaOffMs : 120;
+  gBuzzer.sedangNyala = true;
+  gBuzzer.mulaiFaseMs = millis();
+  digitalWrite(ACTIVE_PIN.BUZZ, ACTIVE_PIN.BUZZ_ON);
+}
+
+void updateBuzzerNonBlokir() {
+  if (ACTIVE_PIN.BUZZ == -1 || gBuzzer.sisaUlang == 0) return;
+  const uint32_t elapsed = millis() - gBuzzer.mulaiFaseMs;
+  if (gBuzzer.sedangNyala) {
+    if (elapsed >= gBuzzer.durasiOnMs) {
+      digitalWrite(ACTIVE_PIN.BUZZ, ACTIVE_PIN.BUZZ_OFF);
+      gBuzzer.sedangNyala = false;
+      gBuzzer.mulaiFaseMs = millis();
+      if (gBuzzer.sisaUlang > 0) gBuzzer.sisaUlang--;
+    }
+  } else if (elapsed >= gBuzzer.jedaOffMs) {
+    gBuzzer.sedangNyala = true;
+    gBuzzer.mulaiFaseMs = millis();
+    digitalWrite(ACTIVE_PIN.BUZZ, ACTIVE_PIN.BUZZ_ON);
+  }
+}
+
 void setLedStatusBanner(const String &message, uint32_t durationMs, bool sticky) {
   gBannerText = message;
   gBannerSticky = sticky;
@@ -23,21 +61,22 @@ static void drawMarqueeLine(int yBottom, const String &text, uint16_t color, uin
   static uint32_t lastStep = 0;
   static int scrollX = 0;
   static String lastStr;
-  if (lastStr != text) {
-    lastStr = text;
-    scrollX = 0;
-  }
+  static uint16_t cachedW = 0;
 
   Disp->setFont(&Font5x78pt7b);
   Disp->setTextSize(1);
   Disp->setTextWrap(false);
   Disp->setTextColor(color);
 
-  int16_t x1, y1;
-  uint16_t w = 0, h = 0;
-  Disp->getTextBounds(text.c_str(), 0, 0, &x1, &y1, &w, &h);
+  if (lastStr != text) {
+    lastStr = text;
+    scrollX = 0;
+    int16_t x1, y1;
+    uint16_t h = 0;
+    Disp->getTextBounds(text.c_str(), 0, 0, &x1, &y1, &cachedW, &h);
+  }
 
-  const int totalWidth = (int)w + Disp->width();
+  const int totalWidth = (int)cachedW + Disp->width();
   if ((millis() - lastStep) >= speedMs) {
     lastStep = millis();
     scrollX = (scrollX + 1) % max(1, totalWidth);
@@ -71,7 +110,7 @@ bool renderLedOverlayOrLock(bool isActivated, const String &deviceId) {
 
   if (!isActivated) {
     Disp->fillScreen(0);
-    Disp->setFont(&Digital4x78pt7b);
+    Disp->setFont(&Font5x78pt7b);
     Disp->setTextSize(1);
     Disp->setTextColor(MERAH);
     Disp->setCursor(2, 11);
@@ -87,7 +126,7 @@ bool renderLedOverlayOrLock(bool isActivated, const String &deviceId) {
 
   if (bannerActive) {
     Disp->fillScreen(0);
-    Disp->setFont(&Digital4x78pt7b);
+    Disp->setFont(&Font5x78pt7b);
     Disp->setTextSize(1);
     Disp->setTextColor(CIAN);
     Disp->setCursor(2, 11);

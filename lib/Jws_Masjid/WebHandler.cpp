@@ -20,11 +20,7 @@ static bool gHttpOtaRejectedLicense = false;
 static String gHttpOtaErr;
 
 static void beepFeedback(int ms = 100) {
-  if (ACTIVE_PIN.BUZZ != -1) {
-    digitalWrite(ACTIVE_PIN.BUZZ, ACTIVE_PIN.BUZZ_ON);
-    delay(ms);
-    digitalWrite(ACTIVE_PIN.BUZZ, ACTIVE_PIN.BUZZ_OFF);
-  }
+  picuBeepBuzzer(1, (uint16_t)ms);
 }
 
 static bool requireActivatedDevice() {
