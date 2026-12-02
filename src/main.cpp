@@ -612,8 +612,6 @@ void loop() {
   }
   updateTime();
   Timer_Minute(1);
-  scan();
-  matrix_init();
   check_azzan();
   check_audio_timers();
 
@@ -625,7 +623,8 @@ void loop() {
   }
 #endif
 
-  // Batasi refresh buffer DMA ke ~60 FPS (16 ms) agar CPU tidak menggambar frame identik terus-menerus
+  // Batasi refresh buffer DMA ke ~60 FPS (16 ms); scan() & matrix_init() wajib di dalam blok ini
+  // karena matrix_init() memanggil Disp->clearScreen() ke back buffer sebelum menggambar ulang.
   static uint32_t lastRenderMs = 0;
   const uint32_t nowMs = millis();
   if ((nowMs - lastRenderMs) >= 16UL) {
@@ -638,6 +637,8 @@ void loop() {
         Disp->flipDMABuffer();
       } else {
         Disp->flipDMABuffer();
+        scan();
+        matrix_init();
         informasi(550, 620, 1); // Pesan Bulan / Nama Masjid
         informasi(100, 240, 2); // Info 1
         informasi(250, 390, 3); // Info 2
