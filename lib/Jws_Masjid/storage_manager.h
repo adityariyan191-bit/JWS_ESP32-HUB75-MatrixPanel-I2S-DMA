@@ -44,7 +44,7 @@ void applyAudioJson(JsonObjectConst obj);
 void loadDefaultConfig();
 bool loadJwsConfig();
 bool saveJwsConfigToLittleFs();
-void populateJwsConfigJson(JsonDocument &doc, bool includeNetwork = true);
+void populateJwsConfigJson(DynamicJsonDocument &doc, bool includeNetwork = true);
 bool applyJsonSettingsPatch(
     JsonVariantConst doc,
     bool allowSystemFields,

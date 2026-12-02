@@ -906,11 +906,15 @@ void informasi(int address, int style_addr, int DrawAdd) {
       if (millis() - x > 5000) { dwDone(DrawAdd); x = 0; }
       cursorX = areaLeft + (areaW - (int16_t)w) / 2;
     } else if (style.effect == 3) { // BOLAK-BALIK (MARQUEE PING-PONG)
+      const uint16_t jedaMs = max((uint16_t)25, (uint16_t)style.speed);
+      const uint32_t durasi = ((int16_t)w <= areaW)
+          ? 6000UL
+          : (uint32_t)(((int)w - (int)areaW + 2) * 2 + 24) * (uint32_t)jedaMs;
       if (x == 0) x = millis();
-      if (millis() - x > 8000) { dwDone(DrawAdd); x = 0; }
+      if (millis() - x > durasi) { dwDone(DrawAdd); x = 0; }
       cursorX = ((int16_t)w <= areaW)
                     ? (areaLeft + (areaW - (int16_t)w) / 2)
-                    : (areaLeft - hitungGeserMarquee((int16_t)w, areaW, max((uint16_t)25, (uint16_t)style.speed)));
+                    : (areaLeft - hitungGeserMarquee((int16_t)w, areaW, jedaMs));
     } else { // KEDIP (BLINK)
       if (x == 0) x = millis();
       if (millis() - x > 5000) { dwDone(DrawAdd); x = 0; }
