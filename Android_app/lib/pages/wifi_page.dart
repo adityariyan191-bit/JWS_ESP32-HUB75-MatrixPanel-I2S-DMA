@@ -63,8 +63,20 @@ class _WifiPageState extends State<WifiPage> {
       return;
     }
     if (savedPw != null && savedPw.isNotEmpty) {
-      await _connect(item.ssid, savedPw);
-      return;
+      final ok = await widget.jws.connectToControllerWifi(item.ssid, savedPw);
+      if (!mounted) return;
+      if (ok) {
+        showAppSnackBar(context, 'Terhubung ke ${item.ssid} & data tersinkron', isSuccess: true);
+        return;
+      }
+      // Hapus sandi lama yang tersimpan agar dialog input sandi baru otomatis terbuka
+      await widget.jws.forgetSavedWifiPassword(item.ssid);
+      if (!mounted) return;
+      showAppSnackBar(
+        context,
+        'Sandi tersimpan untuk ${item.ssid} tidak cocok, masukkan sandi baru.',
+        isError: true,
+      );
     }
     final tagDevId = JwsProtocol.extractDeviceIdFromSsid(item.ssid);
     final isLegacyDefault = item.ssid == JwsProtocol.defaultSsid;
@@ -88,53 +100,13 @@ class _WifiPageState extends State<WifiPage> {
     final standardFallback = tagDevId != null
         ? JwsProtocol.deriveDefaultApPassword(tagDevId)
         : '';
-    final pwCtrl = TextEditingController();
     final pw = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Sambungkan ke ${item.ssid}'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            TextField(
-              controller: pwCtrl,
-              obscureText: true,
-              decoration: const InputDecoration(
-                labelText: 'Password WiFi',
-                hintText: 'Minimal 8 karakter',
-              ),
-            ),
-            if (tagDevId != null || isLegacyDefault) ...[
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  if (standardFallback.isNotEmpty)
-                    ActionChip(
-                      label: const Text('Sandi Standar Unit'),
-                      onPressed: () => pwCtrl.text = standardFallback,
-                    ),
-                  ActionChip(
-                    label: const Text('Sandi Lama (123456789)'),
-                    onPressed: () => pwCtrl.text = JwsProtocol.defaultPassword,
-                  ),
-                ],
-              ),
-            ],
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, pwCtrl.text),
-            child: const Text('Sambungkan'),
-          ),
-        ],
+      builder: (_) => _WifiPasswordDialog(
+        ssid: item.ssid,
+        standardFallback: standardFallback,
       ),
     );
-    pwCtrl.dispose();
     if (pw != null) {
       await _connect(item.ssid, pw);
     }
@@ -326,6 +298,7 @@ class _WifiPageState extends State<WifiPage> {
                         );
                         final tagDevId = JwsProtocol.extractDeviceIdFromSsid(item.ssid);
                         final isCurrent = item.ssid == jws.connectedSsid;
+                        final tersimpan = jws.savedWifiPasswords.containsKey(item.ssid);
 
                         return Container(
                           margin: const EdgeInsets.only(bottom: 8),
@@ -364,12 +337,28 @@ class _WifiPageState extends State<WifiPage> {
                             subtitle: Text(
                               '${item.signalLabel} (${item.rssi} dBm) • ${item.secure ? "Terproteksi" : "Terbuka"}'
                               '${tagDevId != null ? " • ID: $tagDevId" : ""}'
-                              '${item.isSaved ? " • Sandi tersimpan" : ""}',
+                              '${tersimpan ? " • Sandi tersimpan" : ""}',
                             ),
-                            trailing: Icon(
-                              item.secure ? Icons.lock_outline_rounded : Icons.lock_open_rounded,
-                              size: 18,
-                            ),
+                            trailing: tersimpan
+                                ? IconButton(
+                                    tooltip: 'Lupakan sandi tersimpan',
+                                    onPressed: jws.isBusy
+                                        ? null
+                                        : () async {
+                                            await jws.forgetSavedWifiPassword(item.ssid);
+                                            if (context.mounted) {
+                                              showAppSnackBar(
+                                                context,
+                                                'Sandi tersimpan untuk ${item.ssid} dihapus',
+                                              );
+                                            }
+                                          },
+                                    icon: const Icon(Icons.delete_outline_rounded, size: 20),
+                                  )
+                                : Icon(
+                                    item.secure ? Icons.lock_outline_rounded : Icons.lock_open_rounded,
+                                    size: 18,
+                                  ),
                           ),
                         );
                       }).toList(),
@@ -378,6 +367,84 @@ class _WifiPageState extends State<WifiPage> {
           ],
         );
       },
+    );
+  }
+}
+
+class _WifiPasswordDialog extends StatefulWidget {
+  final String ssid;
+  final String standardFallback;
+
+  const _WifiPasswordDialog({
+    required this.ssid,
+    required this.standardFallback,
+  });
+
+  @override
+  State<_WifiPasswordDialog> createState() => _WifiPasswordDialogState();
+}
+
+class _WifiPasswordDialogState extends State<_WifiPasswordDialog> {
+  final TextEditingController _pwCtrl = TextEditingController();
+  bool _sembunyikan = true;
+
+  @override
+  void dispose() {
+    _pwCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text('Sambungkan ke ${widget.ssid}'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextField(
+            controller: _pwCtrl,
+            obscureText: _sembunyikan,
+            decoration: InputDecoration(
+              labelText: 'Password WiFi',
+              hintText: 'Minimal 8 karakter',
+              suffixIcon: IconButton(
+                tooltip: _sembunyikan ? 'Lihat sandi' : 'Sembunyikan sandi',
+                onPressed: () => setState(() => _sembunyikan = !_sembunyikan),
+                icon: Icon(
+                  _sembunyikan ? Icons.visibility_rounded : Icons.visibility_off_rounded,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              if (widget.standardFallback.isNotEmpty)
+                ActionChip(
+                  label: const Text('Sandi Standar Unit'),
+                  onPressed: () => _pwCtrl.text = widget.standardFallback,
+                ),
+              ActionChip(
+                label: const Text('Sandi Lama (123456789)'),
+                onPressed: () => _pwCtrl.text = JwsProtocol.defaultPassword,
+              ),
+            ],
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Batal'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, _pwCtrl.text),
+          child: const Text('Sambungkan'),
+        ),
+      ],
     );
   }
 }

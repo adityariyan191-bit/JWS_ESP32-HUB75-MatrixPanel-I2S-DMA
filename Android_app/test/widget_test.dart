@@ -15,6 +15,7 @@ import 'package:jws_al_barokah/theme/app_theme.dart';
 import 'package:jws_al_barokah/utils/prayer_calculator.dart';
 import 'package:jws_al_barokah/pages/app_update_page.dart';
 import 'package:jws_al_barokah/pages/firmware_page.dart';
+import 'package:jws_al_barokah/pages/wifi_page.dart';
 import 'package:jws_al_barokah/widgets/pinout_config_section.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -804,4 +805,68 @@ void main() {
     expect(find.text('Riwayat Login Tersimpan:'), findsOneWidget);
     expect(find.text('Super Admin (Super@admin)'), findsOneWidget);
   });
+
+  testWidgets('WifiPage hapus sandi lama yang gagal lalu buka dialog input sandi baru', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'jws_saved_wifi_pw_v1': jsonEncode({'AL_BAROKAH': '123456789'}),
+    });
+    final prefs = await SharedPreferences.getInstance();
+    final bridge = _WifiScanTestBridge();
+    final jws = JwsController(
+      prefs,
+      platformBridge: bridge,
+      jwsClient: _StubClient(licensed: true),
+    );
+    await tester.runAsync(() => jws.init());
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(body: WifiPage(jws: jws)),
+      ),
+    );
+
+    await tester.tap(find.text('Pindai WiFi'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('AL_BAROKAH'));
+    await tester.pumpAndSettle();
+    expect(find.text('AL_BAROKAH'), findsOneWidget);
+
+    await tester.tap(find.text('AL_BAROKAH'));
+    await tester.pumpAndSettle();
+
+    expect(jws.savedWifiPasswords.containsKey('AL_BAROKAH'), isFalse);
+    expect(find.text('Sambungkan ke AL_BAROKAH'), findsOneWidget);
+    expect(find.byIcon(Icons.visibility_rounded), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField).last, 'JWS@0B1E6279');
+    await tester.tap(find.text('Sambungkan'));
+    await tester.pumpAndSettle();
+
+    expect(bridge.lastAttemptedPassword, 'JWS@0B1E6279');
+    expect(jws.savedWifiPasswords['AL_BAROKAH'], 'JWS@0B1E6279');
+  });
+}
+
+class _WifiScanTestBridge extends _StubBridge {
+  String? lastAttemptedPassword;
+
+  @override
+  Future<bool> requestPermissions() async => true;
+
+  @override
+  Future<List<WifiNetworkItem>> scanWifi([Set<String> savedSsids = const {}]) async => [
+        WifiNetworkItem(
+          ssid: 'AL_BAROKAH',
+          rssi: -45,
+          secure: true,
+          isSaved: savedSsids.contains('AL_BAROKAH'),
+        ),
+      ];
+
+  @override
+  Future<bool> connectWifi(String ssid, String password) async {
+    lastAttemptedPassword = password;
+    return password == 'JWS@0B1E6279';
+  }
 }

@@ -417,7 +417,7 @@ void setup() {
 
   Disp = new MatrixPanel_I2S_DMA(mxconfig);
   if (not Disp->begin())
-    Serial.println("****** !KABOOM! I2S memory allocation failed ***********");
+    Serial.println("HUB75 I2S init gagal");
   Disp->setBrightness8(Prm.kecerahan);
 
   ABU = Disp->color565(128, 128, 128);
@@ -495,8 +495,8 @@ void setup() {
       Rtc.Begin(ACTIVE_PIN.SDA, ACTIVE_PIN.SCL);
     }
   }
-  if (count == 0) Serial.println("NO I2C DEVICES FOUND! (Cek kabel SDA/SCL & daya DS3231)");
-  Serial.println("-------------------");
+  if (count == 0) Serial.println("I2C RTC tidak ditemukan");
+  Serial.println("---");
 
   Serial2.begin(9600, SERIAL_8N1, ACTIVE_PIN.RXD2, ACTIVE_PIN.TXD2);
 
@@ -512,9 +512,8 @@ void setup() {
     Rtc.Enable32kHzPin(false);
     Rtc.SetSquareWavePin(DS3231SquareWavePin_ModeNone);
   }
-  Serial.println("Setup RTC selesai");
+  Serial.println("RTC OK");
 
-  Serial.println("Attempting DFPlayer begin...");
   mySerial.begin(9600, SERIAL_8N1, ACTIVE_PIN.RXD2, ACTIVE_PIN.TXD2);
   delay(2000);
   bool dfPlayerReady = false;
@@ -524,12 +523,11 @@ void setup() {
       dfPlayerReady = true;
       break;
     } else {
-      Serial.println("DFPlayer failed, retrying...");
       delay(500);
     }
   }
   if (!dfPlayerReady) {
-    Serial.println("DFPlayer failed after retries");
+    Serial.println("DFPlayer gagal");
   }
 
   firstRtc();

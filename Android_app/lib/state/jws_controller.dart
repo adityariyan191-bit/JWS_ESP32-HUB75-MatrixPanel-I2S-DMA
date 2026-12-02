@@ -181,6 +181,13 @@ class JwsController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> forgetSavedWifiPassword(String ssid) async {
+    if (_savedWifiPasswords.remove(ssid) != null) {
+      await _prefs.setString(_wifiPwKey, jsonEncode(_savedWifiPasswords));
+      notifyListeners();
+    }
+  }
+
   Future<List<WifiNetworkItem>> scanPhoneWifi() async {
     final granted = await platform.requestPermissions();
     if (!granted) {
