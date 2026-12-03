@@ -5,8 +5,10 @@ import 'package:flutter/material.dart';
 import '../models/jws_models.dart';
 import '../state/jws_controller.dart';
 import '../theme/app_theme.dart';
+import '../utils/prayer_calculator.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/display_mode_card.dart';
+import '../widgets/jumat_schedule_card.dart';
 
 class PesanPage extends StatefulWidget {
   final JwsController jws;
@@ -120,6 +122,12 @@ class _PesanPageState extends State<PesanPage> {
         }
 
         final slot = MessageSlotDef.firmwareSlots[_selectedIdx];
+        final jumatIdx =
+            MessageSlotDef.firmwareSlots.indexWhere((s) => s.jsonKey == 'teks_jumat');
+        final upcomingJumat = PrayerCalculator.nextJumatInfo(
+          DateTime.now(),
+          koreksi: widget.jws.settings.koreksiHijriah,
+        );
         final ctrl = _ctrls[_selectedIdx];
         final style = _styles[_selectedIdx];
         final hue = HSVColor.fromColor(style.color).hue;
@@ -151,6 +159,36 @@ class _PesanPageState extends State<PesanPage> {
               ),
             ),
             const SizedBox(height: 12),
+            if (slot.jsonKey == 'teks_jumat') ...[
+              JumatPasaranEditorCard(jws: widget.jws),
+              const SizedBox(height: 14),
+            ] else if (jumatIdx >= 0) ...[
+              Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: AppTheme.primaryAmber.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppTheme.primaryAmberDark.withValues(alpha: 0.35)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.mosque_rounded, size: 18, color: AppTheme.primaryAmberDark),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Jum\'at mendatang: ${upcomingJumat.titleText} (${upcomingJumat.timingLabel})',
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => setState(() => _selectedIdx = jumatIdx),
+                      child: const Text('Atur 5 Pasaran'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             SectionCard(
               title: 'Simulasi Panel LED Matrix',
               trailing: TextButton.icon(

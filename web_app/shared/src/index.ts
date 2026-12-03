@@ -37,6 +37,11 @@ export interface PendingJwsConfig {
   info3?: string;
   teks_sholat?: string;
   teks_jumat?: string;
+  jumat_legi?: string;
+  jumat_pahing?: string;
+  jumat_pon?: string;
+  jumat_wage?: string;
+  jumat_kliwon?: string;
   teks_kas?: string;
   iqom1?: number;
   iqom4?: number;

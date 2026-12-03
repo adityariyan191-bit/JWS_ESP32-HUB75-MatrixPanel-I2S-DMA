@@ -81,7 +81,55 @@ export function PortalWorkspaceTab({
   const [cfgIqom1, setCfgIqom1] = useState('12');
   const [cfgBrightness, setCfgBrightness] = useState('200');
   const [cfgDisplayMode, setCfgDisplayMode] = useState('0');
+  const [cfgJumatPasaran, setCfgJumatPasaran] = useState<Record<string, { khatib: string; imam: string; muadzin: string; bilal: string }>>({
+    jumat_legi: { khatib: '', imam: '', muadzin: '', bilal: '' },
+    jumat_pahing: { khatib: '', imam: '', muadzin: '', bilal: '' },
+    jumat_pon: { khatib: '', imam: '', muadzin: '', bilal: '' },
+    jumat_wage: { khatib: '', imam: '', muadzin: '', bilal: '' },
+    jumat_kliwon: { khatib: '', imam: '', muadzin: '', bilal: '' },
+  });
+  const infoJumatBerikutnya = (() => {
+    const daftarPasaran = ['Legi', 'Pahing', 'Pon', 'Wage', 'Kliwon'];
+    const skr = new Date();
+    const sisa = (5 - skr.getDay() + 7) % 7;
+    const tglJumat = new Date(skr.getFullYear(), skr.getMonth(), skr.getDate() + sisa);
+    const diffHari = Math.round(
+      (Date.UTC(tglJumat.getFullYear(), tglJumat.getMonth(), tglJumat.getDate()) - Date.UTC(1945, 7, 17)) / 86400000,
+    );
+    const pIdx = ((diffHari % 5) + 5) % 5;
+    const pNama = daftarPasaran[pIdx];
+    const pKey = `jumat_${pNama.toLowerCase()}`;
+    const waktuLabel = sisa === 0 ? "Hari Ini Jum'at" : sisa === 1 ? "Besok Jum'at" : `${sisa} Hari Lagi`;
+    return { pNama, pKey, waktuLabel, tglText: tglJumat.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) };
+  })();
+  const [activeJumatKey, setActiveJumatKey] = useState<string>(infoJumatBerikutnya.pKey);
   const [cfgBundleExtra, setCfgBundleExtra] = useState<Partial<PendingJwsConfig> | null>(null);
+
+  const rakitTeksJumat = (d: { khatib: string; imam: string; muadzin: string; bilal: string }): string =>
+    [
+      d.khatib.trim() ? `Khatib : ${d.khatib.trim()}` : '',
+      d.imam.trim() ? `Imam : ${d.imam.trim()}` : '',
+      d.muadzin.trim() ? `Muadzin : ${d.muadzin.trim()}` : '',
+      d.bilal.trim() ? `Bilal : ${d.bilal.trim()}` : '',
+    ]
+      .filter(Boolean)
+      .join(' | ')
+      .slice(0, 139);
+
+  const uraiTeksJumat = (raw: string): { khatib: string; imam: string; muadzin: string; bilal: string } => {
+    const out = { khatib: '', imam: '', muadzin: '', bilal: '' };
+    for (const seg of raw.split(/[|;]/)) {
+      const idx = seg.indexOf(':');
+      if (idx <= 0) continue;
+      const lbl = seg.slice(0, idx).trim().toLowerCase();
+      const val = seg.slice(idx + 1).trim();
+      if (lbl.includes('khatib')) out.khatib = val;
+      else if (lbl.includes('imam')) out.imam = val;
+      else if (lbl.includes('muadzin')) out.muadzin = val;
+      else if (lbl.includes('bilal')) out.bilal = val;
+    }
+    return out;
+  };
 
   // State unggah rilis Programmer
   const [fwVersion, setFwVersion] = useState('v1.6.2');
@@ -196,8 +244,12 @@ export function PortalWorkspaceTab({
     setToast('');
     setErrToast('');
     try {
+      const jumatPayload = Object.fromEntries(
+        Object.entries(cfgJumatPasaran).map(([k, v]) => [k, rakitTeksJumat(v)]),
+      );
       await portalApi.pushDeviceConfig(token, selectedDevId, {
         ...(cfgBundleExtra ?? {}),
+        ...jumatPayload,
         n_masjid: cfgMasjid,
         info1: cfgInfo1,
         iqom1: Number.parseInt(cfgIqom1, 10) || 12,
@@ -227,6 +279,13 @@ export function PortalWorkspaceTab({
       if (typeof parsed.iqom1 === 'number') setCfgIqom1(String(parsed.iqom1));
       if (typeof parsed.kecerahan === 'number') setCfgBrightness(String(parsed.kecerahan));
       if (typeof parsed.display_mode === 'number') setCfgDisplayMode(String(parsed.display_mode));
+      const jumatLoaded = { ...cfgJumatPasaran };
+      for (const jk of ['jumat_legi', 'jumat_pahing', 'jumat_pon', 'jumat_wage', 'jumat_kliwon'] as const) {
+        if (typeof parsed[jk] === 'string') {
+          jumatLoaded[jk] = uraiTeksJumat(parsed[jk]);
+        }
+      }
+      setCfgJumatPasaran(jumatLoaded);
       setCfgBundleExtra(parsed);
       setToast(
         `File config ${file.name} dimuat (${parsed.pcb_config ? `PCB ${parsed.pcb_config}` : 'umum'}). Klik Antrekan Sinkronisasi untuk mengirim ke perangkat.`,
@@ -237,8 +296,12 @@ export function PortalWorkspaceTab({
   };
 
   const handleExportConfigTemplate = () => {
+    const jumatPayload = Object.fromEntries(
+      Object.entries(cfgJumatPasaran).map(([k, v]) => [k, rakitTeksJumat(v)]),
+    );
     const template = {
       ...(cfgBundleExtra ?? {}),
+      ...jumatPayload,
       n_masjid: cfgMasjid,
       info1: cfgInfo1,
       iqom1: Number.parseInt(cfgIqom1, 10) || 12,
@@ -610,6 +673,57 @@ export function PortalWorkspaceTab({
                 <option value="8">8 — Kalender Hijriah &amp; Jawa</option>
                 <option value="9">9 — Laporan Kas &amp; Infaq Masjid</option>
               </select>
+            </div>
+            <div className="stat-chip stack" style={{ gap: 8, padding: '10px 12px' }}>
+              <div className="row between" style={{ flexWrap: 'wrap', gap: 6 }}>
+                <strong style={{ fontSize: '0.88rem' }}>
+                  Jum&apos;at Berikutnya: Jum&apos;at {infoJumatBerikutnya.pNama} ({infoJumatBerikutnya.waktuLabel} • {infoJumatBerikutnya.tglText})
+                </strong>
+                <div className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
+                  {[
+                    ['jumat_legi', 'Legi'],
+                    ['jumat_pahing', 'Pahing'],
+                    ['jumat_pon', 'Pon'],
+                    ['jumat_wage', 'Wage'],
+                    ['jumat_kliwon', 'Kliwon'],
+                  ].map(([k, lbl]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      className={activeJumatKey === k ? 'btn btn-primary' : 'btn'}
+                      style={{ padding: '4px 8px', fontSize: '0.76rem' }}
+                      onClick={() => setActiveJumatKey(k)}
+                    >
+                      {k === infoJumatBerikutnya.pKey ? `${lbl} ★` : lbl}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="grid-2" style={{ gap: 8 }}>
+                {(
+                  [
+                    ['khatib', 'Khatib'],
+                    ['imam', 'Imam'],
+                    ['muadzin', 'Muadzin'],
+                    ['bilal', 'Bilal'],
+                  ] as const
+                ).map(([fKey, fLbl]) => (
+                  <div className="field" key={fKey} style={{ marginBottom: 0 }}>
+                    <label style={{ fontSize: '0.78rem' }}>{fLbl}</label>
+                    <input
+                      className="input"
+                      placeholder={`Nama ${fLbl}`}
+                      value={cfgJumatPasaran[activeJumatKey]?.[fKey] ?? ''}
+                      onChange={(e) =>
+                        setCfgJumatPasaran((prev) => ({
+                          ...prev,
+                          [activeJumatKey]: { ...prev[activeJumatKey], [fKey]: e.target.value },
+                        }))
+                      }
+                    />
+                  </div>
+                ))}
+              </div>
             </div>
             {cfgBundleExtra?.pcb_config && (
               <div className="stat-chip row between" style={{ fontSize: '0.82rem' }}>

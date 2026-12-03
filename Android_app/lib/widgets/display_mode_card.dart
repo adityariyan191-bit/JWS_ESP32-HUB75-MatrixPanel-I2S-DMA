@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/jws_models.dart';
 import '../state/jws_controller.dart';
 import '../theme/app_theme.dart';
+import '../utils/prayer_calculator.dart';
 import 'common_widgets.dart';
 
 /// Kartu pemilih & pratinjau Multi-Mode Tampilan Panel LED HUB75 (0..7).
@@ -50,7 +51,7 @@ class DisplayModeSelectorCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _LedModePreview(mode: activeId, masjidName: masjidName),
+          _LedModePreview(mode: activeId, masjidName: masjidName, settings: jws.settings),
           const SizedBox(height: 8),
           Text(
             activeOpt.description,
@@ -109,8 +110,13 @@ class DisplayModeSelectorCard extends StatelessWidget {
 class _LedModePreview extends StatelessWidget {
   final int mode;
   final String masjidName;
+  final JwsSettings settings;
 
-  const _LedModePreview({required this.mode, required this.masjidName});
+  const _LedModePreview({
+    required this.mode,
+    required this.masjidName,
+    required this.settings,
+  });
 
   Widget _badgeSisi(bool kiri, int effective) {
     final teks = kiri ? 'محمد' : 'الله';
@@ -302,38 +308,55 @@ class _LedModePreview extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                         ),
                       ] else if (effective == 3) ...[
-                        const Text(
-                          'PETUGAS SHOLAT JUM\'AT',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: Color(0xFF22D3EE),
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w800,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 2),
-                        RichText(
-                          textAlign: TextAlign.center,
-                          overflow: TextOverflow.ellipsis,
-                          text: const TextSpan(
-                            style: TextStyle(fontFamily: 'monospace', fontSize: 9.5),
-                            children: [
-                              TextSpan(text: 'Khatib :', style: TextStyle(color: Color(0xFFFACC15))),
-                              TextSpan(text: ' USTAD FULAN', style: TextStyle(color: Color(0xFFE879F9))),
-                            ],
-                          ),
-                        ),
-                        RichText(
-                          textAlign: TextAlign.center,
-                          overflow: TextOverflow.ellipsis,
-                          text: const TextSpan(
-                            style: TextStyle(fontFamily: 'monospace', fontSize: 9.5),
-                            children: [
-                              TextSpan(text: 'Imam :', style: TextStyle(color: Color(0xFFFACC15))),
-                              TextSpan(text: ' USTAD FULAN', style: TextStyle(color: Color(0xFFE879F9))),
-                            ],
-                          ),
+                        Builder(
+                          builder: (context) {
+                            final upcoming = PrayerCalculator.nextJumatInfo(
+                              DateTime.now(),
+                              koreksi: settings.koreksiHijriah,
+                            );
+                            final raw = settings.resolveJumatSchedule(upcoming.pasaranIndex);
+                            final duty = JumatPasaranDuty.fromRaw(raw);
+                            final kName = duty.khatib.isNotEmpty ? duty.khatib : 'USTADZ';
+                            final iName = duty.imam.isNotEmpty ? duty.imam : 'USTADZ';
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  '${upcoming.titleText.toUpperCase()} • ${upcoming.timingLabel.toUpperCase()}',
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    color: Color(0xFFFACC15),
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                const SizedBox(height: 2),
+                                RichText(
+                                  textAlign: TextAlign.center,
+                                  overflow: TextOverflow.ellipsis,
+                                  text: TextSpan(
+                                    style: const TextStyle(fontFamily: 'monospace', fontSize: 9.5),
+                                    children: [
+                                      const TextSpan(text: 'Khatib : ', style: TextStyle(color: Color(0xFF4ADE80))),
+                                      TextSpan(text: kName, style: const TextStyle(color: Color(0xFFE879F9))),
+                                    ],
+                                  ),
+                                ),
+                                RichText(
+                                  textAlign: TextAlign.center,
+                                  overflow: TextOverflow.ellipsis,
+                                  text: TextSpan(
+                                    style: const TextStyle(fontFamily: 'monospace', fontSize: 9.5),
+                                    children: [
+                                      const TextSpan(text: 'Imam : ', style: TextStyle(color: Color(0xFF4ADE80))),
+                                      TextSpan(text: iName, style: const TextStyle(color: Color(0xFFE879F9))),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            );
+                          },
                         ),
                       ] else if (effective == 6) ...[
                         Row(

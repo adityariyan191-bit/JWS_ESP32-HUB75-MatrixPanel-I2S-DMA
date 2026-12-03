@@ -227,6 +227,102 @@ class MessageSlotDef {
   ];
 }
 
+/// Slot pasaran Jawa (siklus 5 pekan) untuk jadwal terstruktur petugas Sholat Jum'at.
+class JumatPasaranSlot {
+  final int index;
+  final String key;
+  final String pasaranName;
+
+  const JumatPasaranSlot({
+    required this.index,
+    required this.key,
+    required this.pasaranName,
+  });
+
+  String get title => "Jum'at $pasaranName";
+
+  static const List<JumatPasaranSlot> presets = [
+    JumatPasaranSlot(index: 0, key: 'jumat_legi', pasaranName: 'Legi'),
+    JumatPasaranSlot(index: 1, key: 'jumat_pahing', pasaranName: 'Pahing'),
+    JumatPasaranSlot(index: 2, key: 'jumat_pon', pasaranName: 'Pon'),
+    JumatPasaranSlot(index: 3, key: 'jumat_wage', pasaranName: 'Wage'),
+    JumatPasaranSlot(index: 4, key: 'jumat_kliwon', pasaranName: 'Kliwon'),
+  ];
+}
+
+/// Data terstruktur petugas Sholat Jum'at (Khatib, Imam, Muadzin, Bilal) per pasaran.
+class JumatPasaranDuty {
+  final String khatib;
+  final String imam;
+  final String muadzin;
+  final String bilal;
+
+  const JumatPasaranDuty({
+    this.khatib = '',
+    this.imam = '',
+    this.muadzin = '',
+    this.bilal = '',
+  });
+
+  bool get isEmpty =>
+      khatib.trim().isEmpty &&
+      imam.trim().isEmpty &&
+      muadzin.trim().isEmpty &&
+      bilal.trim().isEmpty;
+
+  factory JumatPasaranDuty.fromRaw(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return const JumatPasaranDuty();
+    var khatib = '';
+    var imam = '';
+    var muadzin = '';
+    var bilal = '';
+    for (final seg in trimmed.split(RegExp(r'[|;]'))) {
+      final idx = seg.indexOf(':');
+      if (idx <= 0) {
+        if (seg.trim().isNotEmpty && khatib.isEmpty) khatib = seg.trim();
+        continue;
+      }
+      final label = seg.substring(0, idx).trim().toLowerCase();
+      final val = seg.substring(idx + 1).trim();
+      if (val.isEmpty) continue;
+      if (label.contains('khatib') || label.contains('khotib')) {
+        khatib = val;
+      } else if (label.contains('imam')) {
+        imam = val;
+      } else if (label.contains('muadzin') || label.contains('adzan')) {
+        muadzin = val;
+      } else if (label.contains('bilal')) {
+        bilal = val;
+      } else if (khatib.isEmpty) {
+        khatib = val;
+      }
+    }
+    return JumatPasaranDuty(
+      khatib: khatib,
+      imam: imam,
+      muadzin: muadzin,
+      bilal: bilal,
+    );
+  }
+
+  /// Rakit format "Khatib : ... | Imam : ..." maks 139 karakter untuk panel LED.
+  String toRaw() {
+    final parts = <String>[];
+    void addPart(String label, String value) {
+      final clean = value.replaceAll(RegExp(r'[|;]'), ',').trim();
+      if (clean.isNotEmpty) parts.add('$label : $clean');
+    }
+
+    addPart('Khatib', khatib);
+    addPart('Imam', imam);
+    addPart('Muadzin', muadzin);
+    addPart('Bilal', bilal);
+    final joined = parts.join(' | ');
+    return joined.length > 139 ? joined.substring(0, 139).trimRight() : joined;
+  }
+}
+
 class PrayerAudioConfig {
   final int qTrk;
   final bool qEn;
@@ -737,6 +833,7 @@ class JwsSettings {
   final int kIsya;
   final Map<String, String> messages;
   final Map<String, MessageStyle> messageStyles;
+  final Map<String, String> jumatPasaranSchedules;
   final String apSsid;
   final String apPassword;
   final bool hideSsid;
@@ -774,6 +871,7 @@ class JwsSettings {
     this.kIsya = 0,
     this.messages = const {},
     this.messageStyles = const {},
+    this.jumatPasaranSchedules = const {},
     this.apSsid = 'AL_JANNAH_JWS',
     this.apPassword = '123456789',
     this.hideSsid = false,
@@ -812,6 +910,7 @@ class JwsSettings {
     int? kIsya,
     Map<String, String>? messages,
     Map<String, MessageStyle>? messageStyles,
+    Map<String, String>? jumatPasaranSchedules,
     String? apSsid,
     String? apPassword,
     bool? hideSsid,
@@ -849,6 +948,7 @@ class JwsSettings {
       kIsya: kIsya ?? this.kIsya,
       messages: messages ?? this.messages,
       messageStyles: messageStyles ?? this.messageStyles,
+      jumatPasaranSchedules: jumatPasaranSchedules ?? this.jumatPasaranSchedules,
       apSsid: apSsid ?? this.apSsid,
       apPassword: apPassword ?? this.apPassword,
       hideSsid: hideSsid ?? this.hideSsid,
@@ -870,6 +970,10 @@ class JwsSettings {
     for (final slot in MessageSlotDef.firmwareSlots) {
       msgs[slot.jsonKey] = json[slot.jsonKey]?.toString() ?? '';
       styles[slot.jsonKey] = MessageStyle.fromSettingsJson(json, slot.stylePrefix);
+    }
+    final jumatSchedules = <String, String>{};
+    for (final jSlot in JumatPasaranSlot.presets) {
+      jumatSchedules[jSlot.key] = json[jSlot.key]?.toString().trim() ?? '';
     }
     final lat = (json['latitude'] as num?)?.toDouble();
     final lon = (json['longitude'] as num?)?.toDouble();
@@ -900,6 +1004,7 @@ class JwsSettings {
       kIsya: ((json['k7'] as num?)?.toInt() ?? 0),
       messages: msgs,
       messageStyles: styles,
+      jumatPasaranSchedules: jumatSchedules,
       apSsid: (json['ssid']?.toString().isNotEmpty ?? false)
           ? json['ssid'].toString()
           : 'AL_JANNAH_JWS',
@@ -970,6 +1075,9 @@ class JwsSettings {
       final style = messageStyles[slot.jsonKey] ?? const MessageStyle();
       map.addAll(style.toSettingsJson(slot.stylePrefix));
     }
+    for (final jSlot in JumatPasaranSlot.presets) {
+      map[jSlot.key] = jumatPasaranSchedules[jSlot.key] ?? '';
+    }
     if (audio != null) map['audio'] = audio.toJson();
     if (staSsid != null && staSsid.trim().isNotEmpty) {
       map['sta_ssid'] = staSsid.trim();
@@ -982,6 +1090,14 @@ class JwsSettings {
       map['auto_ota'] = autoOta ? 1 : 0;
     }
     return map;
+  }
+
+  /// Mengambil jadwal petugas sesuai indeks pasaran Jum'at (0..4) dengan fallback teks_jumat.
+  String resolveJumatSchedule(int pasaranIndex) {
+    final slot = JumatPasaranSlot.presets[pasaranIndex.clamp(0, 4)];
+    final specific = jumatPasaranSchedules[slot.key]?.trim() ?? '';
+    if (specific.isNotEmpty) return specific;
+    return messages['teks_jumat']?.trim() ?? '';
   }
 }
 

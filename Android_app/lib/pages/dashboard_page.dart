@@ -7,6 +7,7 @@ import '../theme/app_theme.dart';
 import '../utils/prayer_calculator.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/display_mode_card.dart';
+import '../widgets/jumat_schedule_card.dart';
 
 class DashboardPage extends StatefulWidget {
   final JwsController jws;
@@ -338,6 +339,12 @@ class _DashboardPageState extends State<DashboardPage> {
                   ),
                 ],
               ),
+            ),
+            const SizedBox(height: 14),
+            UpcomingJumatBanner(
+              jws: widget.jws,
+              now: _now,
+              onEditSchedule: () => widget.onNavigate(4),
             ),
             const SizedBox(height: 14),
             DisplayModeSelectorCard(jws: widget.jws),

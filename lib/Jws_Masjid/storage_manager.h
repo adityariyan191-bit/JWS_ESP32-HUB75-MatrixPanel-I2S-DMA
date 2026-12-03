@@ -34,6 +34,7 @@ void loadCloudConfig(String &cloudUrlOut, bool &autoOtaOut);
 bool saveCloudConfig(const String &cloudUrl, bool autoOta, bool hasUrl = true, bool hasAutoOta = true);
 
 uint8_t getActivePcbType();
+const char *getJumatPasaranText(uint8_t pasaranIdx);
 bool validasiPinoutJws(const pin_config_t &pins, bool ketatBentrok, String &alasanOut);
 void loadHardwareConfig(uint8_t &pcbOut, pin_config_t &pinsOut);
 bool saveHardwareConfig(uint8_t pcb, const pin_config_t &pins, bool setAsDefault);

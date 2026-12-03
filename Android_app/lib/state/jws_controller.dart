@@ -38,8 +38,8 @@ class JwsController extends ChangeNotifier {
   int _cachedFirmwarePcbMask = 0;
   String? _cachedFirmwareSha256;
   PortalManifest? _portalManifest;
-  String _appVersion = '1.3.6';
-  int _appVersionCode = 11;
+  String _appVersion = '1.3.7';
+  int _appVersionCode = 12;
   Map<String, String> _savedWifiPasswords = {};
 
   bool _isWifiConnected = false;
@@ -133,8 +133,8 @@ class JwsController extends ChangeNotifier {
     client.port = _port;
 
     final appInfo = await platform.getAppVersionInfo();
-    _appVersion = appInfo['versionName']?.toString() ?? '1.3.6';
-    _appVersionCode = (appInfo['versionCode'] as num?)?.toInt() ?? 11;
+    _appVersion = appInfo['versionName']?.toString() ?? '1.3.7';
+    _appVersionCode = (appInfo['versionCode'] as num?)?.toInt() ?? 12;
 
     final rawWifi = _prefs.getString(_wifiPwKey);
     if (rawWifi != null && rawWifi.isNotEmpty) {
@@ -455,6 +455,42 @@ class JwsController extends ChangeNotifier {
         kAshar: kAshar,
         kMaghrib: kMaghrib,
         kIsya: kIsya,
+      );
+      notifyListeners();
+    } finally {
+      _setBusy(false);
+    }
+  }
+
+  /// Menyimpan seluruh jadwal petugas Jum'at 5 pasaran (Legi..Kliwon) ke controller ESP32.
+  Future<void> saveJumatPasaranSchedules(
+    Map<String, String> schedules, {
+    String? activePasaranRaw,
+  }) async {
+    _setBusy(true);
+    try {
+      final payload = <String, dynamic>{
+        for (final slot in JumatPasaranSlot.presets)
+          slot.key: (schedules[slot.key] ?? '').trim(),
+      };
+      if (activePasaranRaw != null && activePasaranRaw.trim().isNotEmpty) {
+        payload['teks_jumat'] = activePasaranRaw.trim().length > 69
+            ? activePasaranRaw.trim().substring(0, 69)
+            : activePasaranRaw.trim();
+      }
+      await client.saveSettings(payload);
+
+      final updatedJumat = Map<String, String>.from(_settings.jumatPasaranSchedules);
+      for (final slot in JumatPasaranSlot.presets) {
+        updatedJumat[slot.key] = payload[slot.key] as String;
+      }
+      final updatedMsgs = Map<String, String>.from(_settings.messages);
+      if (payload.containsKey('teks_jumat')) {
+        updatedMsgs['teks_jumat'] = payload['teks_jumat'] as String;
+      }
+      _settings = _settings.copyWith(
+        messages: updatedMsgs,
+        jumatPasaranSchedules: updatedJumat,
       );
       notifyListeners();
     } finally {

@@ -445,24 +445,22 @@ void setup() {
 
   // 5. Inisialisasi RTC I2C & DFPlayer Mini (selalu eksplisit sertakan pin SDA/SCL)
   int rtn = I2C_ClearBus();
-  Serial.printf("I2C init: SDA=%d SCL=%d (clearBus=%d)\n",
-                ACTIVE_PIN.SDA, ACTIVE_PIN.SCL, rtn);
+  Serial.printf("I2C SDA=%d SCL=%d clr=%d:", ACTIVE_PIN.SDA, ACTIVE_PIN.SCL, rtn);
   Wire.begin(ACTIVE_PIN.SDA, ACTIVE_PIN.SCL);
   Rtc.Begin(ACTIVE_PIN.SDA, ACTIVE_PIN.SCL);
 
-  Serial.println("\n--- I2C Scanner ---");
   byte count = 0;
   bool rtcTerdeteksi = false;
   for (byte i = 8; i < 120; i++) {
     Wire.beginTransmission(i);
     if (Wire.endTransmission() == 0) {
-      Serial.print("I2C device found at address 0x");
-      Serial.println(i, HEX);
+      Serial.printf(" 0x%02X", i);
       if (i == 0x68) rtcTerdeteksi = true;
       count++;
       delay(1);
     }
   }
+  Serial.println();
   if (!rtcTerdeteksi) {
     const int kandidat[][2] = {
         {ACTIVE_PIN.SCL, ACTIVE_PIN.SDA},

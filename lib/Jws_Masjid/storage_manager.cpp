@@ -21,8 +21,30 @@ static const char *kWifiNs = "wifi_creds";
 static const char *kSysNs = "sys_state";
 static const char *kCloudNs = "cloud_cfg";
 static const char *kHwNs = "hw_cfg";
+static const char *kJumatNs = "jws_jumat";
+static const char *const kJumatPasaranKeys[5] = {
+    "jumat_legi", "jumat_pahing", "jumat_pon", "jumat_wage", "jumat_kliwon"};
+static char gJumatPasaran[5][140] = {{0}};
 static bool gLittleFsMounted = false;
 static uint8_t gActivePcbType = DEFAULT_PCB;
+
+const char *getJumatPasaranText(uint8_t pasaranIdx) {
+  return (pasaranIdx < 5) ? gJumatPasaran[pasaranIdx] : "";
+}
+
+static void sinkronJumatNvs(bool simpan) {
+  Preferences prefs;
+  if (!prefs.begin(kJumatNs, !simpan)) return;
+  for (uint8_t i = 0; i < 5; i++) {
+    if (simpan) {
+      prefs.putString(kJumatPasaranKeys[i], gJumatPasaran[i]);
+    } else {
+      String val = prefs.getString(kJumatPasaranKeys[i], "");
+      snprintf(gJumatPasaran[i], sizeof(gJumatPasaran[i]), "%s", val.c_str());
+    }
+  }
+  prefs.end();
+}
 
 static const pin_config_t &presetPinUntukPcb(uint8_t pcb) {
   if (pcb == 1) return PCB_A;
@@ -784,6 +806,9 @@ void populateJwsConfigJson(DynamicJsonDocument &doc, bool includeNetwork) {
     snprintf(k, sizeof(k), "%s_sz", slot.pfx);  doc[k] = s.size;
     snprintf(k, sizeof(k), "%s_flg", slot.pfx); doc[k] = s.flags;
   }
+  for (uint8_t i = 0; i < 5; i++) {
+    doc[kJumatPasaranKeys[i]] = (const char *)gJumatPasaran[i];
+  }
 
   if (includeNetwork) {
     WifiCreds wc;
@@ -930,6 +955,17 @@ bool applyJsonSettingsPatch(
     }
     writeEepromFixedString(slot.txtAddr, slot.maxLen, val);
     writeMsgStyle(slot.styAddr, slot.pfx);
+  }
+  bool jumatPasaranBerubah = false;
+  for (uint8_t i = 0; i < 5; i++) {
+    if (!doc.containsKey(kJumatPasaranKeys[i])) continue;
+    String val = doc[kJumatPasaranKeys[i]].as<String>();
+    val.trim();
+    snprintf(gJumatPasaran[i], sizeof(gJumatPasaran[i]), "%s", val.c_str());
+    jumatPasaranBerubah = true;
+  }
+  if (jumatPasaranBerubah && persist) {
+    sinkronJumatNvs(true);
   }
 
   if (doc["audio"].is<JsonObjectConst>()) {
@@ -1096,6 +1132,8 @@ void loadDefaultConfig() {
   writeEepromFixedString(630, 70, "LURUS DAN RAPATKAN SHAF");
   writeEepromFixedString(710, 70, "Khatib : USTADZ | Imam : USTADZ");
   writeEepromFixedString(1520, 140, "Saldo : Rp 0 | Masuk : Rp 0");
+  memset(gJumatPasaran, 0, sizeof(gJumatPasaran));
+  sinkronJumatNvs(true);
   EEPROM.put(966, (uint8_t)0);
   setDisplayMode(0);
   EEPROM.commit();
@@ -1111,6 +1149,7 @@ void loadDefaultConfig() {
 
 bool loadJwsConfig() {
   beginStorage();
+  sinkronJumatNvs(false);
   if (!gLittleFsMounted || !LittleFS.exists(JWS_CONFIG_PATH)) {
     SavePrm();
     if (bacaEEPROMString(550, 69).length() == 0) {

@@ -3,6 +3,7 @@
 #include <PRayer.h>
 #include <RtcDS3231.h>
 #include <Tampilan.h>
+#include "storage_manager.h"
 
 // Cache RAM untuk 7 slot pesan EEPROM agar loop render bebas pembacaan EEPROM berulang
 struct SlotTampilanCache {
@@ -591,7 +592,8 @@ static void gambarBarisBerlabel(
 // Helper bersama Mode 3 (Petugas Jum'at) & Mode 9 (Laporan Kas & Infaq Masjid)
 static void gambarDaftarBerlabel(
     uint16_t W, uint16_t H, int16_t margin, const char *judul, int addr, int styleAddr,
-    const char *cadangan, uint16_t clrJudul, uint16_t clrKiri, uint16_t clrKanan, bool garisJudul) {
+    const char *cadangan, uint16_t clrJudul, uint16_t clrKiri, uint16_t clrKanan, bool garisJudul,
+    const char *sumberKhusus = nullptr) {
   const int16_t cw = (int16_t)W - 2 * margin;
   Disp->fillRect(margin, 0, cw, (H >= 48) ? (H - 12) : H, HITAM);
 
@@ -601,12 +603,20 @@ static void gambarDaftarBerlabel(
   uint16_t jw = 0, jh = 0;
   Disp->getTextBounds(judul, 0, 0, &x1, &y1, &jw, &jh);
   Disp->setTextColor(clrJudul);
-  Disp->setCursor(margin + (int16_t)max(0, ((int)cw - (int)jw) / 2), 7);
+  Disp->setCursor(
+      ((int16_t)jw <= cw) ? (margin + (cw - (int16_t)jw) / 2)
+                          : (margin - hitungGeserMarquee((int16_t)jw, cw, 65)),
+      7);
   Disp->print(judul);
   if (garisJudul) Disp->drawFastHLine(margin, 9, cw, BIRU);
 
-  SlotTampilanCache *slotData = ambilCacheSlot(addr, styleAddr);
-  const char *sumber = (slotData && slotData->teks[0] != '\0') ? slotData->teks : cadangan;
+  const char *sumber = nullptr;
+  if (sumberKhusus && sumberKhusus[0] != '\0') {
+    sumber = sumberKhusus;
+  } else {
+    SlotTampilanCache *slotData = ambilCacheSlot(addr, styleAddr);
+    sumber = (slotData && slotData->teks[0] != '\0') ? slotData->teks : cadangan;
+  }
   char salin[144];
   snprintf(salin, sizeof(salin), "%s", sumber);
 
@@ -640,14 +650,47 @@ static void gambarDaftarBerlabel(
   }
 }
 
-// Mode 3: Kufi Biru-Putih + Petugas Sholat Jum'at (Strip 6 pada foto)
+// Hitung sisa hari ke Jum'at terdekat (0 = hari ini) & pasaran Jawanya berdasarkan hari sipil
+static void hitungJumatBerikutnya(uint8_t &outSisaHari, uint8_t &outPasaranIdx) {
+  const uint8_t dow = (now.DayOfWeek() <= 6) ? now.DayOfWeek() : 0;
+  const uint8_t pNow = (tanggalJawa.pasaran <= 4) ? tanggalJawa.pasaran : 0;
+  const uint16_t mNow = (uint16_t)now.Hour() * 60U + now.Minute();
+  const uint16_t mMag = (uint16_t)waktuMagrib.jam * 60U + waktuMagrib.menit;
+  const uint8_t pSipil = (uint8_t)((pNow + ((mNow >= mMag) ? 4U : 0U)) % 5U);
+  outSisaHari = (uint8_t)((5U + 7U - dow) % 7U);
+  outPasaranIdx = (uint8_t)((pSipil + outSisaHari) % 5U);
+}
+
+// Mode 3: Kufi Biru-Putih + Info Jum'at Mendatang (Pasaran) + Petugas Terstruktur
 static void gambarModeMasjidKalender(uint16_t W, uint16_t H) {
   const int16_t margin = lebarMarginSisi(W, SISI_KUFI_BIRU, MASK_KEDUA);
   const int16_t cw = (int16_t)W - 2 * margin;
-  const char *judul = (cw >= 132) ? "PETUGAS SHOLAT JUM'AT" : "PETUGAS JUM'AT";
+  uint8_t sisaHari = 0, pJumat = 0;
+  hitungJumatBerikutnya(sisaHari, pJumat);
+
+  char judulBuf[32];
+  const bool faseAlt = ((millis() / 3500UL) & 1UL) != 0;
+  uint16_t clrJudul = CIAN;
+  if (cw >= 148) {
+    snprintf(
+        judulBuf, sizeof(judulBuf),
+        (sisaHari == 0) ? "HARI INI JUM'AT %s"
+                        : ((sisaHari == 1) ? "BESOK JUM'AT %s" : "JUM'AT %s DEPAN"),
+        namaHariPasaran[pJumat]);
+    clrJudul = KUNING;
+  } else if (!faseAlt) {
+    snprintf(judulBuf, sizeof(judulBuf), "JUM'AT %s", namaHariPasaran[pJumat]);
+    clrJudul = KUNING;
+  } else {
+    snprintf(
+        judulBuf, sizeof(judulBuf),
+        (sisaHari == 0) ? "HR INI JUM'AT"
+                        : ((sisaHari == 1) ? "BESOK JUM'AT" : "PETUGAS JUM'AT"));
+  }
+
   gambarDaftarBerlabel(
-      W, H, margin, judul, 710, 780, "Khatib : USTADZ | Imam : USTADZ",
-      CIAN, HIJAU, PINK, false);
+      W, H, margin, judulBuf, 710, 780, "Khatib : USTADZ | Imam : USTADZ",
+      clrJudul, HIJAU, PINK, false, getJumatPasaranText(pJumat));
 }
 
 static void gambarModeMinimalisMalam(uint16_t W, uint16_t H) {

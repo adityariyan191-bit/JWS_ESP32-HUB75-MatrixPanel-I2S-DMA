@@ -17,6 +17,7 @@ import 'package:jws_al_barokah/pages/app_update_page.dart';
 import 'package:jws_al_barokah/pages/firmware_page.dart';
 import 'package:jws_al_barokah/pages/wifi_page.dart';
 import 'package:jws_al_barokah/widgets/display_mode_card.dart';
+import 'package:jws_al_barokah/widgets/jumat_schedule_card.dart';
 import 'package:jws_al_barokah/widgets/pinout_config_section.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -898,6 +899,68 @@ void main() {
       expect(tester.takeException(), isNull);
     }
     expect(find.text('Mode Tampilan Panel LED'), findsOneWidget);
+  });
+
+  testWidgets('Jadwal Jumat 5 pasaran terstruktur, kalender pasaran akurat & bebas overflow', (tester) async {
+    // Kalibrasi tanggal historis 17 Agustus 1945 = Jum'at Legi, 4 Des 2026 = Jum'at Kliwon
+    expect(PrayerCalculator.gregorianToHijri(DateTime(1945, 8, 17)).pasaran, 'Legi');
+    final upcomingDec = PrayerCalculator.nextJumatInfo(DateTime(2026, 12, 3));
+    expect(upcomingDec.daysUntil, 1);
+    expect(upcomingDec.pasaranName, 'Kliwon');
+    expect(upcomingDec.timingLabel, "Besok Jum'at");
+    expect(upcomingDec.jsonKey, 'jumat_kliwon');
+
+    const raw = 'Khatib : Ust. Ahmad | Imam : Ust. Hasan | Muadzin : Sdr. Ali | Bilal : Sdr. Budi';
+    final parsed = JumatPasaranDuty.fromRaw(raw);
+    expect(parsed.khatib, 'Ust. Ahmad');
+    expect(parsed.imam, 'Ust. Hasan');
+    expect(parsed.muadzin, 'Sdr. Ali');
+    expect(parsed.bilal, 'Sdr. Budi');
+    expect(parsed.toRaw(), raw);
+
+    final settings = JwsSettings.fromJson({
+      'display_mode': 3,
+      'jumat_kliwon': raw,
+      'teks_jumat': 'Khatib : Cadangan',
+    });
+    expect(settings.resolveJumatSchedule(4), raw);
+    expect(settings.resolveJumatSchedule(0), 'Khatib : Cadangan');
+    expect(settings.toConfigJson()['jumat_kliwon'], raw);
+
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final jws = JwsController(
+      prefs,
+      platformBridge: _StubBridge(),
+      jwsClient: _StubClient(licensed: true),
+    );
+    await tester.runAsync(() => jws.init());
+
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              children: [
+                UpcomingJumatBanner(jws: jws, now: DateTime(2026, 12, 3), onEditSchedule: () {}),
+                const SizedBox(height: 12),
+                JumatPasaranEditorCard(jws: jws),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('Jadwal Petugas Jum'), findsWidgets);
   });
 }
 

@@ -363,7 +363,9 @@ class PrayerCalculator {
         1524 +
         koreksi;
 
-    final pasaranIdx = ((jd + 1) % 5 + 5) % 5;
+    // Pasaran Jawa berdasarkan tanggal Masehi sipil (terkalibrasi 17 Agt 1945 = Jum'at Legi)
+    final jdSipil = jd - koreksi;
+    final pasaranIdx = ((jdSipil % 5) + 5) % 5;
 
     final l = jd - 1948440 + 10632;
     final n = ((l - 1) / 10631).floor();
@@ -410,5 +412,46 @@ class PrayerCalculator {
             math.sin(dLon / 2);
     final c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a));
     return earthRadiusKm * c;
+  }
+
+  /// Menghitung info hari Jum'at terdekat (hari ini bila Jum'at, atau Jum'at mendatang) beserta pasarannya.
+  static UpcomingJumatInfo nextJumatInfo(DateTime date, {int koreksi = 0}) {
+    final daysUntil = (DateTime.friday - date.weekday + 7) % 7;
+    final baseDay = DateTime(date.year, date.month, date.day);
+    final targetDate = baseDay.add(Duration(days: daysUntil));
+    final hijri = gregorianToHijri(targetDate, koreksi: koreksi);
+    final idx = pasaranNames.indexOf(hijri.pasaran);
+    return UpcomingJumatInfo(
+      targetDate: targetDate,
+      daysUntil: daysUntil,
+      hijri: hijri,
+      pasaranIndex: idx < 0 ? 0 : idx,
+    );
+  }
+}
+
+/// Informasi terstruktur Jum'at berjalan atau Jum'at yang akan datang lengkap dengan Pasaran Jawa.
+class UpcomingJumatInfo {
+  final DateTime targetDate;
+  final int daysUntil;
+  final HijriDateInfo hijri;
+  final int pasaranIndex;
+
+  const UpcomingJumatInfo({
+    required this.targetDate,
+    required this.daysUntil,
+    required this.hijri,
+    required this.pasaranIndex,
+  });
+
+  String get pasaranName => PrayerCalculator.pasaranNames[pasaranIndex.clamp(0, 4)];
+  String get jsonKey => 'jumat_${pasaranName.toLowerCase()}';
+  String get titleText => "Jum'at $pasaranName";
+  String get formattedDate =>
+      '${targetDate.day} ${PrayerCalculator.indonesianMonths[targetDate.month - 1]} ${targetDate.year}';
+  String get timingLabel {
+    if (daysUntil == 0) return "Hari Ini Jum'at";
+    if (daysUntil == 1) return "Besok Jum'at";
+    return '$daysUntil Hari Lagi';
   }
 }

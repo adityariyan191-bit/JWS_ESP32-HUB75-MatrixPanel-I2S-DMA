@@ -79,16 +79,8 @@ void handleScanWifi() {
 }
 
 void handlePostWifiConfig() {
-  if (!serverHTTP.hasArg("plain")) {
-    serverHTTP.send(400, "application/json", "{\"error\":\"Body not received\"}");
-    return;
-  }
-
   DynamicJsonDocument doc(1024);
-  if (deserializeJson(doc, serverHTTP.arg("plain"))) {
-    serverHTTP.send(400, "application/json", "{\"error\":\"Invalid JSON\"}");
-    return;
-  }
+  if (!bacaBodyJsonDoc(doc)) return;
 
   WifiCreds creds;
   loadWifiCreds(creds);

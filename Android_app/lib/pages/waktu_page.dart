@@ -8,6 +8,7 @@ import '../state/jws_controller.dart';
 import '../theme/app_theme.dart';
 import '../utils/prayer_calculator.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/jumat_schedule_card.dart';
 
 class WaktuPage extends StatefulWidget {
   final JwsController jws;
@@ -315,6 +316,8 @@ class _WaktuPageState extends State<WaktuPage> {
                 ],
               ),
             ),
+            const SizedBox(height: 14),
+            UpcomingJumatBanner(jws: widget.jws, now: _now),
             const SizedBox(height: 14),
             SectionCard(
               title: 'Jadwal Sholat (Kemenag RI)',
