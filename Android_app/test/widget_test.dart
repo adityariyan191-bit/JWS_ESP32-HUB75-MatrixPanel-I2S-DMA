@@ -898,6 +898,12 @@ void main() {
       );
       await tester.pump();
       expect(tester.takeException(), isNull);
+      if (modeId == 5) {
+        expect(find.text('AUTO CYCLE: Slide Mode 0 (1/7)'), findsOneWidget);
+        await tester.tap(find.text('Ketuk pratinjau >>'));
+        await tester.pump();
+        expect(find.text('AUTO CYCLE: Slide Mode 1 (2/7)'), findsOneWidget);
+      }
     }
     expect(find.text('Mode Tampilan Panel LED'), findsOneWidget);
   });

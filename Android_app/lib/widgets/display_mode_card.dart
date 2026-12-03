@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../models/jws_models.dart';
@@ -107,7 +109,7 @@ class DisplayModeSelectorCard extends StatelessWidget {
   }
 }
 
-class _LedModePreview extends StatelessWidget {
+class _LedModePreview extends StatefulWidget {
   final int mode;
   final String masjidName;
   final JwsSettings settings;
@@ -117,6 +119,36 @@ class _LedModePreview extends StatelessWidget {
     required this.masjidName,
     required this.settings,
   });
+
+  @override
+  State<_LedModePreview> createState() => _LedModePreviewState();
+}
+
+class _LedModePreviewState extends State<_LedModePreview> {
+  static const List<int> _siklusAuto = [0, 1, 2, 3, 6, 8, 9];
+  late Timer _animTimer;
+  int _tick = 0;
+  int _autoIdx = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _animTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+      if (!mounted) return;
+      setState(() {
+        _tick++;
+        if (widget.mode == 5 && _tick % 2 == 0) {
+          _autoIdx = (_autoIdx + 1) % _siklusAuto.length;
+        }
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _animTimer.cancel();
+    super.dispose();
+  }
 
   Widget _badgeSisi(bool kiri, int effective) {
     final teks = kiri ? 'محمد' : 'الله';
@@ -145,32 +177,80 @@ class _LedModePreview extends StatelessWidget {
     );
   }
 
-  Widget _kolomJadwal(String label, String jam) {
+  Widget _kolomJadwal(String label, String jam, {bool sorot = false}) {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
           label,
-          style: const TextStyle(color: Color(0xFF4ADE80), fontSize: 8.5, fontWeight: FontWeight.w700),
+          style: TextStyle(
+            color: sorot ? const Color(0xFFFACC15) : const Color(0xFF4ADE80),
+            fontSize: 8.5,
+            fontWeight: FontWeight.w800,
+          ),
         ),
         Text(
           jam,
-          style: const TextStyle(color: Color(0xFFE879F9), fontSize: 8.5, fontWeight: FontWeight.w700),
+          style: TextStyle(
+            color: sorot ? Colors.white : const Color(0xFFE879F9),
+            fontSize: 8.5,
+            fontWeight: FontWeight.w700,
+          ),
         ),
+        if (sorot)
+          Container(
+            width: 18,
+            height: 1.5,
+            margin: const EdgeInsets.only(top: 1),
+            color: const Color(0xFF4ADE80),
+          ),
       ],
+    );
+  }
+
+  Widget _progressBar({double ratio = 0.62, bool shimmer = false}) {
+    final fillColor = shimmer
+        ? const Color(0xFF22D3EE)
+        : ((_tick % 2 == 0) ? const Color(0xFF22D3EE) : const Color(0xFF4ADE80));
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: LayoutBuilder(
+        builder: (context, c) {
+          final w = c.maxWidth * ratio.clamp(0.15, 0.95);
+          return Stack(
+            children: [
+              Container(height: 2, width: c.maxWidth, color: const Color(0xFF1E3A8A)),
+              Container(height: 2, width: w, color: fillColor),
+              Positioned(
+                left: (w - 2).clamp(0, c.maxWidth - 2),
+                top: 0,
+                child: Container(width: 2, height: 2, color: Colors.white),
+              ),
+            ],
+          );
+        },
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final effective = mode == 5 ? 0 : mode;
+    final effective = widget.mode == 5 ? _siklusAuto[_autoIdx] : widget.mode;
     final pakaiSisi = effective == 0 || effective == 1 || effective == 3;
+    final masjidName = widget.masjidName;
+    final settings = widget.settings;
+    final alt = _tick % 2 == 1;
+    final tri = _tick % 3;
+    final colon = alt ? ':' : ' ';
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         color: const Color(0xFF050912),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFF334155), width: 1.5),
+        border: Border.all(
+          color: (effective == 7 && alt) ? const Color(0xFF22D3EE) : const Color(0xFF334155),
+          width: 1.5,
+        ),
       ),
       child: DefaultTextStyle(
         style: const TextStyle(
@@ -193,9 +273,9 @@ class _LedModePreview extends StatelessWidget {
                       if (effective == 0) ...[
                         Row(
                           children: [
-                            const Text(
-                              '14:59',
-                              style: TextStyle(
+                            Text(
+                              '14${colon}59',
+                              style: const TextStyle(
                                 color: Color(0xFFFF4444),
                                 fontSize: 15,
                                 fontWeight: FontWeight.w800,
@@ -210,7 +290,7 @@ class _LedModePreview extends StatelessWidget {
                                   children: [
                                     _kolomJadwal('DZH', '12:09'),
                                     const SizedBox(width: 6),
-                                    _kolomJadwal('ASH', '15:26'),
+                                    _kolomJadwal('ASH', '15:26', sorot: true),
                                     const SizedBox(width: 6),
                                     _kolomJadwal('MGB', '18:20'),
                                     const SizedBox(width: 6),
@@ -221,7 +301,7 @@ class _LedModePreview extends StatelessWidget {
                             ),
                           ],
                         ),
-                        const Divider(color: Color(0xFF1D4ED8), height: 6, thickness: 1),
+                        _progressBar(ratio: 0.72),
                         Text(
                           '<< ${masjidName.toUpperCase()} >>',
                           textAlign: TextAlign.center,
@@ -231,9 +311,9 @@ class _LedModePreview extends StatelessWidget {
                       ] else if (effective == 1) ...[
                         Row(
                           children: [
-                            const Text(
-                              '15:09',
-                              style: TextStyle(
+                            Text(
+                              '15${colon}09',
+                              style: const TextStyle(
                                 color: Color(0xFFFF4444),
                                 fontSize: 15,
                                 fontWeight: FontWeight.w800,
@@ -245,8 +325,8 @@ class _LedModePreview extends StatelessWidget {
                                 fit: BoxFit.scaleDown,
                                 alignment: Alignment.center,
                                 child: Row(
-                                  children: const [
-                                    Text(
+                                  children: [
+                                    const Text(
                                       'SUBUH',
                                       style: TextStyle(
                                         color: Color(0xFF4ADE80),
@@ -254,11 +334,13 @@ class _LedModePreview extends StatelessWidget {
                                         fontWeight: FontWeight.w800,
                                       ),
                                     ),
-                                    SizedBox(width: 8),
+                                    const SizedBox(width: 8),
                                     Text(
-                                      '04:35',
+                                      alt ? '-01:12:44' : '04:35',
                                       style: TextStyle(
-                                        color: Color(0xFFE879F9),
+                                        color: alt
+                                            ? const Color(0xFFFACC15)
+                                            : const Color(0xFFE879F9),
                                         fontSize: 13,
                                         fontWeight: FontWeight.w800,
                                       ),
@@ -269,7 +351,7 @@ class _LedModePreview extends StatelessWidget {
                             ),
                           ],
                         ),
-                        const Divider(color: Color(0xFF1D4ED8), height: 6, thickness: 1),
+                        _progressBar(ratio: 0.58),
                         Text(
                           '<< ${masjidName.toUpperCase()} >>',
                           textAlign: TextAlign.center,
@@ -277,17 +359,26 @@ class _LedModePreview extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                         ),
                       ] else if (effective == 2) ...[
-                        const Wrap(
+                        Wrap(
                           alignment: WrapAlignment.spaceBetween,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           spacing: 8,
                           runSpacing: 2,
                           children: [
                             Text(
-                              '06:35:23',
-                              style: TextStyle(color: Color(0xFFFACC15), fontWeight: FontWeight.w700),
+                              '06${colon}35${colon}23',
+                              style: const TextStyle(
+                                color: Color(0xFFFACC15),
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
-                            Text('NEXT DZH 11:51', style: TextStyle(color: Color(0xFF4ADE80), fontSize: 10.5)),
+                            Text(
+                              alt ? 'DZH -01:15:30' : 'NEXT DZH 11:51',
+                              style: TextStyle(
+                                color: alt ? const Color(0xFF22D3EE) : const Color(0xFF4ADE80),
+                                fontSize: 10.5,
+                              ),
+                            ),
                           ],
                         ),
                         const Divider(color: Color(0xFF1D4ED8), height: 6, thickness: 1),
@@ -297,11 +388,18 @@ class _LedModePreview extends StatelessWidget {
                           runSpacing: 2,
                           children: [
                             Text('SBH 04:28', style: TextStyle(color: Colors.white, fontSize: 10.5)),
-                            Text('DZH 11:51', style: TextStyle(color: Color(0xFF4ADE80), fontSize: 10.5)),
+                            Text(
+                              'DZH 11:51',
+                              style: TextStyle(
+                                color: Color(0xFFFACC15),
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
                             Text('ASH 15:14', style: TextStyle(color: Color(0xFF22D3EE), fontSize: 10.5)),
                           ],
                         ),
-                        const Divider(color: Color(0xFF1D4ED8), height: 6, thickness: 1),
+                        _progressBar(ratio: 0.65),
                         Text(
                           '<< ${masjidName.toUpperCase()} >>',
                           style: const TextStyle(color: Color(0xFFFACC15), fontSize: 10),
@@ -318,20 +416,29 @@ class _LedModePreview extends StatelessWidget {
                             final duty = JumatPasaranDuty.fromRaw(raw);
                             final kName = duty.khatib.isNotEmpty ? duty.khatib : 'USTADZ';
                             final iName = duty.imam.isNotEmpty ? duty.imam : 'USTADZ';
+                            final header = tri == 0
+                                ? upcoming.titleText.toUpperCase()
+                                : (tri == 1
+                                    ? upcoming.timingLabel.toUpperCase()
+                                    : 'KHUTBAH 11:51');
                             return Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 Text(
-                                  '${upcoming.titleText.toUpperCase()} • ${upcoming.timingLabel.toUpperCase()}',
+                                  header,
                                   textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    color: Color(0xFFFACC15),
+                                  style: TextStyle(
+                                    color: tri == 0
+                                        ? const Color(0xFFFACC15)
+                                        : (tri == 2
+                                            ? const Color(0xFF4ADE80)
+                                            : const Color(0xFF22D3EE)),
                                     fontSize: 10.5,
                                     fontWeight: FontWeight.w800,
                                   ),
                                   overflow: TextOverflow.ellipsis,
                                 ),
-                                const SizedBox(height: 2),
+                                _progressBar(ratio: (_tick % 5 + 1) * 0.18, shimmer: true),
                                 RichText(
                                   textAlign: TextAlign.center,
                                   overflow: TextOverflow.ellipsis,
@@ -363,17 +470,17 @@ class _LedModePreview extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
                             RichText(
-                              text: const TextSpan(
-                                style: TextStyle(
+                              text: TextSpan(
+                                style: const TextStyle(
                                   fontFamily: 'monospace',
                                   fontSize: 21,
                                   fontWeight: FontWeight.w900,
                                   height: 1.0,
                                 ),
                                 children: [
-                                  TextSpan(text: '15', style: TextStyle(color: Color(0xFFFF3333))),
-                                  TextSpan(text: ':', style: TextStyle(color: Color(0xFFFACC15))),
-                                  TextSpan(text: '13', style: TextStyle(color: Color(0xFFFF3333))),
+                                  const TextSpan(text: '15', style: TextStyle(color: Color(0xFFFF3333))),
+                                  TextSpan(text: colon, style: const TextStyle(color: Color(0xFFFACC15))),
+                                  const TextSpan(text: '13', style: TextStyle(color: Color(0xFFFF3333))),
                                 ],
                               ),
                             ),
@@ -387,20 +494,22 @@ class _LedModePreview extends StatelessWidget {
                                     fit: BoxFit.scaleDown,
                                     child: Row(
                                       mainAxisSize: MainAxisSize.min,
-                                      children: const [
+                                      children: [
                                         Text(
-                                          'ASHAR',
+                                          alt ? 'ASH' : 'ASHAR',
                                           style: TextStyle(
-                                            color: Color(0xFF4ADE80),
+                                            color: alt
+                                                ? const Color(0xFF22D3EE)
+                                                : const Color(0xFF4ADE80),
                                             fontSize: 12,
                                             fontWeight: FontWeight.w800,
                                           ),
                                         ),
-                                        SizedBox(width: 6),
+                                        const SizedBox(width: 6),
                                         Text(
-                                          '15:14',
+                                          alt ? '-00:12:40' : '15:14',
                                           style: TextStyle(
-                                            color: Colors.white,
+                                            color: alt ? const Color(0xFFFACC15) : Colors.white,
                                             fontSize: 12,
                                             fontWeight: FontWeight.w800,
                                           ),
@@ -408,7 +517,7 @@ class _LedModePreview extends StatelessWidget {
                                       ],
                                     ),
                                   ),
-                                  const SizedBox(height: 2),
+                                  _progressBar(ratio: 0.78),
                                   Text(
                                     masjidName.toUpperCase(),
                                     textAlign: TextAlign.center,
@@ -428,18 +537,29 @@ class _LedModePreview extends StatelessWidget {
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                           decoration: BoxDecoration(
-                            border: Border.all(color: const Color(0xFF22D3EE), width: 1),
+                            border: Border.all(
+                              color: alt ? const Color(0xFFFACC15) : const Color(0xFF22D3EE),
+                              width: 1.5,
+                            ),
                             borderRadius: BorderRadius.circular(4),
                           ),
                           child: ShaderMask(
-                            shaderCallback: (bounds) => const LinearGradient(
-                              colors: [
-                                Color(0xFFFF3333),
-                                Color(0xFFFACC15),
-                                Color(0xFF4ADE80),
-                                Color(0xFF22D3EE),
-                                Color(0xFFE879F9),
-                              ],
+                            shaderCallback: (bounds) => LinearGradient(
+                              colors: alt
+                                  ? const [
+                                      Color(0xFF22D3EE),
+                                      Color(0xFFE879F9),
+                                      Color(0xFFFF3333),
+                                      Color(0xFFFACC15),
+                                      Color(0xFF4ADE80),
+                                    ]
+                                  : const [
+                                      Color(0xFFFF3333),
+                                      Color(0xFFFACC15),
+                                      Color(0xFF4ADE80),
+                                      Color(0xFF22D3EE),
+                                      Color(0xFFE879F9),
+                                    ],
                             ).createShader(bounds),
                             child: Text(
                               '<< ${masjidName.toUpperCase()} — TEKS RGB PENUH >>',
@@ -459,17 +579,17 @@ class _LedModePreview extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
                             RichText(
-                              text: const TextSpan(
-                                style: TextStyle(
+                              text: TextSpan(
+                                style: const TextStyle(
                                   fontFamily: 'monospace',
                                   fontSize: 22,
                                   fontWeight: FontWeight.w900,
                                   height: 1.0,
                                 ),
                                 children: [
-                                  TextSpan(text: '15', style: TextStyle(color: Color(0xFFFF3333))),
-                                  TextSpan(text: ':', style: TextStyle(color: Color(0xFFFACC15))),
-                                  TextSpan(text: '13', style: TextStyle(color: Color(0xFFFF3333))),
+                                  const TextSpan(text: '15', style: TextStyle(color: Color(0xFFFF3333))),
+                                  TextSpan(text: colon, style: const TextStyle(color: Color(0xFFFACC15))),
+                                  const TextSpan(text: '13', style: TextStyle(color: Color(0xFFFF3333))),
                                 ],
                               ),
                             ),
@@ -479,17 +599,23 @@ class _LedModePreview extends StatelessWidget {
                                 crossAxisAlignment: CrossAxisAlignment.center,
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  const Text(
-                                    'Kamis Wage • 22 Jumadil Akhir 1448',
+                                  Text(
+                                    tri == 0
+                                        ? 'KAMIS WAGE'
+                                        : (tri == 1 ? '03-12-2026' : 'JMT KLIWON'),
                                     textAlign: TextAlign.center,
                                     style: TextStyle(
-                                      color: Color(0xFFFACC15),
+                                      color: tri == 0
+                                          ? const Color(0xFFFACC15)
+                                          : (tri == 1
+                                              ? const Color(0xFF22D3EE)
+                                              : const Color(0xFFE879F9)),
                                       fontSize: 9.5,
                                       fontWeight: FontWeight.w700,
                                     ),
                                     overflow: TextOverflow.ellipsis,
                                   ),
-                                  const Divider(color: Color(0xFF3B82F6), height: 4, thickness: 1),
+                                  _progressBar(ratio: 0.64),
                                   Text(
                                     masjidName.toUpperCase(),
                                     textAlign: TextAlign.center,
@@ -506,63 +632,60 @@ class _LedModePreview extends StatelessWidget {
                           ],
                         ),
                       ] else if (effective == 9) ...[
-                        const Text(
-                          'KAS & INFAQ MASJID',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: Color(0xFF22D3EE),
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const Divider(color: Color(0xFF3B82F6), height: 4, thickness: 1),
-                        const Text.rich(
-                          TextSpan(
-                            children: [
-                              TextSpan(text: 'Saldo : ', style: TextStyle(color: Color(0xFFFACC15))),
-                              TextSpan(text: 'Rp 12.500.000', style: TextStyle(color: Color(0xFF4ADE80))),
-                            ],
-                          ),
-                          textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 10.5),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const Text.rich(
-                          TextSpan(
-                            children: [
-                              TextSpan(text: 'Masuk : ', style: TextStyle(color: Color(0xFFFACC15))),
-                              TextSpan(text: 'Rp 1.250.000', style: TextStyle(color: Color(0xFF4ADE80))),
-                            ],
-                          ),
-                          textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 10.5),
-                          overflow: TextOverflow.ellipsis,
+                        Builder(
+                          builder: (context) {
+                            final kasRaw = settings.messages['teks_kas']?.trim().isNotEmpty == true
+                                ? settings.messages['teks_kas']!.trim()
+                                : 'Saldo : Rp 12.500.000 | Masuk : Rp 1.250.000';
+                            final rows = kasRaw
+                                .split(RegExp(r'[|;]'))
+                                .map((e) => e.trim())
+                                .where((e) => e.isNotEmpty)
+                                .take(2)
+                                .toList();
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  alt ? 'LAPORAN KEUANGAN' : 'KAS & INFAQ MASJID',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: alt ? const Color(0xFFFACC15) : const Color(0xFF22D3EE),
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                _progressBar(ratio: (_tick % 5 + 1) * 0.18, shimmer: true),
+                                for (final row in rows) _kasRowText(row),
+                              ],
+                            );
+                          },
                         ),
                       ] else ...[
-                        const Wrap(
+                        Wrap(
                           alignment: WrapAlignment.spaceBetween,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           spacing: 8,
                           runSpacing: 4,
                           children: [
                             Text(
-                              '23:45',
-                              style: TextStyle(
+                              '23${colon}45',
+                              style: const TextStyle(
                                 color: Color(0xFFDC2626),
                                 fontSize: 15,
                                 fontWeight: FontWeight.w800,
                               ),
                             ),
-                            Text(
+                            const Text(
                               'SBH 04:28 -04:43:15',
                               style: TextStyle(color: Color(0xFF16A34A), fontSize: 10.5),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 2),
-                        const Text(
-                          '22 Jumadil Akhir 1448H (Mode Tenang)',
-                          style: TextStyle(color: Color(0xFF64748B), fontSize: 10),
+                        _progressBar(ratio: ((_tick % 6) + 1) / 6.5, shimmer: true),
+                        Text(
+                          alt ? 'Kamis Wage (Mode Malam)' : '22 Jumadil Akhir 1448H (Mode Tenang)',
+                          style: const TextStyle(color: Color(0xFF64748B), fontSize: 10),
                           overflow: TextOverflow.ellipsis,
                         ),
                       ],
@@ -572,17 +695,60 @@ class _LedModePreview extends StatelessWidget {
                 if (pakaiSisi) ...[const SizedBox(width: 6), _badgeSisi(false, effective)],
               ],
             ),
-            if (mode == 5)
-              const Padding(
-                padding: EdgeInsets.only(top: 5),
-                child: Text(
-                  'AUTO CYCLE: Bergantian otomatis Mode 0, 1, 2, 3, 6 tiap 20 detik',
-                  style: TextStyle(color: Color(0xFFFDBA21), fontSize: 9.5),
+            if (widget.mode == 5)
+              Padding(
+                padding: const EdgeInsets.only(top: 5),
+                child: InkWell(
+                  onTap: () => setState(() => _autoIdx = (_autoIdx + 1) % _siklusAuto.length),
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 6,
+                    children: [
+                      Text(
+                        'AUTO CYCLE: Slide Mode $effective (${_autoIdx + 1}/${_siklusAuto.length})',
+                        style: const TextStyle(color: Color(0xFFFDBA21), fontSize: 9.5),
+                      ),
+                      const Text(
+                        'Ketuk pratinjau >>',
+                        style: TextStyle(color: Color(0xFF22D3EE), fontSize: 9.5),
+                      ),
+                    ],
+                  ),
                 ),
               ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _kasRowText(String row) {
+    final idx = row.indexOf(':');
+    if (idx <= 0) {
+      return Text(
+        row,
+        textAlign: TextAlign.center,
+        style: const TextStyle(color: Color(0xFF4ADE80), fontSize: 10.5),
+        overflow: TextOverflow.ellipsis,
+      );
+    }
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: row.substring(0, idx + 1),
+            style: const TextStyle(color: Color(0xFFFACC15)),
+          ),
+          TextSpan(
+            text: row.substring(idx + 1),
+            style: const TextStyle(color: Color(0xFF4ADE80)),
+          ),
+        ],
+      ),
+      textAlign: TextAlign.center,
+      style: const TextStyle(fontSize: 10.5),
+      overflow: TextOverflow.ellipsis,
     );
   }
 }

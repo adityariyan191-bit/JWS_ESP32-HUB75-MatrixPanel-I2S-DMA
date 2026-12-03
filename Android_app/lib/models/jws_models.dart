@@ -784,7 +784,7 @@ class JwsDisplayModeOption {
     JwsDisplayModeOption(
       id: 5,
       label: 'Otomatis',
-      description: 'Berganti otomatis mode 0, 1, 2, 3, 6 tiap 20 detik',
+      description: 'Berganti otomatis mode 0, 1, 2, 3, 6, 8, 9 tiap 15 detik',
     ),
     JwsDisplayModeOption(
       id: 6,
