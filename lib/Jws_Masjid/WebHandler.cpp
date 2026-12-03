@@ -1,5 +1,6 @@
 #include "WebHandler.h"
 #include "Bagian_Remot_Wifi.h"
+#include "PRayer.h"
 #include "Tampilan.h"
 #include "Definition.h"
 #include "config.h"
@@ -311,7 +312,7 @@ void handlePostSystem() {
 }
 
 void handleGetInfo() {
-  DynamicJsonDocument doc(1536);
+  DynamicJsonDocument doc(2048);
   WifiCreds wc;
   loadWifiCreds(wc);
   String cloudUrl;
@@ -356,6 +357,10 @@ void handleGetInfo() {
   doc["night_em"] = nEm;
   doc["night_active"] = isNightModeActiveNow() ? 1 : 0;
   doc["auto_mode_sec"] = getAutoModeCycleSeconds();
+  doc["audio_state"] = getAudioStatusMode();
+  doc["audio_trk"] = getAudioActiveTrack();
+  doc["relay_on"] = isRelayOn() ? 1 : 0;
+  doc["jf_active"] = isJumatQoriActiveNow() ? 1 : 0;
 
   doc["h_str"] = HIJRIAH_STR;
   doc["j_str"] = JAWA_STR;
@@ -365,7 +370,7 @@ void handleGetInfo() {
   for (int i = 0; i < 8; i++) {
     auto pObj = pArr.createNestedObject();
     pObj["n"] = pNames[i];
-    pObj["t"] = sholatT[i];
+    pObj["t"] = getWaktuSholatEfektif((uint8_t)i);
   }
 
   String response;
@@ -434,19 +439,22 @@ static void kirimHasilCloud(bool ok, const String &msg) {
 }
 
 void handleGetAudio() {
-  DynamicJsonDocument doc(1536);
+  DynamicJsonDocument doc(2560);
   populateAudioJson(doc.to<JsonObject>());
   kirimJsonDoc(200, doc);
 }
 
 void handlePostAudio() {
   if (!requireActivatedDevice()) return;
-  DynamicJsonDocument doc(1536);
+  DynamicJsonDocument doc(2560);
   if (!bacaBodyJsonDoc(doc)) return;
   applyAudioJson(doc.as<JsonObjectConst>());
 
   EEPROM.put(1100, PrmAudio);
+  saveAudioExtToEeprom(false);
   EEPROM.commit();
+  resetJumatManualStop();
+  sholatCal();
   saveJwsConfigToLittleFs();
   myDFPlayer.volume(PrmAudio.vol);
   beepFeedback();
@@ -459,18 +467,13 @@ void handleManualPlay() {
     DynamicJsonDocument doc(256);
     deserializeJson(doc, serverHTTP.arg("plain"));
     int trk = doc["track"] | 1;
-    myDFPlayer.play(trk);
-    gAlarmAudioAktif = true;
-    gAlarmAudioStartMs = millis();
-    if (ACTIVE_PIN.RELAY != -1) digitalWrite(ACTIVE_PIN.RELAY, HIGH);
+    audioMulaiTrack((uint8_t)constrain(trk, 1, 99), AUDIO_MANUAL);
     serverHTTP.send(200, "application/json", "{\"status\":\"playing\"}");
   }
 }
 
 void handleManualStop() {
-  myDFPlayer.stop();
-  gAlarmAudioAktif = false;
-  if (ACTIVE_PIN.RELAY != -1) digitalWrite(ACTIVE_PIN.RELAY, LOW);
+  audioHentikan(true);
   serverHTTP.send(200, "application/json", "{\"status\":\"stopped\"}");
 }
 

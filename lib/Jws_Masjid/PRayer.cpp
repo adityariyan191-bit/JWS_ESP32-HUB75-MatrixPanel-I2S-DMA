@@ -126,8 +126,9 @@ void Pray_Time(float TimeZone, float Latitude, float Longitude,float Altitude,fl
     // Shubuh
     HA = HourAngle((float)20,Declination,Latitude);
     sholatT[1] = BaseTime - HA + (float)Prm.ihyati/60+ (float)Prm.k1/60;
-    // Imsak
-    sholatT[0] = sholatT[1]-(float)10/60;  
+    // Imsak (offset dinamis 5..30 menit sebelum Subuh)
+    uint8_t imOff = (PrmAudioExt.imsak_off >= 5 && PrmAudioExt.imsak_off <= 30) ? PrmAudioExt.imsak_off : 10;
+    sholatT[0] = sholatT[1] - (float)imOff / 60.0f;
     // Dhuha
     HA = HourAngle((float)-4.5,Declination,Latitude);
     sholatT[3] = BaseTime - HA;

@@ -12,6 +12,7 @@
 #include <PRayer.h>
 #include <RtcDS3231.h>
 #include <Tampilan.h>
+#include "jws_display.h"
 #include "storage_manager.h"
 
 void setFontDefault5x7() {
@@ -379,6 +380,20 @@ static const char *labelJadwalUntukLebar(uint8_t idxAsli, int16_t maxW) {
   return penuh;
 }
 
+float getWaktuSholatEfektif(uint8_t idx) {
+  if (idx == 4 && harie == 5 && PrmAudioExt.jf_mode == 2 && PrmAudioExt.jf_fix_adhan == 1) {
+    return (float)PrmAudioExt.jf_fix_h + (float)PrmAudioExt.jf_fix_m / 60.0f;
+  }
+  return (idx < 8) ? sholatT[idx] : NAN;
+}
+
+static uint16_t jamFloatKeMenit(float val) {
+  if (!isfinite(val)) return 0;
+  float fx = fix_hour(val);
+  uint16_t m = (uint16_t)lroundf(fx * 60.0f);
+  return (m >= 1440U) ? 1439U : m;
+}
+
 static uint8_t cariJadwalBerikutnya(
     char *namaOut, size_t namaSz, char *jamOut, size_t jamSz, char *sisaOut, size_t sisaSz,
     int32_t *outSisaDet = nullptr) {
@@ -389,8 +404,9 @@ static uint8_t cariJadwalBerikutnya(
   int32_t targetDet = 0;
   for (int i = 0; i < 5; i++) {
     uint8_t idx = kIdxWajib[i];
-    if (!isfinite(sholatT[idx])) continue;
-    int32_t dSholat = (int32_t)lroundf(sholatT[idx] * 3600.0f);
+    float eff = getWaktuSholatEfektif(idx);
+    if (!isfinite(eff)) continue;
+    int32_t dSholat = (int32_t)lroundf(eff * 3600.0f);
     if (dSholat > sekarangDet) {
       ketemuPos = i;
       targetDet = dSholat;
@@ -412,7 +428,7 @@ static uint8_t cariJadwalBerikutnya(
 
   uint8_t idxAsli = kIdxWajib[ketemuPos];
   snprintf(namaOut, namaSz, "%s", namaPenuhUntukIdx(idxAsli));
-  formatJamSholat(sholatT[idxAsli], jamOut, jamSz);
+  formatJamSholat(getWaktuSholatEfektif(idxAsli), jamOut, jamSz);
 
   uint32_t jj = (uint32_t)(sisaDet / 3600L);
   uint32_t mm = (uint32_t)((sisaDet % 3600L) / 60L);
@@ -481,7 +497,12 @@ static void gambarHeaderModeKlasikLebar(uint16_t W) {
   Disp->print(detikBuf);
 }
 
+static char kJumatFixBuf[8] = "11:50";
 static const char *teksJamUntukIdx(uint8_t idx) {
+  if (idx == 4 && harie == 5 && PrmAudioExt.jf_mode == 2 && PrmAudioExt.jf_fix_adhan == 1) {
+    snprintf(kJumatFixBuf, sizeof(kJumatFixBuf), "%02u:%02u", PrmAudioExt.jf_fix_h % 24, PrmAudioExt.jf_fix_m % 60);
+    return kJumatFixBuf;
+  }
   const char *const kJam[8] = {imsak, subuh, terbit, duha, duhur, asar, magrib, isya};
   return (idx < 8) ? kJam[idx] : "--:--";
 }
@@ -1633,7 +1654,7 @@ void drawAzzan(int DrawAdd) {
     ct++;
   }
   if (ACTIVE_PIN.BUZZ != -1) {
-    const bool nyala = ((ct % 2) == 0) && (ct <= 20);
+    const bool nyala = (PrmAudioExt.a_beep != 0) && ((ct % 2) == 0) && (ct <= 20);
     digitalWrite(ACTIVE_PIN.BUZZ, nyala ? ACTIVE_PIN.BUZZ_ON : ACTIVE_PIN.BUZZ_OFF);
   }
 
@@ -1642,12 +1663,13 @@ void drawAzzan(int DrawAdd) {
   snprintf(labelBuf, sizeof(labelBuf), "ADZAN %s", jumat ? "JUM'AT" : namaPenuhUntukIdx((uint8_t)SholatNow));
   gambarLayarEventMuadzin(jamBuf, labelBuf, SISI_KUFI_BIRU, (ct % 2) == 0);
 
-  // Picu audio adzan sekali pada awal siklus tampilan adzan
+  // Picu audio adzan sekali pada awal siklus tampilan adzan melalui relay warmup terpusat
   if (ct == 1) {
     const int8_t pIdx = sholatKeIndeksAudio(SholatNow);
     if (pIdx != -1 && PrmAudio.prayers[pIdx].a_en == 1 && PrmAudio.prayers[pIdx].a_trk > 0) {
-      myDFPlayer.play(PrmAudio.prayers[pIdx].a_trk);
-      if (ACTIVE_PIN.RELAY != -1) digitalWrite(ACTIVE_PIN.RELAY, HIGH);
+      if (getAudioStatusMode() != AUDIO_ADZAN) {
+        audioMulaiTrack(PrmAudio.prayers[pIdx].a_trk, AUDIO_ADZAN);
+      }
     }
   }
 
@@ -1670,7 +1692,7 @@ void drawIqomah1(int DrawAdd) // Hitung mundur iqomah (menit)
 
   if ((Tmr - lsRn) > 1000 && ct <= cn_l) {
     lsRn = Tmr;
-    if (ct > (cn_l - 2) && ACTIVE_PIN.BUZZ != -1) {
+    if (ct > (cn_l - 2) && ACTIVE_PIN.BUZZ != -1 && PrmAudioExt.i_beep != 0) {
       digitalWrite(ACTIVE_PIN.BUZZ, ACTIVE_PIN.BUZZ_ON);
     }
     ct++;
@@ -1682,9 +1704,31 @@ void drawIqomah1(int DrawAdd) // Hitung mundur iqomah (menit)
   gambarLayarEventMuadzin(cdBuf, "MENUJU IQOMAH", SISI_ORGANIK_HIJAU, true, CIAN);
 
   if (ct > cn_l) {
+    const int8_t pIdx = sholatKeIndeksAudio(SholatNow);
+    if (pIdx != -1 && PrmAudio.prayers[pIdx].i_en == 1 && PrmAudio.prayers[pIdx].i_trk > 0) {
+      audioMulaiTrack(PrmAudio.prayers[pIdx].i_trk, AUDIO_IQOMAH);
+    }
     dwDone(DrawAdd);
     ct = 0;
     if (ACTIVE_PIN.BUZZ != -1) digitalWrite(ACTIVE_PIN.BUZZ, ACTIVE_PIN.BUZZ_OFF);
+  }
+}
+
+void drawImsak(int DrawAdd) {
+  if (!dwDo(DrawAdd)) return;
+  static uint16_t ct = 0;
+  static uint32_t lsRn = 0;
+  uint32_t tmr = millis();
+  if ((tmr - lsRn) > 1000UL) {
+    lsRn = tmr;
+    ct++;
+  }
+  char jamBuf[8];
+  snprintf(jamBuf, sizeof(jamBuf), "%02u:%02u", now.Hour() % 100, now.Minute() % 100);
+  gambarLayarEventMuadzin(jamBuf, "WAKTU IMSAK", SISI_ORGANIK_HIJAU, (ct % 2) == 0, KUNING);
+  if (ct >= 60) {
+    ct = 0;
+    dwDone(DrawAdd);
   }
 }
 
@@ -1771,56 +1815,250 @@ static int8_t sholatKeIndeksAudio(int8_t sholatNow) {
   return (sholatNow >= 0 && sholatNow < 8) ? kMap[sholatNow] : -1;
 }
 
-static void jalankanAudioPraAdzan(int DrawAdd, bool adalahTarkhim, bool &started) {
-  if (!dwDo(DrawAdd)) return;
-  const int8_t pIdx = sholatKeIndeksAudio(SholatNow);
-  if (pIdx == -1) {
-    dwDone(DrawAdd);
+static uint8_t gAudioMode = AUDIO_IDLE;
+static uint8_t gAudioTrk = 0;
+static uint8_t gAudioPlayTrk = 0;
+static uint8_t gPendingTrk = 0;
+static uint8_t gPendingMode = AUDIO_IDLE;
+static bool gRelayOn = false;
+static uint32_t gWarmupStartMs = 0;
+static uint32_t gAudioStartMs = 0;
+static uint8_t gJfManualStopDay = 255;
+
+static void setRelayOutput(bool on) {
+  gRelayOn = on;
+  if (ACTIVE_PIN.RELAY != -1) digitalWrite(ACTIVE_PIN.RELAY, on ? HIGH : LOW);
+}
+
+void resetJumatManualStop() {
+  gJfManualStopDay = 255;
+}
+
+uint8_t getAudioStatusMode() { return gAudioMode; }
+uint8_t getAudioActiveTrack() { return gAudioTrk; }
+bool isRelayOn() { return gRelayOn; }
+bool isJumatQoriActiveNow() {
+  return gAudioMode == AUDIO_QORI_JUMAT ||
+         (gAudioMode == AUDIO_WARMUP && gPendingMode == AUDIO_QORI_JUMAT);
+}
+
+static void hitungJendelaQoriJumat(uint16_t &startMin, uint16_t &endMin) {
+  if (PrmAudioExt.jf_mode == 2) {
+    endMin = (uint16_t)PrmAudioExt.jf_stop_h * 60U + PrmAudioExt.jf_stop_m;
+  } else {
+    uint16_t dzMin = jamFloatKeMenit(sholatT[4]);
+    uint16_t tOff = (PrmAudio.prayers[1].t_en == 1) ? PrmAudioExt.t_lead[1] : 0;
+    endMin = (dzMin > tOff) ? (dzMin - tOff) : dzMin;
+  }
+  uint16_t lead = (PrmAudioExt.jf_lead >= 1) ? PrmAudioExt.jf_lead : 60;
+  startMin = (endMin > lead) ? (endMin - lead) : 0;
+}
+
+void audioMulaiTrack(uint8_t trk, uint8_t modeSumber) {
+  if (trk == 0) return;
+  const uint32_t nowMs = millis();
+  gAudioPlayTrk = trk;
+  gAlarmAudioAktif = true;
+  gAlarmAudioStartMs = nowMs;
+  gAudioStartMs = nowMs;
+  if (!gRelayOn && ACTIVE_PIN.RELAY != -1 && PrmAudioExt.warmup_ds > 0) {
+    setRelayOutput(true);
+    gPendingTrk = trk;
+    gPendingMode = modeSumber;
+    gAudioMode = AUDIO_WARMUP;
+    gWarmupStartMs = nowMs;
     return;
   }
-  const uint8_t en = adalahTarkhim ? PrmAudio.prayers[pIdx].t_en : PrmAudio.prayers[pIdx].q_en;
-  const uint8_t trk = adalahTarkhim ? PrmAudio.prayers[pIdx].t_trk : PrmAudio.prayers[pIdx].q_trk;
-  if (en == 0 || trk == 0) {
-    dwDone(DrawAdd);
-    return;
+  if (!gRelayOn) setRelayOutput(true);
+  gPendingTrk = 0;
+  gAudioMode = modeSumber;
+  gAudioTrk = trk;
+  myDFPlayer.play(trk);
+}
+
+void audioHentikan(bool userStop) {
+  myDFPlayer.stop();
+  gPendingTrk = 0;
+  gAudioTrk = 0;
+  gAudioPlayTrk = 0;
+  gAudioMode = AUDIO_IDLE;
+  gAlarmAudioAktif = false;
+  setRelayOutput(false);
+  if (userStop && harie == 5) gJfManualStopDay = now.Day();
+}
+
+void updateAudioScheduler() {
+  const uint32_t nowMs = millis();
+  if (gAudioMode == AUDIO_WARMUP && gPendingTrk > 0) {
+    if ((nowMs - gWarmupStartMs) >= (uint32_t)PrmAudioExt.warmup_ds * 100UL) {
+      gAudioMode = gPendingMode;
+      gAudioTrk = gPendingTrk;
+      gPendingTrk = 0;
+      gAudioStartMs = nowMs;
+      myDFPlayer.play(gAudioTrk);
+    }
   }
-  if (!started) {
-    myDFPlayer.play(trk);
-    if (ACTIVE_PIN.RELAY != -1) digitalWrite(ACTIVE_PIN.RELAY, HIGH);
-    started = true;
+
+  if (gAudioMode != AUDIO_IDLE && gAudioMode != AUDIO_WARMUP) {
+    bool finished = false;
+    if (myDFPlayer.available()) {
+      const uint8_t ev = myDFPlayer.readType();
+      if (ev == DFPlayerPlayFinished) {
+        if (gAudioMode == AUDIO_QORI_JUMAT && harie == 5 && PrmAudioExt.jf_mode != 0 &&
+            PrmAudioExt.jf_loop == 1) {
+          uint16_t sMin = 0, eMin = 0;
+          hitungJendelaQoriJumat(sMin, eMin);
+          const uint16_t curMin = (uint16_t)jame * 60U + menite;
+          if (curMin >= sMin && curMin < eMin) {
+            if (PrmAudioExt.jf_trk_end > PrmAudioExt.jf_trk) {
+              gAudioPlayTrk++;
+              if (gAudioPlayTrk > PrmAudioExt.jf_trk_end) gAudioPlayTrk = PrmAudioExt.jf_trk;
+            } else {
+              gAudioPlayTrk = PrmAudioExt.jf_trk;
+            }
+            gAudioTrk = gAudioPlayTrk;
+            gAudioStartMs = nowMs;
+            myDFPlayer.play(gAudioTrk);
+          } else {
+            finished = true;
+          }
+        } else {
+          finished = true;
+        }
+      } else if (ev == DFPlayerError) {
+        finished = true;
+      }
+    }
+    const uint32_t maxDurMs = (gAudioMode == AUDIO_QORI_JUMAT) ? 5400000UL
+                             : ((gAudioMode == AUDIO_ALARM || gAudioMode == AUDIO_JADWAL) ? 180000UL : 900000UL);
+    if (finished || ((nowMs - gAudioStartMs) >= maxDurMs)) {
+      audioHentikan(false);
+    }
   }
-  if (myDFPlayer.available() && myDFPlayer.readType() == DFPlayerPlayFinished) {
-    if (ACTIVE_PIN.RELAY != -1) digitalWrite(ACTIVE_PIN.RELAY, LOW);
-    started = false;
-    dwDone(DrawAdd);
+
+  static uint32_t lastSecMs = 0;
+  static uint16_t lastPraMin = 0xFFFF;
+  static uint16_t lastAlKey = 0xFFFF, lastScKey = 0xFFFF;
+  static uint8_t lastImsakDay = 255;
+  if ((nowMs - lastSecMs) < 1000UL) return;
+  lastSecMs = nowMs;
+
+  const uint16_t curMin = (uint16_t)jame * 60U + menite;
+  const bool dndAktif = (PrmAudioExt.dnd_night == 1) && isNightModeActiveNow();
+
+  // 1. Penjadwal Qori Jum'at (Mode 1: Ikuti GPS, Mode 2: Waktu Paten misal 10:50 -> 11:50)
+  if (harie == 5 && PrmAudioExt.jf_mode != 0 && isfinite(sholatT[4])) {
+    uint16_t jfStart = 0, jfEnd = 0;
+    hitungJendelaQoriJumat(jfStart, jfEnd);
+    if (curMin >= jfStart && curMin < jfEnd) {
+      if (gJfManualStopDay != now.Day() && RunSel < 100 && !isJumatQoriActiveNow() &&
+          gAudioMode != AUDIO_ADZAN && gAudioMode != AUDIO_IQOMAH) {
+        audioMulaiTrack(PrmAudioExt.jf_trk, AUDIO_QORI_JUMAT);
+      }
+    } else if (isJumatQoriActiveNow()) {
+      audioHentikan(false);
+    }
+  } else if (isJumatQoriActiveNow()) {
+    audioHentikan(false);
+  }
+
+  if (lastPraMin == curMin) return;
+  lastPraMin = curMin;
+
+  // 2. Pengingat Imsak & Murotal Sahur sebelum Imsak
+  if (RunSel < 100 && isfinite(sholatT[0])) {
+    const uint16_t imMin = jamFloatKeMenit(sholatT[0]);
+    if (PrmAudioExt.imsak_lead > 0 && PrmAudioExt.imsak_trk > 0) {
+      const uint16_t sahurMin = (imMin > PrmAudioExt.imsak_lead) ? (imMin - PrmAudioExt.imsak_lead) : 0;
+      if (curMin == sahurMin && gAudioMode != AUDIO_QORI_JUMAT) {
+        audioMulaiTrack(PrmAudioExt.imsak_trk, AUDIO_MUROTAL);
+      }
+    }
+    if (curMin == imMin && lastImsakDay != now.Day()) {
+      lastImsakDay = now.Day();
+      RunSel = 107;
+      if (PrmAudioExt.imsak_beep != 0) picuBeepBuzzer(3, 180, 150);
+      if (PrmAudioExt.imsak_en == 1 && PrmAudioExt.imsak_trk > 0) {
+        audioMulaiTrack(PrmAudioExt.imsak_trk, AUDIO_IMSAK);
+      } else if (gAudioMode == AUDIO_MUROTAL) {
+        audioHentikan(false);
+      }
+    }
+  }
+
+  // 3. Pengingat Sunnah Terbit / Dhuha (jika diaktifkan & tidak sedang DND Malam)
+  if (!dndAktif && PrmAudioExt.sunnah_beep != 0) {
+    if ((PrmAudioExt.sunnah_beep & 1) && isfinite(sholatT[2]) && curMin == jamFloatKeMenit(sholatT[2])) {
+      picuBeepBuzzer(2, 120, 120);
+    }
+    if ((PrmAudioExt.sunnah_beep & 2) && isfinite(sholatT[3]) && curMin == jamFloatKeMenit(sholatT[3])) {
+      picuBeepBuzzer(2, 120, 120);
+    }
+  }
+
+  // 4. Murotal & Tarkhim Pra-Adzan untuk 5 waktu wajib (Subuh..Isya)
+  if (RunSel < 100) {
+    static const uint8_t kWajib[5] = {1, 4, 5, 6, 7};
+    for (int i = 0; i < 5; i++) {
+      const uint8_t sIdx = kWajib[i];
+      const float wVal = getWaktuSholatEfektif(sIdx);
+      if (!isfinite(wVal)) continue;
+      const uint16_t wMin = jamFloatKeMenit(wVal);
+      if (PrmAudio.prayers[i].t_en == 1 && PrmAudioExt.t_lead[i] > 0 && PrmAudio.prayers[i].t_trk > 0) {
+        const uint16_t tMin = (wMin > PrmAudioExt.t_lead[i]) ? (wMin - PrmAudioExt.t_lead[i]) : 0;
+        if (curMin == tMin && (!dndAktif || i == 0)) {
+          audioMulaiTrack(PrmAudio.prayers[i].t_trk, AUDIO_TARKHIM);
+          continue;
+        }
+      }
+      if (i == 1 && harie == 5 && PrmAudioExt.jf_mode != 0) continue; // Jumat ditangani Qori Jumat
+      if (PrmAudio.prayers[i].q_en == 1 && PrmAudioExt.q_lead[i] > 0 && PrmAudio.prayers[i].q_trk > 0) {
+        const uint16_t qMin = (wMin > PrmAudioExt.q_lead[i]) ? (wMin - PrmAudioExt.q_lead[i]) : 0;
+        if (curMin == qMin && (!dndAktif || i == 0)) {
+          audioMulaiTrack(PrmAudio.prayers[i].q_trk, AUDIO_MUROTAL);
+        }
+      }
+    }
+  }
+
+  // 5. Alarm harian & Jadwal audio harian (patuhi DND Malam bila aktif)
+  if (!dndAktif) {
+    if (PrmAudio.al_en == 1 && PrmAudio.al_h == jame && PrmAudio.al_m == menite && lastAlKey != curMin) {
+      lastAlKey = curMin;
+      audioMulaiTrack(PrmAudio.al_trk, AUDIO_ALARM);
+    }
+    if (PrmAudio.sc_en == 1 && PrmAudio.sc_h == jame && PrmAudio.sc_m == menite && lastScKey != curMin) {
+      lastScKey = curMin;
+      audioMulaiTrack(PrmAudio.sc_trk, AUDIO_JADWAL);
+    }
   }
 }
 
 void drawQori(int DrawAdd) {
-  static bool started = false;
-  jalankanAudioPraAdzan(DrawAdd, false, started);
+  if (dwDo(DrawAdd)) dwDone(DrawAdd);
 }
 
 void drawTarkhim(int DrawAdd) {
-  static bool started = false;
-  jalankanAudioPraAdzan(DrawAdd, true, started);
+  if (dwDo(DrawAdd)) dwDone(DrawAdd);
 }
 
 void check_azzan() {
   SholatNow = -1;
   for (int i = 0; i <= 7; i++) {
-
-    if (i != 0 and i != 2 and i != 3) // bukan terbit dan bukan dhuha
-    {
-      if (floatnow >= sholatT[i]) {
+    if (i != 0 && i != 2 && i != 3) {
+      const float eff = getWaktuSholatEfektif((uint8_t)i);
+      if (!isfinite(eff)) continue;
+      if (floatnow >= eff) {
         SholatNow = i;
-        if (!azzan and (floatnow > sholatT[i]) and
-            (floatnow < (sholatT[i] + 0.03))) {
-          if (daynow == 6 and SholatNow == 4 and Prm.MT == 1) {
+        if (!azzan && (floatnow >= eff) && (floatnow < (eff + 0.03f))) {
+          if (harie == 5 && SholatNow == 4 && Prm.MT == 1) {
             jumat = true;
           }
+          if (gAudioMode != AUDIO_IDLE && gAudioMode != AUDIO_ADZAN) {
+            audioHentikan(false);
+          }
           azzan = true;
-          RunSel = 105; // Mulai dari audio Qori
+          RunSel = 100; // Masuk Adzan tepat waktu tanpa menunda jadwal
         }
       }
     }

@@ -14,8 +14,10 @@ import 'package:jws_al_barokah/state/jws_controller.dart';
 import 'package:jws_al_barokah/theme/app_theme.dart';
 import 'package:jws_al_barokah/utils/prayer_calculator.dart';
 import 'package:jws_al_barokah/pages/app_update_page.dart';
+import 'package:jws_al_barokah/pages/audio_page.dart';
 import 'package:jws_al_barokah/pages/firmware_page.dart';
 import 'package:jws_al_barokah/pages/pesan_page.dart';
+import 'package:jws_al_barokah/pages/waktu_page.dart';
 import 'package:jws_al_barokah/pages/wifi_page.dart';
 import 'package:jws_al_barokah/widgets/display_mode_card.dart';
 import 'package:jws_al_barokah/widgets/jumat_schedule_card.dart';
@@ -1162,6 +1164,134 @@ void main() {
     await tester.pump();
     expect(jws.settings.autoModeCycleSeconds, 7200);
     expect(find.textContaining('2 jam'), findsWidgets);
+
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+  });
+
+  testWidgets('Qori Jumat 2 mode, Imsak, murotal pra-adzan & GPS multifungsi bebas overflow', (tester) async {
+    expect(
+      JwsProtocol.setJumatQoriSchedule(
+        mode: 2,
+        trackStart: 1,
+        trackEnd: 5,
+        leadMinutes: 60,
+        fixedHour: 11,
+        fixedMinute: 50,
+        stopHour: 11,
+        stopMinute: 50,
+        fixedAdhan: true,
+        loopPlayback: true,
+      ),
+      'YJQ|2|1|5|60|11|50|11|50|1|1',
+    );
+
+    final parsedAudio = JwsAudioSettings.fromJson({
+      'q0_en': 1,
+      'q0_trk': 6,
+      'q0_lead': 15,
+      't0_en': 1,
+      't0_trk': 2,
+      't0_lead': 5,
+      'imsak_off': 12,
+      'imsak_en': 1,
+      'imsak_trk': 5,
+      'imsak_lead': 20,
+      'jf_mode': 2,
+      'jf_trk': 1,
+      'jf_trk_end': 4,
+      'jf_lead': 60,
+      'jf_fix_h': 11,
+      'jf_fix_m': 50,
+      'jf_stop_h': 11,
+      'jf_stop_m': 50,
+      'jf_fix_adhan': 1,
+      'jf_loop': 1,
+      'relay_warmup_ds': 15,
+      'dnd_night': 1,
+    });
+    expect(parsedAudio.prayers[0].qLeadMin, 15);
+    expect(parsedAudio.prayers[0].tLeadMin, 5);
+    expect(parsedAudio.imsakOffsetMin, 12);
+    expect(parsedAudio.jfMode, 2);
+    expect(parsedAudio.jfFixHour, 11);
+    expect(parsedAudio.jfFixMinute, 50);
+    expect(parsedAudio.jfStopHour, 11);
+    expect(parsedAudio.jfStopMinute, 50);
+    expect(parsedAudio.toJson()['jf_mode'], 2);
+
+    // Uji deteksi zona waktu GPS Indonesia & jadwal Jumat paten 11:50
+    expect(PrayerCalculator.detectIndonesiaTimezone(106.827, -6.175).offset, 7.0);
+    expect(PrayerCalculator.detectIndonesiaTimezone(119.41, -5.14).offset, 8.0);
+    expect(PrayerCalculator.detectIndonesiaTimezone(140.72, -2.53).offset, 9.0);
+    expect(PrayerCalculator.distanceKm(-6.2, 106.8, -6.9, 107.6), greaterThan(90.0));
+
+    final jumatPat = PrayerCalculator.calculate(
+      date: DateTime(2026, 12, 4), // Jum'at
+      latitude: -6.1751,
+      longitude: 106.8272,
+      imsakOffsetMinutes: 15,
+      useFixedJumat: true,
+      fixedJumatHour: 11,
+      fixedJumatMinute: 50,
+    );
+    final dzuhurEntry = jumatPat.firstWhere((e) => e.name == "Jum'at");
+    expect(dzuhurEntry.formattedTime, '11:50');
+
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final jws = JwsController(
+      prefs,
+      platformBridge: _StubBridge(),
+      jwsClient: _StubClient(licensed: true),
+    );
+    await tester.runAsync(() => jws.init());
+
+    for (final size in const [Size(360, 780), Size(1024, 768)]) {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1.0;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(body: AudioPage(jws: jws)),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.text("Qori / Qiro Jum'at Otomatis (2 Mode)"), findsOneWidget);
+
+      await tester.tap(find.text('Mode 2: Paten'));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Paten 11:50 (12 Kurang 10)'), findsOneWidget);
+
+      await tester.tap(find.text('Paten 12:00 (12.00 Pas)'));
+      await tester.pump();
+      expect(find.textContaining('11:00 dan mati otomatis pukul 12:00'), findsOneWidget);
+
+      await tester.tap(find.text('Paten 11:50 (12 Kurang 10)'));
+      await tester.pump();
+      expect(find.textContaining('10:50 dan mati otomatis pukul 11:50'), findsOneWidget);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(body: WaktuPage(jws: jws)),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      await tester.scrollUntilVisible(
+        find.text('GPS Multifungsi & Arah Kiblat'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.text('GPS Multifungsi & Arah Kiblat'), findsOneWidget);
+      expect(find.text('Sinkron GPS Penuh'), findsOneWidget);
+    }
 
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);

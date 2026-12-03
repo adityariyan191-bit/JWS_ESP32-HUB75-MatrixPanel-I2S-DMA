@@ -35,9 +35,10 @@ void SerialWifi() {
 
   bool solved = false;
 
-  // 1. Tangani Perintah Deskriptif (SAVE_*, VOL, PLAY, STOP, YNM, YAD)
+  // 1. Tangani Perintah Deskriptif (SAVE_*, VOL, PLAY, STOP, YNM, YAD, YJQ)
   if (cmd.startsWith("SAVE_") || cmd.startsWith("VOL") || cmd.startsWith("PLAY") ||
-      cmd.startsWith("STOP") || cmd.startsWith("YNM") || cmd.startsWith("YAD")) {
+      cmd.startsWith("STOP") || cmd.startsWith("YNM") || cmd.startsWith("YAD") ||
+      cmd.startsWith("YJQ")) {
     solved = true;
     
     // Pemecah token sederhana
@@ -131,19 +132,12 @@ void SerialWifi() {
     else if (action == "PLAY") {
         if (tokenCount >= 2) {
             String trk = tokens[1];
-            if (trk == "QORI") myDFPlayer.play(1);
-            else if (trk == "TARKHIM") myDFPlayer.play(2);
-            else if (trk == "ADZAN1") myDFPlayer.play(3);
-            else myDFPlayer.play(trk.toInt());
-            gAlarmAudioAktif = true;
-            gAlarmAudioStartMs = millis();
-            if (ACTIVE_PIN.RELAY != -1) digitalWrite(ACTIVE_PIN.RELAY, HIGH);
+            uint8_t nTrk = (trk == "QORI") ? 1 : (trk == "TARKHIM" ? 2 : (trk == "ADZAN1" ? 3 : (uint8_t)constrain((int)trk.toInt(), 1, 99)));
+            audioMulaiTrack(nTrk, AUDIO_MANUAL);
         }
     }
     else if (action == "STOP") {
-        myDFPlayer.stop();
-        gAlarmAudioAktif = false;
-        if (ACTIVE_PIN.RELAY != -1) digitalWrite(ACTIVE_PIN.RELAY, LOW);
+        audioHentikan(true);
     }
     else if (action == "YNM") {
         if (tokenCount >= 6) {
@@ -167,6 +161,23 @@ void SerialWifi() {
             setAutoModeCycleSeconds(autoSec);
             EEPROM.put(976, autoSec);
             EEPROM.write(980, 0xA6);
+        }
+    }
+    else if (action == "YJQ") {
+        // Format: YJQ|<mode>|<trk>|<trkEnd>|<lead>|<fixH>|<fixM>|<stopH>|<stopM>|<fixAdhan>|<loop>
+        if (tokenCount >= 11) {
+            PrmAudioExt.jf_mode = (uint8_t)constrain((int)tokens[1].toInt(), 0, 2);
+            PrmAudioExt.jf_trk = (uint8_t)constrain((int)tokens[2].toInt(), 1, 99);
+            PrmAudioExt.jf_trk_end = (uint8_t)constrain((int)tokens[3].toInt(), 0, 99);
+            PrmAudioExt.jf_lead = (uint8_t)constrain((int)tokens[4].toInt(), 1, 120);
+            PrmAudioExt.jf_fix_h = (uint8_t)constrain((int)tokens[5].toInt(), 0, 23);
+            PrmAudioExt.jf_fix_m = (uint8_t)constrain((int)tokens[6].toInt(), 0, 59);
+            PrmAudioExt.jf_stop_h = (uint8_t)constrain((int)tokens[7].toInt(), 0, 23);
+            PrmAudioExt.jf_stop_m = (uint8_t)constrain((int)tokens[8].toInt(), 0, 59);
+            PrmAudioExt.jf_fix_adhan = (uint8_t)(tokens[9].toInt() == 1 ? 1 : 0);
+            PrmAudioExt.jf_loop = (uint8_t)(tokens[10].toInt() == 1 ? 1 : 0);
+            saveAudioExtToEeprom(false);
+            resetJumatManualStop();
         }
     }
 
@@ -273,14 +284,9 @@ void OpenCon() {
       setDisplayMode(mode);
       saveJwsConfigToLittleFs();
     } else if (c1 == 'M' && c2 == 'P') {
-      myDFPlayer.play((int)strtol(arg, nullptr, 10));
-      gAlarmAudioAktif = true;
-      gAlarmAudioStartMs = millis();
-      if (ACTIVE_PIN.RELAY != -1) digitalWrite(ACTIVE_PIN.RELAY, HIGH);
+      audioMulaiTrack((uint8_t)constrain((int)strtol(arg, nullptr, 10), 1, 99), AUDIO_MANUAL);
     } else if (c1 == 'M' && c2 == 'S') {
-      myDFPlayer.stop();
-      gAlarmAudioAktif = false;
-      if (ACTIVE_PIN.RELAY != -1) digitalWrite(ACTIVE_PIN.RELAY, LOW);
+      audioHentikan(true);
     }
 
     if (eeput == 1) {
@@ -448,6 +454,7 @@ void SavePrm() {
     EEPROM.get(976, autoSec);
     setAutoModeCycleSeconds(autoSec);
   }
+  loadAudioExtFromEeprom();
   segarkanCacheTampilan();
   update_All_data();
 }

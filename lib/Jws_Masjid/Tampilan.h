@@ -12,6 +12,7 @@ void Animasi_tanggal();
 void check_azzan();
 void drawQori(int DrawAdd);
 void drawTarkhim(int DrawAdd);
+void drawImsak(int DrawAdd);
 void segarkanCacheTampilan(); // Invalidasi cache teks & gaya tampilan di RAM
 void setFontDefault5x7();      // Terapkan font bawaan Font5x78pt7b tanpa duplikasi simbol di Flash
 uint8_t getDisplayMode();     // Ambil mode tampilan panel LED aktif (0..9)
@@ -21,5 +22,14 @@ uint32_t getAutoModeCycleSeconds();         // Ambil jeda perpindahan Mode Otoma
 void setNightModeSchedule(bool enabled, uint8_t startH, uint8_t startM, uint8_t endH, uint8_t endM);
 void getNightModeSchedule(bool &enabled, uint8_t &startH, uint8_t &startM, uint8_t &endH, uint8_t &endM);
 bool isNightModeActiveNow();
+float getWaktuSholatEfektif(uint8_t idx);
+void audioMulaiTrack(uint8_t trk, uint8_t modeSumber);
+void audioHentikan(bool userStop = false);
+void updateAudioScheduler();
+uint8_t getAudioStatusMode();
+uint8_t getAudioActiveTrack();
+bool isRelayOn();
+bool isJumatQoriActiveNow();
+void resetJumatManualStop();
 
  

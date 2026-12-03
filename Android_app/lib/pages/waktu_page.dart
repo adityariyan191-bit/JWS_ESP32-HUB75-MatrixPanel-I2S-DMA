@@ -28,6 +28,7 @@ class _WaktuPageState extends State<WaktuPage> {
   DateTime _now = DateTime.now();
 
   final _scrollCtrl = ScrollController();
+  bool _autoTimezone = true;
   late double _timezone;
   late TextEditingController _altCtrl;
   late TextEditingController _ihyatiCtrl;
@@ -143,16 +144,40 @@ class _WaktuPageState extends State<WaktuPage> {
     }
   }
 
-  void _openQiblaSheet(JwsSettings s) {
+  void _openQiblaSheet(JwsSettings s, double declinationDeg) {
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
       builder: (_) => _QiblaBottomSheet(
         latitude: s.latitude,
         longitude: s.longitude,
+        magneticDeclination: declinationDeg,
         compassStream: widget.jws.platform.compassHeadingStream(),
       ),
     );
+  }
+
+  Future<void> _syncGpsMultifungsi(BuildContext context) async {
+    try {
+      final res = await widget.jws.syncGpsMultifungsi(
+        autoTimezone: _autoTimezone,
+        syncRtc: true,
+      );
+      if (!context.mounted) return;
+      if (res != null) {
+        final bearing = PrayerCalculator.calculateQiblaBearing(
+          res.location.latitude,
+          res.location.longitude,
+        );
+        showAppSnackBar(
+          context,
+          'GPS sinkron (${res.city}, ${res.timezoneLabel}, Kiblat ${bearing.toStringAsFixed(1)}°)',
+          isSuccess: true,
+        );
+      }
+    } catch (e) {
+      if (context.mounted) showAppSnackBar(context, '$e', isError: true);
+    }
   }
 
   @override
@@ -161,6 +186,7 @@ class _WaktuPageState extends State<WaktuPage> {
       listenable: widget.jws,
       builder: (context, _) {
         final s = widget.jws.settings;
+        final audio = widget.jws.audio;
         _syncControllersIfChanged(s);
 
         final targetDate = _now.add(Duration(days: _dayOffset));
@@ -168,6 +194,7 @@ class _WaktuPageState extends State<WaktuPage> {
           targetDate,
           koreksi: int.tryParse(_chCtrl.text) ?? s.koreksiHijriah,
         );
+        final useFixedJumat = audio.jfMode == 2 && audio.jfFixAdhan;
         final prayers = PrayerCalculator.calculate(
           date: targetDate,
           latitude: s.latitude,
@@ -175,6 +202,10 @@ class _WaktuPageState extends State<WaktuPage> {
           altitude: s.altitude,
           timezone: _timezone,
           ihyati: int.tryParse(_ihyatiCtrl.text) ?? s.ihyati,
+          imsakOffsetMinutes: audio.imsakOffsetMin,
+          useFixedJumat: useFixedJumat,
+          fixedJumatHour: audio.jfFixHour,
+          fixedJumatMinute: audio.jfFixMinute,
           kSubuh: int.tryParse(_kCtrls[0].text) ?? s.kSubuh,
           kDzuhur: int.tryParse(_kCtrls[1].text) ?? s.kDzuhur,
           kAshar: int.tryParse(_kCtrls[2].text) ?? s.kAshar,
@@ -189,12 +220,21 @@ class _WaktuPageState extends State<WaktuPage> {
           altitude: s.altitude,
           timezone: _timezone,
           ihyati: s.ihyati,
+          imsakOffsetMinutes: audio.imsakOffsetMin,
+          useFixedJumat: useFixedJumat,
+          fixedJumatHour: audio.jfFixHour,
+          fixedJumatMinute: audio.jfFixMinute,
           kSubuh: s.kSubuh,
           kDzuhur: s.kDzuhur,
           kAshar: s.kAshar,
           kMaghrib: s.kMaghrib,
           kIsya: s.kIsya,
         );
+        final tzDetect = PrayerCalculator.detectIndonesiaTimezone(s.longitude, s.latitude);
+        final kotaTampil = widget.jws.detectedCity.isNotEmpty
+            ? widget.jws.detectedCity
+            : PrayerCalculator.nearestIndonesianCity(s.latitude, s.longitude);
+        final pindahKm = widget.jws.movedDistanceKm ?? 0.0;
 
         return ListView(
           padding: const EdgeInsets.all(16),
@@ -365,53 +405,93 @@ class _WaktuPageState extends State<WaktuPage> {
               ),
             ),
             const SizedBox(height: 14),
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: [
-                OutlinedButton.icon(
-                  onPressed: widget.jws.isBusy
-                      ? null
-                      : () async {
-                          try {
-                            final loc = await widget.jws.updateGpsCoordinates();
-                            if (!context.mounted) return;
-                            if (loc != null) {
-                              showAppSnackBar(
-                                context,
-                                'Lokasi diperbarui (${loc.latitude.toStringAsFixed(4)}, ${loc.longitude.toStringAsFixed(4)})',
-                                isSuccess: true,
-                              );
-                            }
-                          } catch (e) {
-                            if (context.mounted) showAppSnackBar(context, '$e', isError: true);
-                          }
-                        },
-                  icon: const Icon(Icons.my_location_rounded, size: 18),
-                  label: const Text('Perbarui Lokasi'),
-                ),
-                FilledButton.icon(
-                  onPressed: (widget.jws.canSync && !widget.jws.isBusy)
-                      ? () async {
-                          try {
-                            await widget.jws.syncRtcTime();
-                            if (context.mounted) {
-                              showAppSnackBar(context, 'Waktu RTC berhasil disinkronkan', isSuccess: true);
-                            }
-                          } catch (e) {
-                            if (context.mounted) showAppSnackBar(context, 'Gagal: $e', isError: true);
-                          }
-                        }
-                      : null,
-                  icon: const Icon(Icons.access_time_filled_rounded, size: 18),
-                  label: const Text('Sinkronkan Waktu RTC'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: () => _openQiblaSheet(s),
-                  icon: const Icon(Icons.explore_rounded, size: 18),
-                  label: const Text('Arah Kiblat'),
-                ),
-              ],
+            SectionCard(
+              title: 'GPS Multifungsi & Arah Kiblat',
+              subtitle: '$kotaTampil • ${tzDetect.label} • Deklinasi ${widget.jws.lastDeclinationDeg.toStringAsFixed(1)}°',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (pindahKm > 5.0)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: context.statusColors.warning.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: context.statusColors.warning),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.wrong_location_outlined, color: context.statusColors.warning),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Lokasi GPS bergeser ${pindahKm.toStringAsFixed(1)} km dari panel. Ketuk Sinkron GPS Penuh.',
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 4,
+                    children: [
+                      Text('Lat: ${s.latitude.toStringAsFixed(4)}', style: const TextStyle(fontSize: 12)),
+                      Text('Lon: ${s.longitude.toStringAsFixed(4)}', style: const TextStyle(fontSize: 12)),
+                      Text('Alt: ${s.altitude.toStringAsFixed(0)} m', style: const TextStyle(fontSize: 12)),
+                      Text(
+                        'Kiblat: ${PrayerCalculator.calculateQiblaBearing(s.latitude, s.longitude).toStringAsFixed(1)}°',
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                      ),
+                    ],
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    title: const Text(
+                      'Deteksi Otomatis Zona Waktu Indonesia',
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: Text('Otomatis set ke ${tzDetect.label} saat sinkron GPS'),
+                    value: _autoTimezone,
+                    onChanged: (v) => setState(() => _autoTimezone = v),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      FilledButton.icon(
+                        onPressed: widget.jws.isBusy ? null : () => _syncGpsMultifungsi(context),
+                        icon: const Icon(Icons.my_location_rounded, size: 18),
+                        label: const Text('Sinkron GPS Penuh'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: (widget.jws.canSync && !widget.jws.isBusy)
+                            ? () async {
+                                try {
+                                  await widget.jws.syncRtcTime();
+                                  if (context.mounted) {
+                                    showAppSnackBar(context, 'Waktu RTC berhasil disinkronkan', isSuccess: true);
+                                  }
+                                } catch (e) {
+                                  if (context.mounted) showAppSnackBar(context, 'Gagal: $e', isError: true);
+                                }
+                              }
+                            : null,
+                        icon: const Icon(Icons.access_time_filled_rounded, size: 18),
+                        label: const Text('Sinkronkan Waktu RTC'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () => _openQiblaSheet(s, widget.jws.lastDeclinationDeg),
+                        icon: const Icon(Icons.explore_rounded, size: 18),
+                        label: const Text('Arah Kiblat'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: 14),
             SectionCard(
@@ -545,11 +625,13 @@ class _WaktuPageState extends State<WaktuPage> {
 class _QiblaBottomSheet extends StatelessWidget {
   final double latitude;
   final double longitude;
+  final double magneticDeclination;
   final Stream<double> compassStream;
 
   const _QiblaBottomSheet({
     required this.latitude,
     required this.longitude,
+    required this.magneticDeclination,
     required this.compassStream,
   });
 
@@ -563,20 +645,22 @@ class _QiblaBottomSheet extends StatelessWidget {
       child: StreamBuilder<double>(
         stream: compassStream,
         builder: (context, snapshot) {
-          final heading = snapshot.data ?? 0.0;
-          final relativeAngleRad = ((qiblaBearing - heading) * math.pi) / 180.0;
-          final aligned = ((qiblaBearing - heading + 540) % 360 - 180).abs() < 6;
+          final magHeading = snapshot.data ?? 0.0;
+          final trueHeading = (magHeading + magneticDeclination + 360.0) % 360.0;
+          final relativeAngleRad = ((qiblaBearing - trueHeading) * math.pi) / 180.0;
+          final aligned = ((qiblaBearing - trueHeading + 540) % 360 - 180).abs() < 6;
 
           return Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                'Kompas Arah Kiblat',
+                'Kompas Arah Kiblat (True North)',
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 4),
               Text(
-                'Sudut Kiblat: ${qiblaBearing.toStringAsFixed(1)}° • Jarak Ka\'bah: ${distanceKm.toStringAsFixed(0)} km',
+                'Sudut Kiblat: ${qiblaBearing.toStringAsFixed(1)}° • Jarak Ka\'bah: ${distanceKm.toStringAsFixed(0)} km • Deklinasi: ${magneticDeclination >= 0 ? '+' : ''}${magneticDeclination.toStringAsFixed(1)}°',
+                textAlign: TextAlign.center,
                 style: TextStyle(color: context.statusColors.textMuted),
               ),
               const SizedBox(height: 20),
@@ -614,8 +698,8 @@ class _QiblaBottomSheet extends StatelessWidget {
               Text(
                 snapshot.hasData
                     ? (aligned
-                        ? 'Arah Kiblat tepat di depan (${heading.toStringAsFixed(0)}°)'
-                        : 'Arah HP: ${heading.toStringAsFixed(0)}° • Putar ponsel hingga panah mengarah ke atas')
+                        ? 'Arah Kiblat tepat di depan (${trueHeading.toStringAsFixed(0)}° sejati)'
+                        : 'Arah HP: ${trueHeading.toStringAsFixed(0)}° sejati • Putar ponsel hingga panah mengarah ke atas')
                     : 'Sensor kompas belum terbaca — arah Kiblat berada di ${qiblaBearing.toStringAsFixed(1)}° dari Utara sejati.',
                 textAlign: TextAlign.center,
               ),

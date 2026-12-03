@@ -86,6 +86,14 @@ export function PortalWorkspaceTab({
   const [cfgNightEn, setCfgNightEn] = useState(false);
   const [cfgNightStart, setCfgNightStart] = useState('22:00');
   const [cfgNightEnd, setCfgNightEnd] = useState('04:00');
+  const [cfgJfMode, setCfgJfMode] = useState('1');
+  const [cfgJfFixTime, setCfgJfFixTime] = useState('11:50');
+  const [cfgJfStopTime, setCfgJfStopTime] = useState('11:50');
+  const [cfgJfLead, setCfgJfLead] = useState('60');
+  const [cfgJfTrk, setCfgJfTrk] = useState('1');
+  const [cfgJfFixAdhan, setCfgJfFixAdhan] = useState(true);
+  const [cfgImsakOff, setCfgImsakOff] = useState('10');
+  const [cfgImsakEn, setCfgImsakEn] = useState(false);
   const [cfgJumatPasaran, setCfgJumatPasaran] = useState<Record<string, { khatib: string; imam: string; muadzin: string; bilal: string }>>({
     jumat_legi: { khatib: '', imam: '', muadzin: '', bilal: '' },
     jumat_pahing: { khatib: '', imam: '', muadzin: '', bilal: '' },
@@ -307,6 +315,25 @@ export function PortalWorkspaceTab({
         const mm = String(Math.max(0, Math.min(59, Math.trunc(parsed.night_em ?? 0)))).padStart(2, '0');
         setCfgNightEnd(`${hh}:${mm}`);
       }
+      if (parsed.audio && typeof parsed.audio === 'object') {
+        const a = parsed.audio;
+        if (typeof a.jf_mode === 'number') setCfgJfMode(String(Math.max(0, Math.min(2, Math.trunc(a.jf_mode)))));
+        if (typeof a.jf_lead === 'number') setCfgJfLead(String(Math.max(1, Math.min(120, Math.trunc(a.jf_lead)))));
+        if (typeof a.jf_trk === 'number') setCfgJfTrk(String(Math.max(1, Math.min(99, Math.trunc(a.jf_trk)))));
+        if (typeof a.jf_fix_adhan === 'number') setCfgJfFixAdhan(a.jf_fix_adhan !== 0);
+        if (typeof a.jf_fix_h === 'number' || typeof a.jf_fix_m === 'number') {
+          setCfgJfFixTime(
+            `${String(Math.max(0, Math.min(23, Math.trunc(a.jf_fix_h ?? 11)))).padStart(2, '0')}:${String(Math.max(0, Math.min(59, Math.trunc(a.jf_fix_m ?? 50)))).padStart(2, '0')}`,
+          );
+        }
+        if (typeof a.jf_stop_h === 'number' || typeof a.jf_stop_m === 'number') {
+          setCfgJfStopTime(
+            `${String(Math.max(0, Math.min(23, Math.trunc(a.jf_stop_h ?? 11)))).padStart(2, '0')}:${String(Math.max(0, Math.min(59, Math.trunc(a.jf_stop_m ?? 50)))).padStart(2, '0')}`,
+          );
+        }
+        if (typeof a.imsak_off === 'number') setCfgImsakOff(String(Math.max(5, Math.min(30, Math.trunc(a.imsak_off)))));
+        if (typeof a.imsak_en === 'number') setCfgImsakEn(a.imsak_en !== 0);
+      }
       const jumatLoaded = { ...cfgJumatPasaran };
       const nextEdited = new Set(editedJumatKeys);
       for (const jk of ['jumat_legi', 'jumat_pahing', 'jumat_pon', 'jumat_wage', 'jumat_kliwon'] as const) {
@@ -333,6 +360,8 @@ export function PortalWorkspaceTab({
     };
     const [nShStr, nSmStr] = cfgNightStart.split(':');
     const [nEhStr, nEmStr] = cfgNightEnd.split(':');
+    const [jfFhStr, jfFmStr] = cfgJfFixTime.split(':');
+    const [jfShStr, jfSmStr] = cfgJfStopTime.split(':');
     const pengali = cfgAutoSecUnit === 'hour' ? 3600 : cfgAutoSecUnit === 'min' ? 60 : 1;
     const rawAuto = (Number.parseInt(cfgAutoSecVal, 10) || 15) * pengali;
     return {
@@ -347,6 +376,19 @@ export function PortalWorkspaceTab({
       night_sm: clampNum(nSmStr, 0, 59, 0),
       night_eh: clampNum(nEhStr, 0, 23, 4),
       night_em: clampNum(nEmStr, 0, 59, 0),
+      audio: {
+        ...(cfgBundleExtra?.audio ?? {}),
+        jf_mode: clampNum(cfgJfMode, 0, 2, 1),
+        jf_lead: clampNum(cfgJfLead, 1, 120, 60),
+        jf_trk: clampNum(cfgJfTrk, 1, 99, 1),
+        jf_fix_h: clampNum(jfFhStr, 0, 23, 11),
+        jf_fix_m: clampNum(jfFmStr, 0, 59, 50),
+        jf_stop_h: clampNum(jfShStr, 0, 23, 11),
+        jf_stop_m: clampNum(jfSmStr, 0, 59, 50),
+        jf_fix_adhan: cfgJfFixAdhan ? 1 : 0,
+        imsak_off: clampNum(cfgImsakOff, 5, 30, 10),
+        imsak_en: cfgImsakEn ? 1 : 0,
+      },
     };
   };
 
@@ -815,6 +857,104 @@ export function PortalWorkspaceTab({
                   </label>
                 </div>
               )}
+              <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--border, #334155)' }}>
+                <label style={{ fontWeight: 600 }}>Qori / Qiro Jum&apos;at Otomatis (2 Mode) &amp; Imsak</label>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+                    gap: 8,
+                    marginTop: 6,
+                  }}
+                >
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.82rem' }}>
+                    <span>Mode Qori Jum&apos;at</span>
+                    <select className="select" value={cfgJfMode} onChange={(e) => setCfgJfMode(e.target.value)}>
+                      <option value="0">Mati</option>
+                      <option value="1">Mode 1: Mengikuti Jadwal GPS</option>
+                      <option value="2">Mode 2: Waktu Paten / Permanen</option>
+                    </select>
+                  </label>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.82rem' }}>
+                    <span>Durasi Qori (mnt sblm selesai)</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={120}
+                      className="input"
+                      value={cfgJfLead}
+                      onChange={(e) => setCfgJfLead(e.target.value)}
+                    />
+                  </label>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.82rem' }}>
+                    <span>Track Qori Jum&apos;at</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={99}
+                      className="input"
+                      value={cfgJfTrk}
+                      onChange={(e) => setCfgJfTrk(e.target.value)}
+                    />
+                  </label>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.82rem' }}>
+                    <span>Offset Imsak (mnt sblm Subuh)</span>
+                    <input
+                      type="number"
+                      min={5}
+                      max={30}
+                      className="input"
+                      value={cfgImsakOff}
+                      onChange={(e) => setCfgImsakOff(e.target.value)}
+                    />
+                  </label>
+                </div>
+                {cfgJfMode === '2' && (
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
+                      gap: 8,
+                      marginTop: 8,
+                    }}
+                  >
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.82rem' }}>
+                      <span>Jam Paten Jum&apos;at (11:50 / 12:00)</span>
+                      <input
+                        type="time"
+                        className="input"
+                        value={cfgJfFixTime}
+                        onChange={(e) => setCfgJfFixTime(e.target.value)}
+                      />
+                    </label>
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.82rem' }}>
+                      <span>Jam Qori Mati Otomatis</span>
+                      <input
+                        type="time"
+                        className="input"
+                        value={cfgJfStopTime}
+                        onChange={(e) => setCfgJfStopTime(e.target.value)}
+                      />
+                    </label>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: '0.82rem' }}>
+                      <input
+                        type="checkbox"
+                        checked={cfgJfFixAdhan}
+                        onChange={(e) => setCfgJfFixAdhan(e.target.checked)}
+                      />
+                      <span>Ikutkan Adzan Jum&apos;at</span>
+                    </label>
+                  </div>
+                )}
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', marginTop: 6, fontSize: '0.82rem' }}>
+                  <input
+                    type="checkbox"
+                    checked={cfgImsakEn}
+                    onChange={(e) => setCfgImsakEn(e.target.checked)}
+                  />
+                  <span>Bunyikan Audio Otomatis Saat Tiba Waktu Imsak</span>
+                </label>
+              </div>
             </div>
             <div className="stat-chip stack" style={{ gap: 8, padding: '10px 12px' }}>
               <div className="row between" style={{ flexWrap: 'wrap', gap: 6 }}>

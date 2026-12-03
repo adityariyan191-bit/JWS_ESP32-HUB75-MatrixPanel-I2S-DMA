@@ -140,6 +140,19 @@ class JwsProtocol {
   static String setBrightness(int val) => 'YBL${val.clamp(0, 255)}';
   static String setDisplayMode(int mode) => 'YMD${mode.clamp(0, 9)}';
   static String setAutoModeCycleSeconds(int seconds) => 'YAD|${seconds.clamp(3, 86400)}';
+  static String setJumatQoriSchedule({
+    required int mode,
+    required int trackStart,
+    required int trackEnd,
+    required int leadMinutes,
+    required int fixedHour,
+    required int fixedMinute,
+    required int stopHour,
+    required int stopMinute,
+    required bool fixedAdhan,
+    required bool loopPlayback,
+  }) =>
+      'YJQ|${mode.clamp(0, 2)}|${trackStart.clamp(1, 99)}|${trackEnd.clamp(0, 99)}|${leadMinutes.clamp(1, 120)}|${fixedHour.clamp(0, 23)}|${fixedMinute.clamp(0, 59)}|${stopHour.clamp(0, 23)}|${stopMinute.clamp(0, 59)}|${fixedAdhan ? 1 : 0}|${loopPlayback ? 1 : 0}';
   static String setNightSchedule({
     required bool enabled,
     required int startHour,

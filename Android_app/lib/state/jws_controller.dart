@@ -9,6 +9,7 @@ import '../models/jws_models.dart';
 import '../services/jws_client.dart';
 import '../services/jws_protocol.dart';
 import '../services/platform_bridge.dart';
+import '../utils/prayer_calculator.dart';
 
 class JwsController extends ChangeNotifier {
   static const String _ipKey = 'jws_ip_address';
@@ -49,6 +50,9 @@ class JwsController extends ChangeNotifier {
   bool _isBusy = false;
   String? _lastError;
   DateTime? _lastIqomahSaved;
+  double _lastDeclinationDeg = 0.0;
+  String _detectedCity = '';
+  double? _movedDistanceKm;
 
   JwsSettings _settings = const JwsSettings();
   JwsAudioSettings _audio = JwsAudioSettings.defaults();
@@ -101,6 +105,9 @@ class JwsController extends ChangeNotifier {
   bool get isBusy => _isBusy;
   String? get lastError => _lastError;
   DateTime? get lastIqomahSaved => _lastIqomahSaved;
+  double get lastDeclinationDeg => _lastDeclinationDeg;
+  String get detectedCity => _detectedCity;
+  double? get movedDistanceKm => _movedDistanceKm;
 
   JwsSettings get settings => _settings;
   JwsAudioSettings get audio => _audio;
@@ -133,8 +140,8 @@ class JwsController extends ChangeNotifier {
     client.port = _port;
 
     final appInfo = await platform.getAppVersionInfo();
-    _appVersion = appInfo['versionName']?.toString() ?? '1.3.14';
-    _appVersionCode = (appInfo['versionCode'] as num?)?.toInt() ?? 19;
+    _appVersion = appInfo['versionName']?.toString() ?? '1.3.15';
+    _appVersionCode = (appInfo['versionCode'] as num?)?.toInt() ?? 20;
 
     final rawWifi = _prefs.getString(_wifiPwKey);
     if (rawWifi != null && rawWifi.isNotEmpty) {
@@ -284,6 +291,23 @@ class JwsController extends ChangeNotifier {
     if (_isConnected && !_isWifiConnected) {
       _isWifiConnected = true;
     }
+    if (anyOk && await platform.hasLocationPermission()) {
+      try {
+        final loc = await platform.getLocation();
+        if (loc != null) {
+          _lastDeclinationDeg = loc.declinationDeg;
+          final km = PrayerCalculator.distanceKm(
+            loc.latitude,
+            loc.longitude,
+            _settings.latitude,
+            _settings.longitude,
+          );
+          _movedDistanceKm = km > 5.0 ? km : 0.0;
+        }
+      } catch (_) {
+        // Deteksi perpindahan opsional; abaikan bila GPS mati
+      }
+    }
     notifyListeners();
     return _isConnected;
   }
@@ -334,7 +358,10 @@ class JwsController extends ChangeNotifier {
     }
   }
 
-  Future<GeoLocationData?> updateGpsCoordinates({bool sendToDevice = true}) async {
+  Future<GeoLocationData?> updateGpsCoordinates({
+    bool sendToDevice = true,
+    bool autoTimezone = false,
+  }) async {
     _setBusy(true);
     try {
       final granted = await platform.requestPermissions();
@@ -343,16 +370,26 @@ class JwsController extends ChangeNotifier {
       }
       final loc = await platform.getLocation();
       if (loc == null) return null;
+      _lastDeclinationDeg = loc.declinationDeg;
+      _movedDistanceKm = 0.0;
+      final city = await platform.getCityName(loc.latitude, loc.longitude);
+      _detectedCity = city.trim().isNotEmpty
+          ? city.trim()
+          : PrayerCalculator.nearestIndonesianCity(loc.latitude, loc.longitude);
+      final tzInfo = PrayerCalculator.detectIndonesiaTimezone(loc.longitude, loc.latitude);
+      final nextTz = autoTimezone ? tzInfo.offset : _settings.timezone;
       _settings = _settings.copyWith(
         latitude: loc.latitude,
         longitude: loc.longitude,
         altitude: loc.altitude,
+        timezone: nextTz,
       );
       if (sendToDevice && canSync) {
         await client.saveSettings({
           'latitude': loc.latitude,
           'longitude': loc.longitude,
           'altitude': loc.altitude,
+          if (autoTimezone) 'zonawaktu': nextTz,
         });
       }
       notifyListeners();
@@ -360,6 +397,24 @@ class JwsController extends ChangeNotifier {
     } finally {
       _setBusy(false);
     }
+  }
+
+  /// GPS Multifungsi 1-ketuk: koordinat presisi, auto WIB/WITA/WIT, nama wilayah, deklinasi Kiblat & RTC.
+  Future<({GeoLocationData location, String city, String timezoneLabel})?> syncGpsMultifungsi({
+    bool autoTimezone = true,
+    bool syncRtc = true,
+  }) async {
+    final loc = await updateGpsCoordinates(
+      sendToDevice: true,
+      autoTimezone: autoTimezone,
+    );
+    if (loc == null) return null;
+    if (syncRtc && canSync) {
+      await client.sendCommand(JwsProtocol.setDateTime(DateTime.now()));
+    }
+    final tzInfo = PrayerCalculator.detectIndonesiaTimezone(loc.longitude, loc.latitude);
+    final label = autoTimezone ? tzInfo.label : 'UTC+${_settings.timezone.toStringAsFixed(0)}';
+    return (location: loc, city: _detectedCity, timezoneLabel: label);
   }
 
   Future<void> setBrightness(int value) async {
@@ -640,6 +695,10 @@ class JwsController extends ChangeNotifier {
           autoOta: _deviceInfo.autoOta,
           staConnected: _deviceInfo.staConnected,
           nightModeActive: _deviceInfo.nightModeActive,
+          audioState: _deviceInfo.audioState,
+          audioTrack: _deviceInfo.audioTrack,
+          relayOn: _deviceInfo.relayOn,
+          jfActive: _deviceInfo.jfActive,
           hijriStr: _deviceInfo.hijriStr,
           jawaStr: _deviceInfo.jawaStr,
         );
@@ -846,7 +905,24 @@ class JwsController extends ChangeNotifier {
   Future<void> saveAudioSettings(JwsAudioSettings updated) async {
     _setBusy(true);
     try {
-      await client.saveAudio(updated);
+      try {
+        await client.saveAudio(updated);
+      } catch (_) {
+        await client.sendCommand(
+          JwsProtocol.setJumatQoriSchedule(
+            mode: updated.jfMode,
+            trackStart: updated.jfTrk,
+            trackEnd: updated.jfTrkEnd,
+            leadMinutes: updated.jfLeadMin,
+            fixedHour: updated.jfFixHour,
+            fixedMinute: updated.jfFixMinute,
+            stopHour: updated.jfStopHour,
+            stopMinute: updated.jfStopMinute,
+            fixedAdhan: updated.jfFixAdhan,
+            loopPlayback: updated.jfLoop,
+          ),
+        );
+      }
       _audio = updated;
       notifyListeners();
     } finally {

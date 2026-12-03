@@ -326,8 +326,10 @@ class JumatPasaranDuty {
 class PrayerAudioConfig {
   final int qTrk;
   final bool qEn;
+  final int qLeadMin;
   final int tTrk;
   final bool tEn;
+  final int tLeadMin;
   final int aTrk;
   final bool aEn;
   final int iTrk;
@@ -336,8 +338,10 @@ class PrayerAudioConfig {
   const PrayerAudioConfig({
     this.qTrk = 1,
     this.qEn = false,
+    this.qLeadMin = 0,
     this.tTrk = 2,
     this.tEn = false,
+    this.tLeadMin = 0,
     this.aTrk = 3,
     this.aEn = true,
     this.iTrk = 4,
@@ -347,8 +351,10 @@ class PrayerAudioConfig {
   PrayerAudioConfig copyWith({
     int? qTrk,
     bool? qEn,
+    int? qLeadMin,
     int? tTrk,
     bool? tEn,
+    int? tLeadMin,
     int? aTrk,
     bool? aEn,
     int? iTrk,
@@ -357,8 +363,10 @@ class PrayerAudioConfig {
     return PrayerAudioConfig(
       qTrk: qTrk ?? this.qTrk,
       qEn: qEn ?? this.qEn,
+      qLeadMin: qLeadMin ?? this.qLeadMin,
       tTrk: tTrk ?? this.tTrk,
       tEn: tEn ?? this.tEn,
+      tLeadMin: tLeadMin ?? this.tLeadMin,
       aTrk: aTrk ?? this.aTrk,
       aEn: aEn ?? this.aEn,
       iTrk: iTrk ?? this.iTrk,
@@ -386,6 +394,27 @@ class JwsAudioSettings {
   final int scTrk;
   final bool scEn;
   final int volume;
+  // Ekstensi: Imsak, Qori Jumat 2 Mode, Pengaman Relay & DND Malam
+  final int imsakOffsetMin;
+  final bool imsakEn;
+  final int imsakTrk;
+  final int imsakLeadMin;
+  final bool imsakBeep;
+  final int jfMode; // 0=Mati, 1=Ikuti Jadwal GPS, 2=Paten/Permanen
+  final int jfTrk;
+  final int jfTrkEnd;
+  final int jfLeadMin;
+  final int jfFixHour;
+  final int jfFixMinute;
+  final int jfStopHour;
+  final int jfStopMinute;
+  final bool jfFixAdhan;
+  final bool jfLoop;
+  final int relayWarmupDs; // x100ms (0..50, bawaan 15 = 1500ms)
+  final bool dndNight;
+  final bool aBeep;
+  final bool iBeep;
+  final int sunnahBeep; // bit0=Terbit, bit1=Dhuha
 
   const JwsAudioSettings({
     required this.prayers,
@@ -398,6 +427,26 @@ class JwsAudioSettings {
     this.scTrk = 1,
     this.scEn = false,
     this.volume = 20,
+    this.imsakOffsetMin = 10,
+    this.imsakEn = false,
+    this.imsakTrk = 5,
+    this.imsakLeadMin = 0,
+    this.imsakBeep = true,
+    this.jfMode = 1,
+    this.jfTrk = 1,
+    this.jfTrkEnd = 0,
+    this.jfLeadMin = 60,
+    this.jfFixHour = 11,
+    this.jfFixMinute = 50,
+    this.jfStopHour = 11,
+    this.jfStopMinute = 50,
+    this.jfFixAdhan = true,
+    this.jfLoop = true,
+    this.relayWarmupDs = 15,
+    this.dndNight = false,
+    this.aBeep = true,
+    this.iBeep = true,
+    this.sunnahBeep = 0,
   });
 
   factory JwsAudioSettings.defaults() => JwsAudioSettings(
@@ -415,6 +464,26 @@ class JwsAudioSettings {
     int? scTrk,
     bool? scEn,
     int? volume,
+    int? imsakOffsetMin,
+    bool? imsakEn,
+    int? imsakTrk,
+    int? imsakLeadMin,
+    bool? imsakBeep,
+    int? jfMode,
+    int? jfTrk,
+    int? jfTrkEnd,
+    int? jfLeadMin,
+    int? jfFixHour,
+    int? jfFixMinute,
+    int? jfStopHour,
+    int? jfStopMinute,
+    bool? jfFixAdhan,
+    bool? jfLoop,
+    int? relayWarmupDs,
+    bool? dndNight,
+    bool? aBeep,
+    bool? iBeep,
+    int? sunnahBeep,
   }) {
     return JwsAudioSettings(
       prayers: prayers ?? this.prayers,
@@ -427,6 +496,26 @@ class JwsAudioSettings {
       scTrk: scTrk ?? this.scTrk,
       scEn: scEn ?? this.scEn,
       volume: volume ?? this.volume,
+      imsakOffsetMin: imsakOffsetMin ?? this.imsakOffsetMin,
+      imsakEn: imsakEn ?? this.imsakEn,
+      imsakTrk: imsakTrk ?? this.imsakTrk,
+      imsakLeadMin: imsakLeadMin ?? this.imsakLeadMin,
+      imsakBeep: imsakBeep ?? this.imsakBeep,
+      jfMode: jfMode ?? this.jfMode,
+      jfTrk: jfTrk ?? this.jfTrk,
+      jfTrkEnd: jfTrkEnd ?? this.jfTrkEnd,
+      jfLeadMin: jfLeadMin ?? this.jfLeadMin,
+      jfFixHour: jfFixHour ?? this.jfFixHour,
+      jfFixMinute: jfFixMinute ?? this.jfFixMinute,
+      jfStopHour: jfStopHour ?? this.jfStopHour,
+      jfStopMinute: jfStopMinute ?? this.jfStopMinute,
+      jfFixAdhan: jfFixAdhan ?? this.jfFixAdhan,
+      jfLoop: jfLoop ?? this.jfLoop,
+      relayWarmupDs: relayWarmupDs ?? this.relayWarmupDs,
+      dndNight: dndNight ?? this.dndNight,
+      aBeep: aBeep ?? this.aBeep,
+      iBeep: iBeep ?? this.iBeep,
+      sunnahBeep: sunnahBeep ?? this.sunnahBeep,
     );
   }
 
@@ -435,13 +524,15 @@ class JwsAudioSettings {
     for (int i = 0; i < 5; i++) {
       list.add(
         PrayerAudioConfig(
-          qTrk: ((json['q${i}_trk'] as num?)?.toInt() ?? 1).clamp(1, 20),
+          qTrk: ((json['q${i}_trk'] as num?)?.toInt() ?? 1).clamp(1, 99),
           qEn: ((json['q${i}_en'] as num?)?.toInt() ?? 0) == 1,
-          tTrk: ((json['t${i}_trk'] as num?)?.toInt() ?? 2).clamp(1, 20),
+          qLeadMin: ((json['q${i}_lead'] as num?)?.toInt() ?? 0).clamp(0, 60),
+          tTrk: ((json['t${i}_trk'] as num?)?.toInt() ?? 2).clamp(1, 99),
           tEn: ((json['t${i}_en'] as num?)?.toInt() ?? 0) == 1,
-          aTrk: ((json['a${i}_trk'] as num?)?.toInt() ?? 3).clamp(1, 20),
+          tLeadMin: ((json['t${i}_lead'] as num?)?.toInt() ?? 0).clamp(0, 30),
+          aTrk: ((json['a${i}_trk'] as num?)?.toInt() ?? 3).clamp(1, 99),
           aEn: ((json['a${i}_en'] as num?)?.toInt() ?? 1) == 1,
-          iTrk: ((json['i${i}_trk'] as num?)?.toInt() ?? 4).clamp(1, 20),
+          iTrk: ((json['i${i}_trk'] as num?)?.toInt() ?? 4).clamp(1, 99),
           iEn: ((json['i${i}_en'] as num?)?.toInt() ?? 1) == 1,
         ),
       );
@@ -450,13 +541,33 @@ class JwsAudioSettings {
       prayers: list,
       alH: ((json['al_h'] as num?)?.toInt() ?? 4).clamp(0, 23),
       alM: ((json['al_m'] as num?)?.toInt() ?? 0).clamp(0, 59),
-      alTrk: ((json['al_trk'] as num?)?.toInt() ?? 1).clamp(1, 20),
+      alTrk: ((json['al_trk'] as num?)?.toInt() ?? 1).clamp(1, 99),
       alEn: ((json['al_en'] as num?)?.toInt() ?? 0) == 1,
       scH: ((json['sc_h'] as num?)?.toInt() ?? 6).clamp(0, 23),
       scM: ((json['sc_m'] as num?)?.toInt() ?? 0).clamp(0, 59),
-      scTrk: ((json['sc_trk'] as num?)?.toInt() ?? 1).clamp(1, 20),
+      scTrk: ((json['sc_trk'] as num?)?.toInt() ?? 1).clamp(1, 99),
       scEn: ((json['sc_en'] as num?)?.toInt() ?? 0) == 1,
       volume: ((json['audio_vol'] as num?)?.toInt() ?? 20).clamp(0, 30),
+      imsakOffsetMin: ((json['imsak_off'] as num?)?.toInt() ?? 10).clamp(5, 30),
+      imsakEn: ((json['imsak_en'] as num?)?.toInt() ?? 0) == 1,
+      imsakTrk: ((json['imsak_trk'] as num?)?.toInt() ?? 5).clamp(1, 99),
+      imsakLeadMin: ((json['imsak_lead'] as num?)?.toInt() ?? 0).clamp(0, 60),
+      imsakBeep: ((json['imsak_beep'] as num?)?.toInt() ?? 1) == 1,
+      jfMode: ((json['jf_mode'] as num?)?.toInt() ?? 1).clamp(0, 2),
+      jfTrk: ((json['jf_trk'] as num?)?.toInt() ?? 1).clamp(1, 99),
+      jfTrkEnd: ((json['jf_trk_end'] as num?)?.toInt() ?? 0).clamp(0, 99),
+      jfLeadMin: ((json['jf_lead'] as num?)?.toInt() ?? 60).clamp(1, 120),
+      jfFixHour: ((json['jf_fix_h'] as num?)?.toInt() ?? 11).clamp(0, 23),
+      jfFixMinute: ((json['jf_fix_m'] as num?)?.toInt() ?? 50).clamp(0, 59),
+      jfStopHour: ((json['jf_stop_h'] as num?)?.toInt() ?? 11).clamp(0, 23),
+      jfStopMinute: ((json['jf_stop_m'] as num?)?.toInt() ?? 50).clamp(0, 59),
+      jfFixAdhan: ((json['jf_fix_adhan'] as num?)?.toInt() ?? 1) == 1,
+      jfLoop: ((json['jf_loop'] as num?)?.toInt() ?? 1) == 1,
+      relayWarmupDs: ((json['relay_warmup_ds'] as num?)?.toInt() ?? 15).clamp(0, 50),
+      dndNight: ((json['dnd_night'] as num?)?.toInt() ?? 0) == 1,
+      aBeep: ((json['a_beep'] as num?)?.toInt() ?? 1) == 1,
+      iBeep: ((json['i_beep'] as num?)?.toInt() ?? 1) == 1,
+      sunnahBeep: ((json['sunnah_beep'] as num?)?.toInt() ?? 0).clamp(0, 3),
     );
   }
 
@@ -471,13 +582,35 @@ class JwsAudioSettings {
       'sc_trk': scTrk,
       'sc_en': scEn ? 1 : 0,
       'audio_vol': volume,
+      'imsak_off': imsakOffsetMin,
+      'imsak_en': imsakEn ? 1 : 0,
+      'imsak_trk': imsakTrk,
+      'imsak_lead': imsakLeadMin,
+      'imsak_beep': imsakBeep ? 1 : 0,
+      'jf_mode': jfMode,
+      'jf_trk': jfTrk,
+      'jf_trk_end': jfTrkEnd,
+      'jf_lead': jfLeadMin,
+      'jf_fix_h': jfFixHour,
+      'jf_fix_m': jfFixMinute,
+      'jf_stop_h': jfStopHour,
+      'jf_stop_m': jfStopMinute,
+      'jf_fix_adhan': jfFixAdhan ? 1 : 0,
+      'jf_loop': jfLoop ? 1 : 0,
+      'relay_warmup_ds': relayWarmupDs,
+      'dnd_night': dndNight ? 1 : 0,
+      'a_beep': aBeep ? 1 : 0,
+      'i_beep': iBeep ? 1 : 0,
+      'sunnah_beep': sunnahBeep,
     };
     for (int i = 0; i < 5 && i < prayers.length; i++) {
       final p = prayers[i];
       map['q${i}_trk'] = p.qTrk;
       map['q${i}_en'] = p.qEn ? 1 : 0;
+      map['q${i}_lead'] = p.qLeadMin;
       map['t${i}_trk'] = p.tTrk;
       map['t${i}_en'] = p.tEn ? 1 : 0;
+      map['t${i}_lead'] = p.tLeadMin;
       map['a${i}_trk'] = p.aTrk;
       map['a${i}_en'] = p.aEn ? 1 : 0;
       map['i${i}_trk'] = p.iTrk;
@@ -1165,6 +1298,10 @@ class JwsDeviceInfo {
   final String hijriStr;
   final String jawaStr;
   final bool nightModeActive;
+  final int audioState; // 0=IDLE..10=MANUAL
+  final int audioTrack;
+  final bool relayOn;
+  final bool jfActive;
 
   const JwsDeviceInfo({
     this.version = 'v1.6.0',
@@ -1193,6 +1330,10 @@ class JwsDeviceInfo {
     this.hijriStr = '',
     this.jawaStr = '',
     this.nightModeActive = false,
+    this.audioState = 0,
+    this.audioTrack = 0,
+    this.relayOn = false,
+    this.jfActive = false,
   });
 
   String get formattedUptime {
@@ -1235,6 +1376,12 @@ class JwsDeviceInfo {
         jawaStr: json['j_str']?.toString() ?? '',
         nightModeActive: json['night_active'] == true ||
             ((json['night_active'] as num?)?.toInt() ?? 0) == 1,
+        audioState: (json['audio_state'] as num?)?.toInt() ?? 0,
+        audioTrack: (json['audio_trk'] as num?)?.toInt() ?? 0,
+        relayOn: json['relay_on'] == true ||
+            ((json['relay_on'] as num?)?.toInt() ?? 0) == 1,
+        jfActive: json['jf_active'] == true ||
+            ((json['jf_active'] as num?)?.toInt() ?? 0) == 1,
       );
 }
 

@@ -1,6 +1,7 @@
 #include "storage_manager.h"
 #include "Bagian_Remot_Wifi.h"
 #include "Definition.h"
+#include "PRayer.h"
 #include "Tampilan.h"
 #include "gpio_switch.h"
 #include "license_manager.h"
@@ -313,8 +314,79 @@ static const AudioScalarField kAudioScalars[9] = {
     {"audio_vol", &AudioConfig::vol},
 };
 
+struct ExtAudioField {
+  const char *key;
+  uint8_t AudioExtConfig::*ptr;
+  uint8_t minVal;
+  uint8_t maxVal;
+};
+
+static const ExtAudioField kExtAudioFields[20] = {
+    {"imsak_off", &AudioExtConfig::imsak_off, 5, 30},
+    {"imsak_en", &AudioExtConfig::imsak_en, 0, 1},
+    {"imsak_trk", &AudioExtConfig::imsak_trk, 1, 99},
+    {"imsak_lead", &AudioExtConfig::imsak_lead, 0, 60},
+    {"imsak_beep", &AudioExtConfig::imsak_beep, 0, 1},
+    {"jf_mode", &AudioExtConfig::jf_mode, 0, 2},
+    {"jf_trk", &AudioExtConfig::jf_trk, 1, 99},
+    {"jf_trk_end", &AudioExtConfig::jf_trk_end, 0, 99},
+    {"jf_lead", &AudioExtConfig::jf_lead, 1, 120},
+    {"jf_fix_h", &AudioExtConfig::jf_fix_h, 0, 23},
+    {"jf_fix_m", &AudioExtConfig::jf_fix_m, 0, 59},
+    {"jf_stop_h", &AudioExtConfig::jf_stop_h, 0, 23},
+    {"jf_stop_m", &AudioExtConfig::jf_stop_m, 0, 59},
+    {"jf_fix_adhan", &AudioExtConfig::jf_fix_adhan, 0, 1},
+    {"jf_loop", &AudioExtConfig::jf_loop, 0, 1},
+    {"relay_warmup_ds", &AudioExtConfig::warmup_ds, 0, 50},
+    {"dnd_night", &AudioExtConfig::dnd_night, 0, 1},
+    {"a_beep", &AudioExtConfig::a_beep, 0, 1},
+    {"i_beep", &AudioExtConfig::i_beep, 0, 1},
+    {"sunnah_beep", &AudioExtConfig::sunnah_beep, 0, 3},
+};
+
+void setDefaultAudioExt() {
+  memset(&PrmAudioExt, 0, sizeof(PrmAudioExt));
+  PrmAudioExt.ver = 1;
+  PrmAudioExt.imsak_off = 10;
+  PrmAudioExt.imsak_trk = 5;
+  PrmAudioExt.imsak_beep = 1;
+  PrmAudioExt.jf_mode = 1;
+  PrmAudioExt.jf_trk = 1;
+  PrmAudioExt.jf_lead = 60;
+  PrmAudioExt.jf_fix_h = 11;
+  PrmAudioExt.jf_fix_m = 50;
+  PrmAudioExt.jf_stop_h = 11;
+  PrmAudioExt.jf_stop_m = 50;
+  PrmAudioExt.jf_fix_adhan = 1;
+  PrmAudioExt.jf_loop = 1;
+  PrmAudioExt.warmup_ds = 15;
+  PrmAudioExt.a_beep = 1;
+  PrmAudioExt.i_beep = 1;
+}
+
+void saveAudioExtToEeprom(bool commitNow) {
+  PrmAudioExt.ver = 1;
+  EEPROM.write(981, 0xA7);
+  EEPROM.put(982, PrmAudioExt);
+  if (commitNow) EEPROM.commit();
+}
+
+void loadAudioExtFromEeprom() {
+  if (EEPROM.read(981) != 0xA7) {
+    setDefaultAudioExt();
+    saveAudioExtToEeprom(true);
+    return;
+  }
+  EEPROM.get(982, PrmAudioExt);
+  if (PrmAudioExt.ver != 1 || PrmAudioExt.imsak_off < 5 || PrmAudioExt.imsak_off > 30 ||
+      PrmAudioExt.jf_mode > 2 || PrmAudioExt.jf_lead == 0 || PrmAudioExt.jf_lead > 120) {
+    setDefaultAudioExt();
+    saveAudioExtToEeprom(true);
+  }
+}
+
 void populateAudioJson(JsonObject obj) {
-  char k[10];
+  char k[12];
   for (int i = 0; i < 5; i++) {
     for (const auto &c : kPrayerAudioCols) {
       snprintf(k, sizeof(k), "%c%d_trk", c.pfx, i);
@@ -322,14 +394,21 @@ void populateAudioJson(JsonObject obj) {
       snprintf(k, sizeof(k), "%c%d_en", c.pfx, i);
       obj[k] = PrmAudio.prayers[i].*(c.en);
     }
+    snprintf(k, sizeof(k), "q%d_lead", i);
+    obj[k] = PrmAudioExt.q_lead[i];
+    snprintf(k, sizeof(k), "t%d_lead", i);
+    obj[k] = PrmAudioExt.t_lead[i];
   }
   for (const auto &f : kAudioScalars) {
     obj[f.key] = PrmAudio.*(f.ptr);
   }
+  for (const auto &ef : kExtAudioFields) {
+    obj[ef.key] = PrmAudioExt.*(ef.ptr);
+  }
 }
 
 void applyAudioJson(JsonObjectConst obj) {
-  char k[10];
+  char k[12];
   for (int i = 0; i < 5; i++) {
     for (const auto &c : kPrayerAudioCols) {
       snprintf(k, sizeof(k), "%c%d_trk", c.pfx, i);
@@ -337,9 +416,18 @@ void applyAudioJson(JsonObjectConst obj) {
       snprintf(k, sizeof(k), "%c%d_en", c.pfx, i);
       if (obj.containsKey(k)) PrmAudio.prayers[i].*(c.en) = (uint8_t)obj[k];
     }
+    snprintf(k, sizeof(k), "q%d_lead", i);
+    if (obj.containsKey(k)) PrmAudioExt.q_lead[i] = (uint8_t)constrain(obj[k].as<int>(), 0, 60);
+    snprintf(k, sizeof(k), "t%d_lead", i);
+    if (obj.containsKey(k)) PrmAudioExt.t_lead[i] = (uint8_t)constrain(obj[k].as<int>(), 0, 30);
   }
   for (const auto &f : kAudioScalars) {
     if (obj.containsKey(f.key)) PrmAudio.*(f.ptr) = obj[f.key];
+  }
+  for (const auto &ef : kExtAudioFields) {
+    if (obj.containsKey(ef.key)) {
+      PrmAudioExt.*(ef.ptr) = (uint8_t)constrain(obj[ef.key].as<int>(), (int)ef.minVal, (int)ef.maxVal);
+    }
   }
 }
 
@@ -1012,6 +1100,8 @@ bool applyJsonSettingsPatch(
   if (doc["audio"].is<JsonObjectConst>()) {
     applyAudioJson(doc["audio"].as<JsonObjectConst>());
     EEPROM.put(1100, PrmAudio);
+    saveAudioExtToEeprom(false);
+    sholatCal();
   }
 
   bool apSsidDiubahEksplisit = false;
@@ -1187,6 +1277,8 @@ void loadDefaultConfig() {
   EEPROM.write(973, 4);
   EEPROM.write(974, 0);
   EEPROM.write(975, 0xA5);
+  setDefaultAudioExt();
+  saveAudioExtToEeprom(false);
   EEPROM.commit();
   SavePrm();
   WifiCreds wc;
@@ -1217,6 +1309,7 @@ bool loadJwsConfig() {
       EEPROM.get(976, autoSec);
       setAutoModeCycleSeconds(autoSec);
     }
+    loadAudioExtFromEeprom();
     return saveJwsConfigToLittleFs();
   }
 

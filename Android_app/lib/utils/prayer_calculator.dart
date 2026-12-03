@@ -187,6 +187,10 @@ class PrayerCalculator {
     double altitude = 10.0,
     double timezone = 7.0,
     int ihyati = 2,
+    int imsakOffsetMinutes = 10,
+    bool useFixedJumat = false,
+    int fixedJumatHour = 11,
+    int fixedJumatMinute = 50,
     int kSubuh = 0,
     int kDzuhur = 0,
     int kAshar = 0,
@@ -199,7 +203,11 @@ class PrayerCalculator {
     final eqt = _equationOfTime(ejd);
     final baseTime = _fixHour(12.0 + timezone - (longitude / 15.0) - eqt);
 
-    final dzuhur = baseTime + (ihyati + kDzuhur) / 60.0;
+    var dzuhur = baseTime + (ihyati + kDzuhur) / 60.0;
+    final isFridayFixed = useFixedJumat && date.weekday == DateTime.friday;
+    if (isFridayFixed) {
+      dzuhur = (fixedJumatHour.clamp(0, 23) + fixedJumatMinute.clamp(0, 59) / 60.0);
+    }
 
     final alfaAshar = _r2d(-math.atan(1.0 / (1.0 + math.tan(_d2r((latitude - decl).abs())))));
     final ashar = baseTime + _hourAngle(alfaAshar, decl, latitude) + (ihyati + kAshar) / 60.0;
@@ -211,7 +219,7 @@ class PrayerCalculator {
 
     final isya = baseTime + _hourAngle(18.0, decl, latitude) + (ihyati + kIsya) / 60.0;
     final subuh = baseTime - _hourAngle(20.0, decl, latitude) + (ihyati + kSubuh) / 60.0;
-    final imsak = subuh - 10.0 / 60.0;
+    final imsak = subuh - (imsakOffsetMinutes.clamp(5, 30)) / 60.0;
 
     final now = nowOverride ?? DateTime.now();
     final targetDay = DateTime(date.year, date.month, date.day);
@@ -223,7 +231,7 @@ class PrayerCalculator {
       ('Imsak', imsak, false),
       ('Subuh', subuh, true),
       ('Terbit', terbit, false),
-      ('Dzuhur', dzuhur, true),
+      (date.weekday == DateTime.friday ? "Jum'at" : 'Dzuhur', dzuhur, true),
       ('Ashar', ashar, true),
       ('Maghrib', maghrib, true),
       ('Isya', isya, true),
@@ -269,6 +277,10 @@ class PrayerCalculator {
     double altitude = 10.0,
     double timezone = 7.0,
     int ihyati = 2,
+    int imsakOffsetMinutes = 10,
+    bool useFixedJumat = false,
+    int fixedJumatHour = 11,
+    int fixedJumatMinute = 50,
     int kSubuh = 0,
     int kDzuhur = 0,
     int kAshar = 0,
@@ -282,6 +294,10 @@ class PrayerCalculator {
       altitude: altitude,
       timezone: timezone,
       ihyati: ihyati,
+      imsakOffsetMinutes: imsakOffsetMinutes,
+      useFixedJumat: useFixedJumat,
+      fixedJumatHour: fixedJumatHour,
+      fixedJumatMinute: fixedJumatMinute,
       kSubuh: kSubuh,
       kDzuhur: kDzuhur,
       kAshar: kAshar,
@@ -412,6 +428,64 @@ class PrayerCalculator {
             math.sin(dLon / 2);
     final c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a));
     return earthRadiusKm * c;
+  }
+
+  /// Menghitung jarak lingkaran besar (km) antara dua koordinat GPS untuk deteksi perpindahan lokasi.
+  static double distanceKm(double lat1, double lon1, double lat2, double lon2) {
+    const earthRadiusKm = 6371.0;
+    final dLat = _d2r(lat2 - lat1);
+    final dLon = _d2r(lon2 - lon1);
+    final a = math.sin(dLat / 2) * math.sin(dLat / 2) +
+        math.cos(_d2r(lat1)) * math.cos(_d2r(lat2)) * math.sin(dLon / 2) * math.sin(dLon / 2);
+    return earthRadiusKm * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a));
+  }
+
+  /// Mendeteksi zona waktu resmi Indonesia (WIB UTC+7, WITA UTC+8, WIT UTC+9) secara luring dari GPS.
+  static ({double offset, String label}) detectIndonesiaTimezone(
+    double longitude, [
+    double latitude = 0.0,
+  ]) {
+    if (longitude >= 125.0) return (offset: 9.0, label: 'WIT (UTC+9)');
+    if (longitude >= 114.6 || (latitude <= -7.9 && longitude >= 114.43)) {
+      return (offset: 8.0, label: 'WITA (UTC+8)');
+    }
+    return (offset: 7.0, label: 'WIB (UTC+7)');
+  }
+
+  /// Mencari kota referensi Indonesia terdekat secara luring bila Geocoder tidak tersedia.
+  static String nearestIndonesianCity(double lat, double lon) {
+    const anchors = <(String, double, double)>[
+      ('Banda Aceh', 5.55, 95.32),
+      ('Medan', 3.59, 98.67),
+      ('Padang', -0.95, 100.35),
+      ('Pekanbaru', 0.51, 101.45),
+      ('Palembang', -2.99, 104.76),
+      ('Bandar Lampung', -5.45, 105.27),
+      ('Jakarta', -6.20, 106.85),
+      ('Bandung', -6.91, 107.61),
+      ('Semarang', -6.97, 110.42),
+      ('Yogyakarta', -7.80, 110.36),
+      ('Surabaya', -7.25, 112.75),
+      ('Malang', -7.98, 112.63),
+      ('Denpasar', -8.65, 115.22),
+      ('Pontianak', -0.02, 109.34),
+      ('Banjarmasin', -3.32, 114.59),
+      ('Samarinda', -0.50, 117.15),
+      ('Makassar', -5.14, 119.41),
+      ('Manado', 1.48, 124.84),
+      ('Ambon', -3.70, 128.18),
+      ('Jayapura', -2.53, 140.72),
+    ];
+    var bestCity = anchors.first.$1;
+    var bestDist = double.infinity;
+    for (final c in anchors) {
+      final d = distanceKm(lat, lon, c.$2, c.$3);
+      if (d < bestDist) {
+        bestDist = d;
+        bestCity = c.$1;
+      }
+    }
+    return bestDist <= 120.0 ? 'Sekitar $bestCity' : '${lat.toStringAsFixed(2)}, ${lon.toStringAsFixed(2)}';
   }
 
   /// Menghitung info hari Jum'at terdekat (hari ini bila Jum'at, atau Jum'at mendatang) beserta pasarannya.

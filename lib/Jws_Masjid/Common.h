@@ -76,6 +76,48 @@ struct AudioConfig {
   uint8_t res[7]; // Cadangan (reserved)
 };
 
+// Konfigurasi tambahan audio (EEPROM 981..1018): Imsak, jeda pra-adzan, Qori Jumat 2 mode, & relay
+struct AudioExtConfig {
+  uint8_t ver;            // Versi struktur (1 = aktif)
+  uint8_t imsak_off;      // Offset Imsak sebelum Subuh (5..30 menit, bawaan 10)
+  uint8_t imsak_en;       // 0|1 bunyikan audio Imsak
+  uint8_t imsak_trk;      // Track audio Imsak/Sahur (1..99, bawaan 5)
+  uint8_t imsak_lead;     // Menit murotal sahur sebelum Imsak (0..60)
+  uint8_t imsak_beep;     // 0|1 bunyikan buzzer saat Imsak
+  uint8_t q_lead[5];      // Menit mulai Murotal sebelum Adzan (0..60)
+  uint8_t t_lead[5];      // Menit mulai Tarkhim sebelum Adzan (0..30)
+  uint8_t jf_mode;        // 0=Mati, 1=Ikut Jadwal GPS, 2=Paten/Permanen
+  uint8_t jf_trk;         // Track awal Qori Jumat (1..99)
+  uint8_t jf_trk_end;     // Track akhir Qori Jumat (0 atau <=jf_trk = ulang 1 track)
+  uint8_t jf_lead;        // Durasi nyala sebelum jam selesai/Jumat (1..120 menit, bawaan 60)
+  uint8_t jf_fix_h;       // Jam paten masuk Jumat Mode 2 (bawaan 11)
+  uint8_t jf_fix_m;       // Menit paten masuk Jumat Mode 2 (bawaan 50 -> 11:50)
+  uint8_t jf_stop_h;      // Jam mati otomatis Qori Mode 2 (bawaan 11)
+  uint8_t jf_stop_m;      // Menit mati otomatis Qori Mode 2 (bawaan 50 -> 11:50)
+  uint8_t jf_fix_adhan;   // 0=Adzan ikut GPS, 1=Adzan/jadwal Jumat ikut jam paten Mode 2
+  uint8_t jf_loop;        // 0=Putar 1x, 1=Putar berkelanjutan hingga jam selesai
+  uint8_t warmup_ds;      // Jeda warmup relay sebelum play (0..50 x100ms, bawaan 15 = 1.5 detik)
+  uint8_t dnd_night;      // 0|1 senyap alarm/jadwal harian saat Mode Malam aktif
+  uint8_t a_beep;         // 0|1 buzzer saat Adzan (bawaan 1)
+  uint8_t i_beep;         // 0|1 buzzer saat akhir Iqomah (bawaan 1)
+  uint8_t sunnah_beep;    // bit0=Terbit, bit1=Dhuha beep+notifikasi
+  uint8_t res[6];         // Cadangan
+};
+
+enum JwsAudioState {
+  AUDIO_IDLE = 0,
+  AUDIO_WARMUP = 1,
+  AUDIO_QORI_JUMAT = 2,
+  AUDIO_MUROTAL = 3,
+  AUDIO_TARKHIM = 4,
+  AUDIO_ADZAN = 5,
+  AUDIO_IQOMAH = 6,
+  AUDIO_IMSAK = 7,
+  AUDIO_ALARM = 8,
+  AUDIO_JADWAL = 9,
+  AUDIO_MANUAL = 10
+};
+
 struct MessageStyle {
   uint16_t color;  // Warna RGB565
   uint8_t font;    // 0: Tahoma5, 1: Tahoma8, 2: Org01, 3: Font5x7, 4: SansTebal, 5: Condensed, 6: Roboto, 7: Serif
@@ -87,3 +129,4 @@ struct MessageStyle {
 };
 
 extern AudioConfig PrmAudio;
+extern AudioExtConfig PrmAudioExt;

@@ -171,6 +171,7 @@ uint8_t cfg_panel_scan = 0;   // 0=1/16, 1=1/8, 2=1/4, 3=1/32
 uint8_t cfg_panel_driver = 0; // 0=SHIFTREG, 1=FM6126A, 2=ICN2038S, 3=MBI5124
 
 AudioConfig PrmAudio;
+AudioExtConfig PrmAudioExt;
 int RunSel = 1;
 int RunFinish = 0;
 char imsak[6];
@@ -314,6 +315,7 @@ void loadSystemConfig() {
     EEPROM.put(1100, PrmAudio);
     EEPROM.commit();
   }
+  loadAudioExtFromEeprom();
 }
 
 bool screen_off = false;
@@ -534,43 +536,7 @@ void setup() {
 }
 
 void check_audio_timers() {
-  static uint32_t lastCheck = 0;
-  static uint16_t lastAlKey = 0xFFFF, lastScKey = 0xFFFF;
-  const uint32_t nowMs = millis();
-  if ((nowMs - lastCheck) >= 1000UL) {
-    lastCheck = nowMs;
-    const uint16_t menitKey = (uint16_t)jame * 60U + menite;
-
-    if (PrmAudio.al_en == 1 && PrmAudio.al_h == jame && PrmAudio.al_m == menite && lastAlKey != menitKey) {
-      lastAlKey = menitKey;
-      myDFPlayer.play(PrmAudio.al_trk);
-      gAlarmAudioAktif = true;
-      gAlarmAudioStartMs = nowMs;
-      if (ACTIVE_PIN.RELAY != -1) digitalWrite(ACTIVE_PIN.RELAY, HIGH);
-    }
-    if (PrmAudio.sc_en == 1 && PrmAudio.sc_h == jame && PrmAudio.sc_m == menite && lastScKey != menitKey) {
-      lastScKey = menitKey;
-      myDFPlayer.play(PrmAudio.sc_trk);
-      gAlarmAudioAktif = true;
-      gAlarmAudioStartMs = nowMs;
-      if (ACTIVE_PIN.RELAY != -1) digitalWrite(ACTIVE_PIN.RELAY, HIGH);
-    }
-  }
-
-  if (RunSel < 100) {
-    bool selesai = false;
-    if (myDFPlayer.available()) {
-      const uint8_t ev = myDFPlayer.readType();
-      if (ev == DFPlayerPlayFinished || ev == DFPlayerError) selesai = true;
-    }
-    if (gAlarmAudioAktif && ((nowMs - gAlarmAudioStartMs) >= 180000UL)) {
-      selesai = true;
-    }
-    if (selesai) {
-      gAlarmAudioAktif = false;
-      if (ACTIVE_PIN.RELAY != -1) digitalWrite(ACTIVE_PIN.RELAY, LOW);
-    }
-  }
+  updateAudioScheduler();
 }
 
 void loop() {
@@ -628,6 +594,7 @@ void loop() {
 
         drawQori(105);
         drawTarkhim(106);
+        drawImsak(107);
         drawAzzan(100);
         drawIqomah1(101);
         blinkBlock(104);
@@ -685,7 +652,7 @@ void loop() {
     RunSel = 104;
     RunFinish = 0;
   }
-  if (RunFinish == 104) {
+  if (RunFinish == 104 || RunFinish == 107) {
     RunSel = 1;
     RunFinish = 0;
   }

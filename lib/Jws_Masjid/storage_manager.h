@@ -39,6 +39,9 @@ bool validasiPinoutJws(const pin_config_t &pins, bool ketatBentrok, String &alas
 void loadHardwareConfig(uint8_t &pcbOut, pin_config_t &pinsOut);
 bool saveHardwareConfig(uint8_t pcb, const pin_config_t &pins, bool setAsDefault);
 
+void setDefaultAudioExt();
+void loadAudioExtFromEeprom();
+void saveAudioExtToEeprom(bool commitNow = true);
 void populateAudioJson(JsonObject obj);
 void applyAudioJson(JsonObjectConst obj);
 

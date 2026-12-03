@@ -8,10 +8,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.hardware.GeomagneticField
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.location.Geocoder
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -38,6 +40,7 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.FileOutputStream
 import java.net.InetAddress
+import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -89,6 +92,11 @@ class MainActivity : FlutterActivity() {
                 "getCurrentSsid" -> result.success(getCurrentSsid())
                 "discoverJws" -> discoverJws(result)
                 "getLocation" -> getCurrentLocation(result)
+                "getCityName" -> {
+                    val lat = call.argument<Double>("latitude") ?: 0.0
+                    val lon = call.argument<Double>("longitude") ?: 0.0
+                    resolveCityName(lat, lon, result)
+                }
                 "pickBinFile" -> pickBinFile(result)
                 "saveJsonFile" -> {
                     val fileName = call.argument<String>("fileName") ?: "jws_config.json"
@@ -492,11 +500,43 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun locationToMap(loc: Location): Map<String, Double> = mapOf(
-        "latitude" to loc.latitude,
-        "longitude" to loc.longitude,
-        "altitude" to loc.altitude
-    )
+    private fun locationToMap(loc: Location): Map<String, Double> {
+        val declination = try {
+            GeomagneticField(
+                loc.latitude.toFloat(),
+                loc.longitude.toFloat(),
+                loc.altitude.toFloat(),
+                System.currentTimeMillis()
+            ).declination.toDouble()
+        } catch (_: Exception) {
+            0.0
+        }
+        return mapOf(
+            "latitude" to loc.latitude,
+            "longitude" to loc.longitude,
+            "altitude" to loc.altitude,
+            "declinationDeg" to declination,
+            "accuracy" to loc.accuracy.toDouble()
+        )
+    }
+
+    private fun resolveCityName(lat: Double, lon: Double, result: MethodChannel.Result) {
+        ioExecutor.execute {
+            val city = try {
+                if (!Geocoder.isPresent()) ""
+                else {
+                    val geocoder = Geocoder(this, Locale("id", "ID"))
+                    @Suppress("DEPRECATION")
+                    val list = geocoder.getFromLocation(lat, lon, 1)
+                    val addr = list?.firstOrNull()
+                    addr?.subAdminArea ?: addr?.locality ?: addr?.adminArea ?: ""
+                }
+            } catch (_: Exception) {
+                ""
+            }
+            mainHandler.post { result.success(city) }
+        }
+    }
 
     private fun pickBinFile(result: MethodChannel.Result) {
         if (pendingFileResult != null) {

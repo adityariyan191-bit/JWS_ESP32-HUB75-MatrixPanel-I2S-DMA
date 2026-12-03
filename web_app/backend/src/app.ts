@@ -722,6 +722,17 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
     }
 
     const body = (req.body ?? {}) as Partial<PendingJwsConfig>;
+    let sanitizedAudio: Record<string, number> | undefined;
+    if (body.audio && typeof body.audio === 'object' && !Array.isArray(body.audio)) {
+      sanitizedAudio = {};
+      for (const [k, rawVal] of Object.entries(body.audio)) {
+        if (/^[a-z0-9_]{2,20}$/.test(k) && typeof rawVal === 'number' && Number.isFinite(rawVal)) {
+          sanitizedAudio[k] = Math.max(0, Math.min(255, Math.trunc(rawVal)));
+        }
+      }
+      if (Object.keys(sanitizedAudio).length === 0) sanitizedAudio = undefined;
+    }
+
     let sanitizedPins: Record<string, number> | undefined;
     if (body.pins && typeof body.pins === 'object') {
       const outputKeys = new Set([
@@ -813,6 +824,7 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
         ? { panel_driver: Math.max(0, Math.min(3, Math.trunc(body.panel_driver))) }
         : {}),
       ...(sanitizedPins && Object.keys(sanitizedPins).length > 0 ? { pins: sanitizedPins } : {}),
+      ...(sanitizedAudio ? { audio: sanitizedAudio } : {}),
       ...(typeof body.cloud_url === 'string' && body.cloud_url.trim().length > 0
         ? { cloud_url: body.cloud_url.trim().slice(0, 127) }
         : {}),
