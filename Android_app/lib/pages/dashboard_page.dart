@@ -2,13 +2,16 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../models/jws_models.dart';
 import '../state/jws_controller.dart';
 import '../theme/app_theme.dart';
 import '../utils/prayer_calculator.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/display_mode_card.dart';
 import '../widgets/jumat_schedule_card.dart';
+import '../widgets/menu_ikon_grid.dart';
 
+/// Halaman Beranda ringkas: status koneksi, jam sholat berikutnya, kontrol cepat & hub ikon.
 class DashboardPage extends StatefulWidget {
   final JwsController jws;
   final void Function(int tabIndex) onNavigate;
@@ -86,241 +89,252 @@ class _DashboardPageState extends State<DashboardPage> {
     }
   }
 
+  String _ringkasanModeTampilan(JwsSettings s) {
+    final opt = JwsDisplayModeOption.presets[s.displayMode.clamp(0, 9)];
+    final malam = s.nightModeEnabled
+        ? ' • Malam ${s.nightStartHour.toString().padLeft(2, '0')}:${s.nightStartMinute.toString().padLeft(2, '0')}-${s.nightEndHour.toString().padLeft(2, '0')}:${s.nightEndMinute.toString().padLeft(2, '0')}'
+        : '';
+    return 'Aktif: Mode ${opt.id} (${opt.label})$malam';
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: widget.jws,
       builder: (context, _) {
         final s = widget.jws.settings;
+        final status = context.statusColors;
         final brightnessVal = _pendingBrightness ?? (s.brightness / 255.0 * 100.0);
 
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            ConnectionStatusBanner(
-              jws: widget.jws,
-              onOpenWifi: () => widget.onNavigate(1),
-              onSync: _quickSync,
-            ),
-            if (widget.jws.isConnected && !widget.jws.deviceInfo.isLicensed) ...[
-              const SizedBox(height: 14),
-              SectionCard(
-                title: 'Aktivasi Lisensi Diperlukan',
-                subtitle:
-                    'Device_ID: ${widget.jws.deviceInfo.deviceId.isNotEmpty ? widget.jws.deviceInfo.deviceId : "-"}',
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    TextField(
-                      controller: _licenseCtrl,
-                      textCapitalization: TextCapitalization.characters,
-                      decoration: const InputDecoration(
-                        labelText: 'Kode Aktivasi (XXXX-XXXX-XXXX-XXXX)',
-                        hintText: '9F3A-8C12-7E4B-D091',
+            wadahKontenResponsif(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ConnectionStatusBanner(
+                    jws: widget.jws,
+                    onOpenWifi: () => widget.onNavigate(1),
+                    onSync: _quickSync,
+                  ),
+                  if (widget.jws.isConnected && !widget.jws.deviceInfo.isLicensed) ...[
+                    const SizedBox(height: 14),
+                    SectionCard(
+                      title: 'Aktivasi Lisensi Diperlukan',
+                      subtitle:
+                          'Device_ID: ${widget.jws.deviceInfo.deviceId.isNotEmpty ? widget.jws.deviceInfo.deviceId : "-"}',
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          TextField(
+                            controller: _licenseCtrl,
+                            textCapitalization: TextCapitalization.characters,
+                            decoration: const InputDecoration(
+                              labelText: 'Kode Aktivasi (XXXX-XXXX-XXXX-XXXX)',
+                              hintText: '9F3A-8C12-7E4B-D091',
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          FilledButton.icon(
+                            onPressed: widget.jws.isBusy
+                                ? null
+                                : () async {
+                                    try {
+                                      await widget.jws.activateDeviceLicense(_licenseCtrl.text);
+                                      if (context.mounted) {
+                                        _licenseCtrl.clear();
+                                        showAppSnackBar(
+                                          context,
+                                          'Lisensi aktif! JWS terbuka penuh.',
+                                          isSuccess: true,
+                                        );
+                                      }
+                                    } catch (e) {
+                                      if (context.mounted) {
+                                        showAppSnackBar(
+                                          context,
+                                          'Aktivasi gagal: $e',
+                                          isError: true,
+                                        );
+                                      }
+                                    }
+                                  },
+                            icon: const Icon(Icons.verified_user_rounded),
+                            label: const Text('Aktifkan Perangkat Sekarang'),
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 10),
-                    FilledButton.icon(
-                      onPressed: widget.jws.isBusy
-                          ? null
-                          : () async {
-                              try {
-                                await widget.jws.activateDeviceLicense(_licenseCtrl.text);
-                                if (context.mounted) {
-                                  _licenseCtrl.clear();
-                                  showAppSnackBar(
-                                    context,
-                                    'Lisensi aktif! JWS terbuka penuh.',
-                                    isSuccess: true,
-                                  );
-                                }
-                              } catch (e) {
-                                if (context.mounted) {
-                                  showAppSnackBar(context, 'Aktivasi gagal: $e', isError: true);
-                                }
-                              }
-                            },
-                      icon: const Icon(Icons.verified_user_rounded),
-                      label: const Text('Aktifkan Perangkat Sekarang'),
-                    ),
                   ],
-                ),
-              ),
-            ],
-            const SizedBox(height: 14),
-            _LiveClockCard(jws: widget.jws),
-            const SizedBox(height: 14),
-            SectionCard(
-              title: 'Kontrol Cepat Panel',
-              subtitle: 'Kontrol langsung daya, kecerahan, dan perangkat ESP32',
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    width: double.infinity,
-                    child: Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 8,
-                      runSpacing: 4,
+                  const SizedBox(height: 14),
+                  _LiveClockCard(jws: widget.jws),
+                  const SizedBox(height: 14),
+                  SectionCard(
+                    title: 'Kontrol Cepat Panel',
+                    subtitle: 'Kontrol langsung daya, kecerahan, dan perangkat ESP32',
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Kecerahan LED'),
-                        Text(
-                          (widget.jws.deviceInfo.nightModeActive || s.displayMode == 4)
-                              ? 'Mode Malam: Auto 2% (tersimpan ${brightnessVal.round()}%)'
-                              : '${brightnessVal.round()}% (${(brightnessVal * 2.55).round()})',
-                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        SizedBox(
+                          width: double.infinity,
+                          child: Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 8,
+                            runSpacing: 4,
+                            children: [
+                              const Text('Kecerahan LED'),
+                              Text(
+                                (widget.jws.deviceInfo.nightModeActive || s.displayMode == 4)
+                                    ? 'Mode Malam: Auto 2% (tersimpan ${brightnessVal.round()}%)'
+                                    : '${brightnessVal.round()}% (${(brightnessVal * 2.55).round()})',
+                                style: const TextStyle(fontWeight: FontWeight.w700),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Slider(
+                          value: brightnessVal.clamp(0, 100),
+                          min: 0,
+                          max: 100,
+                          divisions: 100,
+                          onChanged: (v) => setState(() => _pendingBrightness = v),
+                          onChangeEnd: (v) async {
+                            final raw255 = (v / 100.0 * 255.0).round().clamp(0, 255);
+                            setState(() => _pendingBrightness = null);
+                            try {
+                              await widget.jws.setBrightness(raw255);
+                              if (context.mounted) {
+                                showAppSnackBar(
+                                  context,
+                                  'Kecerahan diatur ke ${v.round()}%',
+                                  isSuccess: true,
+                                );
+                              }
+                            } catch (e) {
+                              if (context.mounted) {
+                                showAppSnackBar(
+                                  context,
+                                  'Gagal atur kecerahan: $e',
+                                  isError: true,
+                                );
+                              }
+                            }
+                          },
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 10,
+                          children: [
+                            FilledButton.tonalIcon(
+                              onPressed: widget.jws.canSync ? _togglePower : null,
+                              icon: const Icon(Icons.power_settings_new_rounded),
+                              label: const Text('Daya Panel'),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: widget.jws.canSync
+                                  ? () async {
+                                      try {
+                                        await widget.jws.beepTest(2);
+                                      } catch (e) {
+                                        if (context.mounted) {
+                                          showAppSnackBar(context, 'Gagal: $e', isError: true);
+                                        }
+                                      }
+                                    }
+                                  : null,
+                              icon: const Icon(Icons.notifications_active_outlined),
+                              label: const Text('Tes Beep'),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: widget.jws.canSync ? _reboot : null,
+                              icon: Icon(Icons.restart_alt_rounded, color: status.danger),
+                              label: Text('Reboot', style: TextStyle(color: status.danger)),
+                            ),
+                          ],
                         ),
                       ],
                     ),
                   ),
-                  Slider(
-                    value: brightnessVal.clamp(0, 100),
-                    min: 0,
-                    max: 100,
-                    divisions: 100,
-                    onChanged: (v) => setState(() => _pendingBrightness = v),
-                    onChangeEnd: (v) async {
-                      final raw255 = (v / 100.0 * 255.0).round().clamp(0, 255);
-                      setState(() => _pendingBrightness = null);
-                      try {
-                        await widget.jws.setBrightness(raw255);
-                        if (context.mounted) {
-                          showAppSnackBar(context, 'Kecerahan diatur ke ${v.round()}%', isSuccess: true);
-                        }
-                      } catch (e) {
-                        if (context.mounted) {
-                          showAppSnackBar(context, 'Gagal atur kecerahan: $e', isError: true);
-                        }
-                      }
-                    },
+                  const SizedBox(height: 14),
+                  UpcomingJumatBanner(
+                    jws: widget.jws,
+                    now: DateTime.now(),
+                    onEditSchedule: widget.onEditJumatSchedule ?? () => widget.onNavigate(4),
                   ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
-                    children: [
-                      FilledButton.tonalIcon(
-                        onPressed: widget.jws.canSync ? _togglePower : null,
-                        icon: const Icon(Icons.power_settings_new_rounded),
-                        label: const Text('Daya Panel'),
+                  const SizedBox(height: 14),
+                  KartuPintasanSubHalaman(
+                    ikon: Icons.display_settings_rounded,
+                    judul: 'Mode Tampilan & Mode Malam',
+                    keterangan: _ringkasanModeTampilan(s),
+                    warnaAksen: AppTheme.primaryAmberDark,
+                    akhiran: StatusPill(
+                      label: 'Mode ${s.displayMode}',
+                      color: AppTheme.primaryAmberDark,
+                    ),
+                    onTap: () => bukaSubHalaman(
+                      context,
+                      judul: 'Mode Tampilan & Mode Malam',
+                      builder: (_) => ListView(
+                        padding: const EdgeInsets.all(16),
+                        children: [
+                          wadahKontenResponsif(
+                            child: DisplayModeSelectorCard(jws: widget.jws),
+                          ),
+                        ],
                       ),
-                      OutlinedButton.icon(
-                        onPressed: widget.jws.canSync
-                            ? () async {
-                                try {
-                                  await widget.jws.beepTest(2);
-                                } catch (e) {
-                                  if (context.mounted) showAppSnackBar(context, 'Gagal: $e', isError: true);
-                                }
-                              }
-                            : null,
-                        icon: const Icon(Icons.notifications_active_outlined),
-                        label: const Text('Tes Beep'),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(
+                      'Menu Pengaturan Utama',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                    ),
+                  ),
+                  MenuIkonGrid(
+                    items: [
+                      MenuIkonItem(
+                        ikon: Icons.schedule_rounded,
+                        judul: 'Jadwal Shalat',
+                        subjudul: 'Waktu sholat, GPS, Kiblat & koreksi',
+                        warnaAksen: status.success,
+                        onTap: () => widget.onNavigate(2),
                       ),
-                      OutlinedButton.icon(
-                        onPressed: widget.jws.canSync ? _reboot : null,
-                        icon: Icon(Icons.restart_alt_rounded, color: context.statusColors.danger),
-                        label: Text('Reboot', style: TextStyle(color: context.statusColors.danger)),
+                      MenuIkonItem(
+                        ikon: Icons.campaign_rounded,
+                        judul: 'Pesan Berjalan',
+                        subjudul: 'Nama masjid, running text & warna',
+                        warnaAksen: AppTheme.primaryAmberDark,
+                        onTap: () => widget.onNavigate(4),
+                      ),
+                      MenuIkonItem(
+                        ikon: Icons.music_note_rounded,
+                        judul: 'Audio & MP3',
+                        subjudul: 'Murotal, Qori Jum\'at, Imsak & Relay',
+                        warnaAksen: status.info,
+                        onTap: () => widget.onNavigate(5),
+                      ),
+                      MenuIkonItem(
+                        ikon: Icons.wifi_rounded,
+                        judul: 'Koneksi WiFi',
+                        subjudul: 'Sambungkan ponsel ke WiFi panel JWS',
+                        warnaAksen: status.textMuted,
+                        onTap: () => widget.onNavigate(1),
                       ),
                     ],
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 14),
-            UpcomingJumatBanner(
-              jws: widget.jws,
-              now: DateTime.now(),
-              onEditSchedule: widget.onEditJumatSchedule ?? () => widget.onNavigate(4),
-            ),
-            const SizedBox(height: 14),
-            DisplayModeSelectorCard(jws: widget.jws),
-            const SizedBox(height: 14),
-            SectionCard(
-              title: 'Pintasan Modul',
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final cols = constraints.maxWidth >= 600 ? 4 : 2;
-                  final ratio = constraints.maxWidth >= 600
-                      ? 2.4
-                      : (constraints.maxWidth < 340 ? 1.85 : 2.15);
-                  return GridView.count(
-                    crossAxisCount: cols,
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    mainAxisSpacing: 10,
-                    crossAxisSpacing: 10,
-                    childAspectRatio: ratio,
-                    children: [
-                      _ShortcutTile(
-                        icon: Icons.schedule_rounded,
-                        label: 'Jadwal Shalat',
-                        onTap: () => widget.onNavigate(2),
-                      ),
-                      _ShortcutTile(
-                        icon: Icons.campaign_rounded,
-                        label: 'Pesan Berjalan',
-                        onTap: () => widget.onNavigate(4),
-                      ),
-                      _ShortcutTile(
-                        icon: Icons.music_note_rounded,
-                        label: 'Audio & MP3',
-                        onTap: () => widget.onNavigate(5),
-                      ),
-                      _ShortcutTile(
-                        icon: Icons.wifi_rounded,
-                        label: 'Koneksi WiFi',
-                        onTap: () => widget.onNavigate(1),
-                      ),
-                    ],
-                  );
-                },
-              ),
-            ),
           ],
         );
       },
-    );
-  }
-}
-
-class _ShortcutTile extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  const _ShortcutTile({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: context.statusColors.border),
-        ),
-        child: Row(
-          children: [
-            Icon(icon, color: AppTheme.primaryAmberDark),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                label,
-                style: const TextStyle(fontWeight: FontWeight.w600),
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

@@ -1,0 +1,1122 @@
+import 'package:flutter/material.dart';
+
+import '../models/jws_models.dart';
+import '../state/jws_controller.dart';
+import '../theme/app_theme.dart';
+import '../utils/prayer_calculator.dart';
+import '../widgets/common_widgets.dart';
+import '../widgets/menu_ikon_grid.dart';
+
+/// Label nama trek standar SD card DFPlayer (001-020).
+String labelTrackAudio(int n) {
+  return switch (n) {
+    1 => '001 - Qori Al-Quran',
+    2 => '002 - Tarkhim',
+    3 => '003 - Adzan Makkah',
+    4 => '004 - Iqomah / Adzan 2',
+    5 => '005 - Pengingat Imsak / Sahur',
+    _ => '${n.toString().padLeft(3, '0')} - Track Audio $n',
+  };
+}
+
+/// Terjemahan status mesin audio ESP32 menjadi label ramah pengguna.
+String labelStatusAudioEsp(int state) {
+  return switch (state) {
+    1 => 'Pemanasan Relay',
+    2 => 'Qori Jum\'at Aktif',
+    3 => 'Murotal Pra-Adzan',
+    4 => 'Tarkhim Pra-Adzan',
+    5 => 'Adzan Aktif',
+    6 => 'Audio Iqomah',
+    7 => 'Peringatan Imsak',
+    8 => 'Alarm Harian',
+    9 => 'Jadwal Harian',
+    10 => 'Pemutar Manual',
+    _ => 'Standby',
+  };
+}
+
+String _formatJamMenit(int h, int m) =>
+    '${h.clamp(0, 23).toString().padLeft(2, '0')}:${m.clamp(0, 59).toString().padLeft(2, '0')}';
+
+(int h, int m) _kurangiMenitJam(int h, int m, int kurangMin) {
+  final total = (h * 60 + m - kurangMin).clamp(0, 1439);
+  return (total ~/ 60, total % 60);
+}
+
+/// Sub-halaman untuk tes pemutaran manual MP3 & pengaturan volume speaker.
+class SubHalamanPemutarManual extends StatefulWidget {
+  final JwsController jws;
+
+  const SubHalamanPemutarManual({super.key, required this.jws});
+
+  @override
+  State<SubHalamanPemutarManual> createState() => _SubHalamanPemutarManualState();
+}
+
+class _SubHalamanPemutarManualState extends State<SubHalamanPemutarManual> {
+  int _selectedTrack = 1;
+  bool _isPlaying = false;
+  double? _pendingVol;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: widget.jws,
+      builder: (context, _) {
+        final info = widget.jws.deviceInfo;
+        final vol = _pendingVol ?? widget.jws.audio.volume.toDouble();
+
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            wadahKontenResponsif(
+              child: SectionCard(
+                title: 'Pemutar Audio & Status Amplifier',
+                subtitle:
+                    'Status: ${labelStatusAudioEsp(info.audioState)} • Relay: ${info.relayOn ? "NYALA" : "MATI"}',
+                trailing: StatusPill(
+                  label: info.audioState > 0 ? 'AKTIF #${info.audioTrack}' : 'STANDBY',
+                  color: info.audioState > 0
+                      ? context.statusColors.success
+                      : context.statusColors.textMuted,
+                ),
+                child: Column(
+                  children: [
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        IconButton.outlined(
+                          onPressed: widget.jws.canSync
+                              ? () => setState(
+                                    () => _selectedTrack =
+                                        _selectedTrack <= 1 ? 20 : _selectedTrack - 1,
+                                  )
+                              : null,
+                          icon: const Icon(Icons.skip_previous_rounded),
+                        ),
+                        FilledButton.icon(
+                          onPressed: widget.jws.canSync
+                              ? () async {
+                                  try {
+                                    if (_isPlaying) {
+                                      await widget.jws.stopAudioTrack();
+                                      if (mounted) setState(() => _isPlaying = false);
+                                    } else {
+                                      await widget.jws.playAudioTrack(_selectedTrack);
+                                      if (mounted) setState(() => _isPlaying = true);
+                                    }
+                                  } catch (e) {
+                                    if (context.mounted) {
+                                      showAppSnackBar(context, 'Gagal: $e', isError: true);
+                                    }
+                                  }
+                                }
+                              : null,
+                          icon: Icon(_isPlaying ? Icons.stop_rounded : Icons.play_arrow_rounded),
+                          label: Text(_isPlaying ? 'Stop' : 'Putar'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: widget.jws.canSync
+                              ? () async {
+                                  await widget.jws.stopAudioTrack();
+                                  if (mounted) setState(() => _isPlaying = false);
+                                }
+                              : null,
+                          icon: const Icon(Icons.stop_circle_outlined),
+                          label: const Text('Hentikan Semua'),
+                        ),
+                        IconButton.outlined(
+                          onPressed: widget.jws.canSync
+                              ? () => setState(
+                                    () => _selectedTrack =
+                                        _selectedTrack >= 20 ? 1 : _selectedTrack + 1,
+                                  )
+                              : null,
+                          icon: const Icon(Icons.skip_next_rounded),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        const Icon(Icons.volume_up_rounded),
+                        Expanded(
+                          child: Slider(
+                            value: vol.clamp(0, 30),
+                            min: 0,
+                            max: 30,
+                            divisions: 30,
+                            onChanged: (v) => setState(() => _pendingVol = v),
+                            onChangeEnd: (v) async {
+                              final intVol = v.round();
+                              setState(() => _pendingVol = null);
+                              if (widget.jws.canSync) {
+                                await widget.jws.setAudioVolume(intVol);
+                              }
+                            },
+                          ),
+                        ),
+                        Text('${vol.round()}/30', style: const TextStyle(fontWeight: FontWeight.w700)),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    DropdownButtonFormField<int>(
+                      key: ValueKey('manual_trk_$_selectedTrack'),
+                      initialValue: _selectedTrack,
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: 'Pilih Track SD Card (1-20)'),
+                      items: List.generate(
+                        20,
+                        (i) => DropdownMenuItem(
+                          value: i + 1,
+                          child: Text(labelTrackAudio(i + 1), overflow: TextOverflow.ellipsis),
+                        ),
+                      ),
+                      onChanged: (v) {
+                        if (v != null) setState(() => _selectedTrack = v);
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Sub-halaman pengaturan Qori / Qiro Jum'at otomatis (Mode 1 GPS atau Mode 2 Paten).
+class SubHalamanQoriJumat extends StatefulWidget {
+  final JwsController jws;
+
+  const SubHalamanQoriJumat({super.key, required this.jws});
+
+  @override
+  State<SubHalamanQoriJumat> createState() => _SubHalamanQoriJumatState();
+}
+
+class _SubHalamanQoriJumatState extends State<SubHalamanQoriJumat> {
+  late JwsAudioSettings _draft;
+  JwsAudioSettings? _lastSynced;
+
+  @override
+  void initState() {
+    super.initState();
+    _draft = widget.jws.audio;
+    _lastSynced = widget.jws.audio;
+  }
+
+  Future<void> _pilihJamJumat(BuildContext context, {required bool isStopTime}) async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(
+        hour: isStopTime ? _draft.jfStopHour : _draft.jfFixHour,
+        minute: isStopTime ? _draft.jfStopMinute : _draft.jfFixMinute,
+      ),
+      builder: (ctx, child) => MediaQuery(
+        data: MediaQuery.of(ctx).copyWith(alwaysUse24HourFormat: true),
+        child: child ?? const SizedBox.shrink(),
+      ),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      if (isStopTime) {
+        _draft = _draft.copyWith(jfStopHour: picked.hour, jfStopMinute: picked.minute);
+      } else {
+        final samakanStop =
+            _draft.jfStopHour == _draft.jfFixHour && _draft.jfStopMinute == _draft.jfFixMinute;
+        _draft = _draft.copyWith(
+          jfFixHour: picked.hour,
+          jfFixMinute: picked.minute,
+          jfStopHour: samakanStop ? picked.hour : _draft.jfStopHour,
+          jfStopMinute: samakanStop ? picked.minute : _draft.jfStopMinute,
+        );
+      }
+    });
+  }
+
+  Future<void> _simpan() async {
+    final terbaru = widget.jws.audio.copyWith(
+      jfMode: _draft.jfMode,
+      jfFixHour: _draft.jfFixHour,
+      jfFixMinute: _draft.jfFixMinute,
+      jfStopHour: _draft.jfStopHour,
+      jfStopMinute: _draft.jfStopMinute,
+      jfLeadMin: _draft.jfLeadMin,
+      jfTrk: _draft.jfTrk,
+      jfTrkEnd: _draft.jfTrkEnd,
+      jfLoop: _draft.jfLoop,
+      jfFixAdhan: _draft.jfFixAdhan,
+    );
+    try {
+      await widget.jws.saveAudioSettings(terbaru);
+      if (mounted) {
+        showAppSnackBar(context, 'Pengaturan Qori Jum\'at tersimpan ke perangkat', isSuccess: true);
+      }
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, 'Gagal menyimpan: $e', isError: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: widget.jws,
+      builder: (context, _) {
+        if (!identical(_lastSynced, widget.jws.audio)) {
+          _lastSynced = widget.jws.audio;
+          _draft = widget.jws.audio;
+        }
+        final s = widget.jws.settings;
+        final jumatInfo = PrayerCalculator.nextJumatInfo(DateTime.now(), koreksi: s.koreksiHijriah);
+        final jumatList = PrayerCalculator.calculate(
+          date: jumatInfo.targetDate,
+          latitude: s.latitude,
+          longitude: s.longitude,
+          altitude: s.altitude,
+          timezone: s.timezone,
+          ihyati: s.ihyati,
+          imsakOffsetMinutes: _draft.imsakOffsetMin,
+          kDzuhur: s.kDzuhur,
+        );
+        final dzuhurJumat = jumatList.firstWhere(
+          (e) => e.name == "Jum'at" || e.name == 'Dzuhur',
+          orElse: () => jumatList[3],
+        );
+        final isMode1 = _draft.jfMode == 1;
+        final isMode2 = _draft.jfMode == 2;
+        final endGps = _formatJamMenit(dzuhurJumat.hour, dzuhurJumat.minute);
+        final startGps = _kurangiMenitJam(dzuhurJumat.hour, dzuhurJumat.minute, _draft.jfLeadMin);
+        final startPat = _kurangiMenitJam(_draft.jfStopHour, _draft.jfStopMinute, _draft.jfLeadMin);
+
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            wadahKontenResponsif(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SectionCard(
+                    title: 'Qori / Qiro Jum\'at Otomatis (2 Mode)',
+                    subtitle: 'Khusus hari Jum\'at: ikuti jadwal GPS atau waktu paten permanen',
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SegmentedButton<int>(
+                          showSelectedIcon: false,
+                          segments: const [
+                            ButtonSegment(
+                              value: 0,
+                              label: Text('Mati', overflow: TextOverflow.ellipsis),
+                            ),
+                            ButtonSegment(
+                              value: 1,
+                              label: Text('Mode 1: GPS', overflow: TextOverflow.ellipsis),
+                            ),
+                            ButtonSegment(
+                              value: 2,
+                              label: Text('Mode 2: Paten', overflow: TextOverflow.ellipsis),
+                            ),
+                          ],
+                          selected: {_draft.jfMode.clamp(0, 2)},
+                          onSelectionChanged: (sel) =>
+                              setState(() => _draft = _draft.copyWith(jfMode: sel.first)),
+                        ),
+                        if (isMode1) ...[
+                          const SizedBox(height: 10),
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: context.statusColors.info.withValues(alpha: 0.08),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: Theme.of(context).colorScheme.outlineVariant,
+                              ),
+                            ),
+                            child: Text(
+                              'Mode 1 (Ikuti GPS): Dzuhur Jum\'at $endGps -> Qori menyala otomatis ${_formatJamMenit(startGps.$1, startGps.$2)} s/d $endGps (${_draft.jfLeadMin} menit).',
+                              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                        ],
+                        if (isMode2) ...[
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            children: [
+                              ActionChip(
+                                label: const Text('Paten 11:50 (12 Kurang 10)'),
+                                onPressed: () => setState(() {
+                                  _draft = _draft.copyWith(
+                                    jfFixHour: 11,
+                                    jfFixMinute: 50,
+                                    jfStopHour: 11,
+                                    jfStopMinute: 50,
+                                  );
+                                }),
+                              ),
+                              ActionChip(
+                                label: const Text('Paten 12:00 (12.00 Pas)'),
+                                onPressed: () => setState(() {
+                                  _draft = _draft.copyWith(
+                                    jfFixHour: 12,
+                                    jfFixMinute: 0,
+                                    jfStopHour: 12,
+                                    jfStopMinute: 0,
+                                  );
+                                }),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              OutlinedButton.icon(
+                                onPressed: () => _pilihJamJumat(context, isStopTime: false),
+                                icon: const Icon(Icons.schedule_rounded, size: 18),
+                                label: Text(
+                                  'Jam Masuk Jum\'at: ${_formatJamMenit(_draft.jfFixHour, _draft.jfFixMinute)}',
+                                ),
+                              ),
+                              OutlinedButton.icon(
+                                onPressed: () => _pilihJamJumat(context, isStopTime: true),
+                                icon: const Icon(Icons.stop_circle_outlined, size: 18),
+                                label: Text(
+                                  'Qori Mati Otomatis: ${_formatJamMenit(_draft.jfStopHour, _draft.jfStopMinute)}',
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          SwitchListTile(
+                            contentPadding: EdgeInsets.zero,
+                            dense: true,
+                            title: const Text('Ikutkan Adzan & Layar Jum\'at ke Jam Paten'),
+                            subtitle: const Text(
+                              'Aktif: countdown & adzan Jum\'at memakai jam paten di atas',
+                            ),
+                            value: _draft.jfFixAdhan,
+                            onChanged: (v) => setState(() => _draft = _draft.copyWith(jfFixAdhan: v)),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: AppTheme.primaryAmber.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              'Qori otomatis menyala pukul ${_formatJamMenit(startPat.$1, startPat.$2)} dan mati otomatis pukul ${_formatJamMenit(_draft.jfStopHour, _draft.jfStopMinute)}.',
+                              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                        ],
+                        if (isMode1 || isMode2) ...[
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 10,
+                            runSpacing: 10,
+                            children: [
+                              SizedBox(
+                                width: 170,
+                                child: DropdownButtonFormField<int>(
+                                  key: ValueKey('jf_lead_${_draft.jfLeadMin}'),
+                                  initialValue: const [15, 30, 45, 60, 90, 120]
+                                          .contains(_draft.jfLeadMin)
+                                      ? _draft.jfLeadMin
+                                      : 60,
+                                  isExpanded: true,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Durasi Qori',
+                                    isDense: true,
+                                  ),
+                                  items: const [
+                                    DropdownMenuItem(value: 15, child: Text('15 Menit Sebelum')),
+                                    DropdownMenuItem(value: 30, child: Text('30 Menit Sebelum')),
+                                    DropdownMenuItem(value: 45, child: Text('45 Menit Sebelum')),
+                                    DropdownMenuItem(value: 60, child: Text('60 Menit (1 Jam)')),
+                                    DropdownMenuItem(value: 90, child: Text('90 Menit (1.5 Jam)')),
+                                    DropdownMenuItem(value: 120, child: Text('120 Menit (2 Jam)')),
+                                  ],
+                                  onChanged: (v) {
+                                    if (v != null) {
+                                      setState(() => _draft = _draft.copyWith(jfLeadMin: v));
+                                    }
+                                  },
+                                ),
+                              ),
+                              SizedBox(
+                                width: 175,
+                                child: DropdownButtonFormField<int>(
+                                  key: ValueKey('jf_trk_${_draft.jfTrk}'),
+                                  initialValue: _draft.jfTrk.clamp(1, 20),
+                                  isExpanded: true,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Track Awal Qori',
+                                    isDense: true,
+                                  ),
+                                  items: List.generate(
+                                    20,
+                                    (i) => DropdownMenuItem(
+                                      value: i + 1,
+                                      child: Text(
+                                        labelTrackAudio(i + 1),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ),
+                                  onChanged: (v) {
+                                    if (v != null) {
+                                      setState(() => _draft = _draft.copyWith(jfTrk: v));
+                                    }
+                                  },
+                                ),
+                              ),
+                              SizedBox(
+                                width: 175,
+                                child: DropdownButtonFormField<int>(
+                                  key: ValueKey('jf_end_${_draft.jfTrkEnd}'),
+                                  initialValue: _draft.jfTrkEnd <= 20 ? _draft.jfTrkEnd : 0,
+                                  isExpanded: true,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Track Akhir Playlist',
+                                    isDense: true,
+                                  ),
+                                  items: [
+                                    const DropdownMenuItem(
+                                      value: 0,
+                                      child: Text('Ulang 1 Track Ini Saja'),
+                                    ),
+                                    for (var i = 1; i <= 20; i++)
+                                      DropdownMenuItem(
+                                        value: i,
+                                        child: Text('Sampai Track ${i.toString().padLeft(3, '0')}'),
+                                      ),
+                                  ],
+                                  onChanged: (v) {
+                                    if (v != null) {
+                                      setState(() => _draft = _draft.copyWith(jfTrkEnd: v));
+                                    }
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          SwitchListTile(
+                            contentPadding: EdgeInsets.zero,
+                            dense: true,
+                            title: const Text('Putar Berkelanjutan (Auto-Loop 1 Jam)'),
+                            subtitle: const Text(
+                              'Otomatis mengulang/berganti track bila MP3 habis sebelum waktu selesai',
+                            ),
+                            value: _draft.jfLoop,
+                            onChanged: (v) => setState(() => _draft = _draft.copyWith(jfLoop: v)),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton.icon(
+                    onPressed: (widget.jws.canSync && !widget.jws.isBusy) ? _simpan : null,
+                    icon: const Icon(Icons.save_rounded),
+                    label: const Text('Simpan Pengaturan Qori Jum\'at'),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Sub-halaman pengaturan Imsak & pengingat Sahur otomatis.
+class SubHalamanImsakSahur extends StatefulWidget {
+  final JwsController jws;
+
+  const SubHalamanImsakSahur({super.key, required this.jws});
+
+  @override
+  State<SubHalamanImsakSahur> createState() => _SubHalamanImsakSahurState();
+}
+
+class _SubHalamanImsakSahurState extends State<SubHalamanImsakSahur> {
+  late JwsAudioSettings _draft;
+  JwsAudioSettings? _lastSynced;
+
+  @override
+  void initState() {
+    super.initState();
+    _draft = widget.jws.audio;
+    _lastSynced = widget.jws.audio;
+  }
+
+  Future<void> _simpan() async {
+    final terbaru = widget.jws.audio.copyWith(
+      imsakOffsetMin: _draft.imsakOffsetMin,
+      imsakLeadMin: _draft.imsakLeadMin,
+      imsakTrk: _draft.imsakTrk,
+      imsakEn: _draft.imsakEn,
+      imsakBeep: _draft.imsakBeep,
+    );
+    try {
+      await widget.jws.saveAudioSettings(terbaru);
+      if (mounted) {
+        showAppSnackBar(context, 'Pengaturan Imsak & Sahur tersimpan', isSuccess: true);
+      }
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, 'Gagal menyimpan: $e', isError: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: widget.jws,
+      builder: (context, _) {
+        if (!identical(_lastSynced, widget.jws.audio)) {
+          _lastSynced = widget.jws.audio;
+          _draft = widget.jws.audio;
+        }
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            wadahKontenResponsif(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SectionCard(
+                    title: 'Pengaturan Imsak & Sahur Otomatis',
+                    subtitle:
+                        'Offset Imsak sebelum Subuh (${_draft.imsakOffsetMin} menit) & audio pengingat',
+                    child: Column(
+                      children: [
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 10,
+                          children: [
+                            SizedBox(
+                              width: 170,
+                              child: DropdownButtonFormField<int>(
+                                key: ValueKey('imsak_off_${_draft.imsakOffsetMin}'),
+                                initialValue: const [5, 10, 12, 15, 20, 30]
+                                        .contains(_draft.imsakOffsetMin)
+                                    ? _draft.imsakOffsetMin
+                                    : 10,
+                                isExpanded: true,
+                                decoration: const InputDecoration(
+                                  labelText: 'Offset Sebelum Subuh',
+                                  isDense: true,
+                                ),
+                                items: const [
+                                  DropdownMenuItem(value: 5, child: Text('5 Menit')),
+                                  DropdownMenuItem(value: 10, child: Text('10 Menit (Standar)')),
+                                  DropdownMenuItem(value: 12, child: Text('12 Menit')),
+                                  DropdownMenuItem(value: 15, child: Text('15 Menit')),
+                                  DropdownMenuItem(value: 20, child: Text('20 Menit')),
+                                  DropdownMenuItem(value: 30, child: Text('30 Menit')),
+                                ],
+                                onChanged: (v) {
+                                  if (v != null) {
+                                    setState(() => _draft = _draft.copyWith(imsakOffsetMin: v));
+                                  }
+                                },
+                              ),
+                            ),
+                            SizedBox(
+                              width: 170,
+                              child: DropdownButtonFormField<int>(
+                                key: ValueKey('imsak_lead_${_draft.imsakLeadMin}'),
+                                initialValue: const [0, 5, 10, 15, 20, 30, 45, 60]
+                                        .contains(_draft.imsakLeadMin)
+                                    ? _draft.imsakLeadMin
+                                    : 0,
+                                isExpanded: true,
+                                decoration: const InputDecoration(
+                                  labelText: 'Murotal Sahur',
+                                  isDense: true,
+                                ),
+                                items: const [
+                                  DropdownMenuItem(value: 0, child: Text('Mati')),
+                                  DropdownMenuItem(value: 5, child: Text('5 Mnt Sblm Imsak')),
+                                  DropdownMenuItem(value: 10, child: Text('10 Mnt Sblm Imsak')),
+                                  DropdownMenuItem(value: 15, child: Text('15 Mnt Sblm Imsak')),
+                                  DropdownMenuItem(value: 20, child: Text('20 Mnt Sblm Imsak')),
+                                  DropdownMenuItem(value: 30, child: Text('30 Mnt Sblm Imsak')),
+                                  DropdownMenuItem(value: 45, child: Text('45 Mnt Sblm Imsak')),
+                                  DropdownMenuItem(value: 60, child: Text('60 Mnt Sblm Imsak')),
+                                ],
+                                onChanged: (v) {
+                                  if (v != null) {
+                                    setState(() => _draft = _draft.copyWith(imsakLeadMin: v));
+                                  }
+                                },
+                              ),
+                            ),
+                            SizedBox(
+                              width: 185,
+                              child: DropdownButtonFormField<int>(
+                                key: ValueKey('imsak_trk_${_draft.imsakTrk}'),
+                                initialValue: _draft.imsakTrk.clamp(1, 20),
+                                isExpanded: true,
+                                decoration: const InputDecoration(
+                                  labelText: 'Track Imsak / Sahur',
+                                  isDense: true,
+                                ),
+                                items: List.generate(
+                                  20,
+                                  (i) => DropdownMenuItem(
+                                    value: i + 1,
+                                    child: Text(
+                                      labelTrackAudio(i + 1),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ),
+                                onChanged: (v) {
+                                  if (v != null) {
+                                    setState(() => _draft = _draft.copyWith(imsakTrk: v));
+                                  }
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          title: const Text('Putar Track Audio Saat Tiba Imsak'),
+                          value: _draft.imsakEn,
+                          onChanged: (v) => setState(() => _draft = _draft.copyWith(imsakEn: v)),
+                        ),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          title: const Text('Bunyikan Buzzer Saat Masuk Imsak'),
+                          value: _draft.imsakBeep,
+                          onChanged: (v) => setState(() => _draft = _draft.copyWith(imsakBeep: v)),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton.icon(
+                    onPressed: (widget.jws.canSync && !widget.jws.isBusy) ? _simpan : null,
+                    icon: const Icon(Icons.save_rounded),
+                    label: const Text('Simpan Pengaturan Imsak & Sahur'),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Sub-halaman Jadwal Audio 5 Waktu Wajib dengan pemilih tab/chip per waktu agar ringkas.
+class SubHalamanAudioLimaWaktu extends StatefulWidget {
+  final JwsController jws;
+
+  const SubHalamanAudioLimaWaktu({super.key, required this.jws});
+
+  @override
+  State<SubHalamanAudioLimaWaktu> createState() => _SubHalamanAudioLimaWaktuState();
+}
+
+class _SubHalamanAudioLimaWaktuState extends State<SubHalamanAudioLimaWaktu> {
+  int _sholatIdx = 0;
+  late JwsAudioSettings _draft;
+  JwsAudioSettings? _lastSynced;
+
+  @override
+  void initState() {
+    super.initState();
+    _draft = widget.jws.audio;
+    _lastSynced = widget.jws.audio;
+  }
+
+  void _updatePrayer(int idx, PrayerAudioConfig Function(PrayerAudioConfig) fn) {
+    final next = List<PrayerAudioConfig>.from(_draft.prayers);
+    next[idx] = fn(next[idx]);
+    setState(() => _draft = _draft.copyWith(prayers: next));
+  }
+
+  Future<void> _simpan() async {
+    final terbaru = widget.jws.audio.copyWith(prayers: _draft.prayers);
+    try {
+      await widget.jws.saveAudioSettings(terbaru);
+      if (mounted) {
+        showAppSnackBar(context, 'Jadwal audio 5 waktu sholat tersimpan', isSuccess: true);
+      }
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, 'Gagal menyimpan: $e', isError: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: widget.jws,
+      builder: (context, _) {
+        if (!identical(_lastSynced, widget.jws.audio)) {
+          _lastSynced = widget.jws.audio;
+          _draft = widget.jws.audio;
+        }
+        final aktif = _draft.prayers[_sholatIdx];
+
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            wadahKontenResponsif(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (var i = 0; i < 5; i++)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: ChoiceChip(
+                              label: Text(JwsAudioSettings.prayerNames[i]),
+                              selected: _sholatIdx == i,
+                              selectedColor: AppTheme.primaryAmber,
+                              onSelected: (_) => setState(() => _sholatIdx = i),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SectionCard(
+                    title: 'Jadwal Audio ${JwsAudioSettings.prayerNames[_sholatIdx]}',
+                    subtitle: 'Murotal Pra-Adzan -> Tarkhim -> Adzan -> Iqomah',
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _BarisFaseAudio(
+                          label: 'Murotal',
+                          enabled: aktif.qEn,
+                          track: aktif.qTrk,
+                          leadMin: aktif.qLeadMin,
+                          leadOptions: const [0, 5, 10, 15, 20, 30, 45, 60],
+                          onToggle: (v) => _updatePrayer(_sholatIdx, (p) => p.copyWith(qEn: v)),
+                          onTrack: (t) => _updatePrayer(_sholatIdx, (p) => p.copyWith(qTrk: t)),
+                          onLeadChanged: (m) =>
+                              _updatePrayer(_sholatIdx, (p) => p.copyWith(qLeadMin: m)),
+                        ),
+                        _BarisFaseAudio(
+                          label: 'Tarkhim',
+                          enabled: aktif.tEn,
+                          track: aktif.tTrk,
+                          leadMin: aktif.tLeadMin,
+                          leadOptions: const [0, 3, 5, 10, 15, 20],
+                          onToggle: (v) => _updatePrayer(_sholatIdx, (p) => p.copyWith(tEn: v)),
+                          onTrack: (t) => _updatePrayer(_sholatIdx, (p) => p.copyWith(tTrk: t)),
+                          onLeadChanged: (m) =>
+                              _updatePrayer(_sholatIdx, (p) => p.copyWith(tLeadMin: m)),
+                        ),
+                        if (aktif.qEn &&
+                            aktif.tEn &&
+                            aktif.tLeadMin > 0 &&
+                            aktif.qLeadMin > 0 &&
+                            aktif.tLeadMin >= aktif.qLeadMin)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 4),
+                            child: Text(
+                              'Catatan: Jeda Tarkhim sebaiknya lebih singkat dari Murotal.',
+                              style: TextStyle(fontSize: 11, color: context.statusColors.warning),
+                            ),
+                          ),
+                        _BarisFaseAudio(
+                          label: 'Adzan',
+                          enabled: aktif.aEn,
+                          track: aktif.aTrk,
+                          onToggle: (v) => _updatePrayer(_sholatIdx, (p) => p.copyWith(aEn: v)),
+                          onTrack: (t) => _updatePrayer(_sholatIdx, (p) => p.copyWith(aTrk: t)),
+                        ),
+                        _BarisFaseAudio(
+                          label: 'Iqomah',
+                          enabled: aktif.iEn,
+                          track: aktif.iTrk,
+                          onToggle: (v) => _updatePrayer(_sholatIdx, (p) => p.copyWith(iEn: v)),
+                          onTrack: (t) => _updatePrayer(_sholatIdx, (p) => p.copyWith(iTrk: t)),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton.icon(
+                    key: const ValueKey('save_all_audio_btn'),
+                    onPressed: (widget.jws.canSync && !widget.jws.isBusy) ? _simpan : null,
+                    icon: const Icon(Icons.save_rounded),
+                    label: const Text('Simpan Audio 5 Waktu'),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Sub-halaman pengaturan Amplifier Relay, Buzzer & Mode Malam Audio.
+class SubHalamanRelayMalam extends StatefulWidget {
+  final JwsController jws;
+
+  const SubHalamanRelayMalam({super.key, required this.jws});
+
+  @override
+  State<SubHalamanRelayMalam> createState() => _SubHalamanRelayMalamState();
+}
+
+class _SubHalamanRelayMalamState extends State<SubHalamanRelayMalam> {
+  late JwsAudioSettings _draft;
+  JwsAudioSettings? _lastSynced;
+
+  @override
+  void initState() {
+    super.initState();
+    _draft = widget.jws.audio;
+    _lastSynced = widget.jws.audio;
+  }
+
+  Future<void> _simpan() async {
+    final terbaru = widget.jws.audio.copyWith(
+      relayWarmupDs: _draft.relayWarmupDs,
+      dndNight: _draft.dndNight,
+      aBeep: _draft.aBeep,
+      iBeep: _draft.iBeep,
+      sunnahBeep: _draft.sunnahBeep,
+    );
+    try {
+      await widget.jws.saveAudioSettings(terbaru);
+      if (mounted) {
+        showAppSnackBar(context, 'Pengaturan Amplifier & Mode Malam tersimpan', isSuccess: true);
+      }
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, 'Gagal menyimpan: $e', isError: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: widget.jws,
+      builder: (context, _) {
+        if (!identical(_lastSynced, widget.jws.audio)) {
+          _lastSynced = widget.jws.audio;
+          _draft = widget.jws.audio;
+        }
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            wadahKontenResponsif(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SectionCard(
+                    title: 'Amplifier Relay, Buzzer & Mode Malam Audio',
+                    subtitle: 'Jeda pemanasan speaker agar kata pertama tidak terpotong',
+                    child: Column(
+                      children: [
+                        DropdownButtonFormField<int>(
+                          key: ValueKey('warmup_${_draft.relayWarmupDs}'),
+                          initialValue: const [0, 5, 10, 15, 20, 30, 50]
+                                  .contains(_draft.relayWarmupDs)
+                              ? _draft.relayWarmupDs
+                              : 15,
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            labelText: 'Jeda Warmup Relay Amplifier',
+                            isDense: true,
+                          ),
+                          items: const [
+                            DropdownMenuItem(value: 0, child: Text('0 ms (Tanpa Jeda)')),
+                            DropdownMenuItem(value: 5, child: Text('500 ms (0.5 Detik)')),
+                            DropdownMenuItem(value: 10, child: Text('1000 ms (1 Detik)')),
+                            DropdownMenuItem(
+                              value: 15,
+                              child: Text('1500 ms (1.5 Detik • Standar)'),
+                            ),
+                            DropdownMenuItem(value: 20, child: Text('2000 ms (2 Detik)')),
+                            DropdownMenuItem(value: 30, child: Text('3000 ms (3 Detik)')),
+                            DropdownMenuItem(value: 50, child: Text('5000 ms (5 Detik)')),
+                          ],
+                          onChanged: (v) {
+                            if (v != null) {
+                              setState(() => _draft = _draft.copyWith(relayWarmupDs: v));
+                            }
+                          },
+                        ),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          title: const Text('Senyap Alarm & Jadwal Saat Mode Malam Aktif'),
+                          subtitle: const Text('Imsak & Subuh tetap berjalan'),
+                          value: _draft.dndNight,
+                          onChanged: (v) => setState(() => _draft = _draft.copyWith(dndNight: v)),
+                        ),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          title: const Text('Buzzer Notifikasi Saat Adzan'),
+                          value: _draft.aBeep,
+                          onChanged: (v) => setState(() => _draft = _draft.copyWith(aBeep: v)),
+                        ),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          title: const Text('Buzzer Peringatan Akhir Iqomah'),
+                          value: _draft.iBeep,
+                          onChanged: (v) => setState(() => _draft = _draft.copyWith(iBeep: v)),
+                        ),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: [
+                            FilterChip(
+                              label: const Text('Beep Waktu Terbit'),
+                              selected: (_draft.sunnahBeep & 1) != 0,
+                              onSelected: (v) => setState(() {
+                                _draft = _draft.copyWith(
+                                  sunnahBeep:
+                                      v ? (_draft.sunnahBeep | 1) : (_draft.sunnahBeep & ~1),
+                                );
+                              }),
+                            ),
+                            FilterChip(
+                              label: const Text('Beep Waktu Dhuha'),
+                              selected: (_draft.sunnahBeep & 2) != 0,
+                              onSelected: (v) => setState(() {
+                                _draft = _draft.copyWith(
+                                  sunnahBeep:
+                                      v ? (_draft.sunnahBeep | 2) : (_draft.sunnahBeep & ~2),
+                                );
+                              }),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton.icon(
+                    onPressed: (widget.jws.canSync && !widget.jws.isBusy) ? _simpan : null,
+                    icon: const Icon(Icons.save_rounded),
+                    label: const Text('Simpan Amplifier & Mode Malam'),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _BarisFaseAudio extends StatelessWidget {
+  final String label;
+  final bool enabled;
+  final int track;
+  final int? leadMin;
+  final List<int>? leadOptions;
+  final ValueChanged<bool> onToggle;
+  final ValueChanged<int> onTrack;
+  final ValueChanged<int>? onLeadChanged;
+
+  const _BarisFaseAudio({
+    required this.label,
+    required this.enabled,
+    required this.track,
+    this.leadMin,
+    this.leadOptions,
+    required this.onToggle,
+    required this.onTrack,
+    this.onLeadChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final opts = leadOptions;
+    final hasLead = opts != null && leadMin != null && onLeadChanged != null;
+    final curLead = hasLead && opts.contains(leadMin) ? leadMin! : (opts?.first ?? 0);
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              SizedBox(
+                width: 68,
+                child: Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+              ),
+              Switch(value: enabled, onChanged: onToggle),
+              const SizedBox(width: 8),
+              Expanded(
+                child: DropdownButton<int>(
+                  isExpanded: true,
+                  value: track.clamp(1, 20),
+                  items: List.generate(
+                    20,
+                    (idx) => DropdownMenuItem(value: idx + 1, child: Text('Track ${idx + 1}')),
+                  ),
+                  onChanged: enabled
+                      ? (v) {
+                          if (v != null) onTrack(v);
+                        }
+                      : null,
+                ),
+              ),
+            ],
+          ),
+          if (hasLead && enabled)
+            Padding(
+              padding: const EdgeInsets.only(left: 68, bottom: 4),
+              child: DropdownButtonFormField<int>(
+                key: ValueKey('lead_${label}_$curLead'),
+                initialValue: curLead,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: 'Mulai Sebelum Adzan',
+                  isDense: true,
+                ),
+                items: opts
+                    .map(
+                      (m) => DropdownMenuItem(
+                        value: m,
+                        child: Text(
+                          m == 0 ? 'Otomatis Nonaktif (0 menit)' : '$m Menit Sebelum Adzan',
+                        ),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) onLeadChanged!(v);
+                },
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}

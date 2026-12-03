@@ -15,12 +15,15 @@ import 'package:jws_al_barokah/theme/app_theme.dart';
 import 'package:jws_al_barokah/utils/prayer_calculator.dart';
 import 'package:jws_al_barokah/pages/app_update_page.dart';
 import 'package:jws_al_barokah/pages/audio_page.dart';
+import 'package:jws_al_barokah/pages/dashboard_page.dart';
 import 'package:jws_al_barokah/pages/firmware_page.dart';
 import 'package:jws_al_barokah/pages/pesan_page.dart';
+import 'package:jws_al_barokah/pages/sistem_page.dart';
 import 'package:jws_al_barokah/pages/waktu_page.dart';
 import 'package:jws_al_barokah/pages/wifi_page.dart';
 import 'package:jws_al_barokah/widgets/display_mode_card.dart';
 import 'package:jws_al_barokah/widgets/jumat_schedule_card.dart';
+import 'package:jws_al_barokah/widgets/menu_ikon_grid.dart';
 import 'package:jws_al_barokah/widgets/pinout_config_section.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -765,13 +768,29 @@ void main() {
 
     expect(find.text('Pilih File .bin'), findsNothing);
     expect(find.text('Update Firmware Manual (.bin Lokal)'), findsNothing);
-    expect(find.text('Langkah 1 — Unduh Firmware dari Portal (Online Internet)'), findsOneWidget);
-
-    await tester.scrollUntilVisible(
-      find.text('Mulai Update Firmware JWS'),
-      150,
-      scrollable: find.byType(Scrollable).first,
+    expect(
+      find.descendant(of: find.byType(MenuIkonGrid), matching: find.text('1. Unduh Firmware')),
+      findsOneWidget,
     );
+    expect(
+      find.descendant(of: find.byType(MenuIkonGrid), matching: find.text('3. Pasang ke ESP32')),
+      findsOneWidget,
+    );
+
+    await tester.tap(
+      find.descendant(of: find.byType(MenuIkonGrid), matching: find.text('1. Unduh Firmware')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Langkah 1 — Unduh Firmware dari Portal (Online Internet)'), findsOneWidget);
+    expect(find.text('Pilih File .bin'), findsNothing);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.descendant(of: find.byType(MenuIkonGrid), matching: find.text('3. Pasang ke ESP32')),
+    );
+    await tester.pumpAndSettle();
     final flashBtn = tester.widget<FilledButton>(
       find.ancestor(
         of: find.text('Mulai Update Firmware JWS'),
@@ -1036,7 +1055,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Atur Jadwal 5 Pasaran'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     expect(find.textContaining('Jadwal Petugas Jum\'at (5 Pasaran)'), findsOneWidget);
   });
 
@@ -1247,17 +1267,27 @@ void main() {
     );
     await tester.runAsync(() => jws.init());
 
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
     for (final size in const [Size(360, 780), Size(1024, 768)]) {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1.0;
 
       await tester.pumpWidget(
         MaterialApp(
+          key: UniqueKey(),
           theme: AppTheme.light(),
           home: Scaffold(body: AudioPage(jws: jws)),
         ),
       );
       await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.text("Qori / Qiro Jum'at"), findsOneWidget);
+      expect(find.text('Audio 5 Waktu'), findsOneWidget);
+
+      await tester.tap(find.text("Qori / Qiro Jum'at"));
+      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(find.text("Qori / Qiro Jum'at Otomatis (2 Mode)"), findsOneWidget);
 
@@ -1274,27 +1304,132 @@ void main() {
       await tester.pump();
       expect(find.textContaining('10:50 dan mati otomatis pukul 11:50'), findsOneWidget);
 
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Audio 5 Waktu'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Jadwal Audio Subuh'), findsOneWidget);
+      await tester.tap(find.text('Dzuhur'));
+      await tester.pump();
+      expect(find.text('Jadwal Audio Dzuhur'), findsOneWidget);
+
       await tester.pumpWidget(
         MaterialApp(
+          key: UniqueKey(),
           theme: AppTheme.light(),
           home: Scaffold(body: WaktuPage(jws: jws)),
         ),
       );
       await tester.pump();
       expect(tester.takeException(), isNull);
-      await tester.scrollUntilVisible(
-        find.text('GPS Multifungsi & Arah Kiblat'),
-        300,
-        scrollable: find.byType(Scrollable).first,
-      );
+      await tester.ensureVisible(find.text('GPS & Arah Kiblat'));
       await tester.pump();
+      expect(find.text('GPS & Arah Kiblat'), findsOneWidget);
+      await tester.tap(find.text('GPS & Arah Kiblat'));
+      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(find.text('GPS Multifungsi & Arah Kiblat'), findsOneWidget);
       expect(find.text('Sinkron GPS Penuh'), findsOneWidget);
     }
+  });
+
+  testWidgets('Hub ikon Beranda, Sistem & Pesan menavigasi ke sub-halaman bebas overflow & patuhi RBAC', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final auth = AuthController(prefs);
+    await tester.runAsync(() => auth.init());
+    await tester.runAsync(() => auth.login('Super@admin', 'admin1234'));
+    final jws = JwsController(
+      prefs,
+      platformBridge: _StubBridge(),
+      jwsClient: _StubClient(licensed: true),
+    );
+    await tester.runAsync(() => jws.init());
 
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
+
+    for (final size in const [Size(360, 780), Size(1024, 768)]) {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1.0;
+
+      // Uji Hub Beranda -> Mode Tampilan & Mode Malam
+      await tester.pumpWidget(
+        MaterialApp(
+          key: UniqueKey(),
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: DashboardPage(jws: jws, onNavigate: (_) {}),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      await tester.ensureVisible(find.text('Mode Tampilan & Mode Malam'));
+      await tester.pump();
+      await tester.tap(find.text('Mode Tampilan & Mode Malam'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Mode Tampilan Panel LED'), findsOneWidget);
+
+      // Uji Hub Sistem (Admin) -> Hardware & Panel (Teknisi)
+      await tester.pumpWidget(
+        MaterialApp(
+          key: UniqueKey(),
+          theme: AppTheme.light(),
+          home: Scaffold(body: SistemPage(jws: jws, auth: auth)),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Identitas & Cloud'), findsOneWidget);
+      await tester.ensureVisible(find.text('Hardware & Panel'));
+      await tester.pump();
+      await tester.tap(find.text('Hardware & Panel'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Konfigurasi Hardware & Panel LED'), findsOneWidget);
+
+      // Uji Hub Pesan -> Warna, Huruf & Animasi
+      await tester.pumpWidget(
+        MaterialApp(
+          key: UniqueKey(),
+          theme: AppTheme.light(),
+          home: Scaffold(body: PesanPage(jws: jws)),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      await tester.ensureVisible(find.text('Warna, Huruf & Animasi'));
+      await tester.pump();
+      await tester.tap(find.text('Warna, Huruf & Animasi'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tester.takeException(), isNull);
+      expect(find.textContaining('Tampilan & Animasi'), findsOneWidget);
+    }
+
+    // Uji RBAC: Operator tidak boleh mengakses Hub Sistem
+    await tester.runAsync(() async {
+      await auth.register(
+        username: 'Operator Uji',
+        email: 'operator@masjid.id',
+        password: 'password123',
+        role: UserRole.operator,
+      );
+      await auth.login('operator@masjid.id', 'password123');
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        key: UniqueKey(),
+        theme: AppTheme.light(),
+        home: Scaffold(body: SistemPage(jws: jws, auth: auth)),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Identitas & Cloud'), findsNothing);
+    expect(find.textContaining('hanya dapat diubah oleh Admin atau Manager'), findsOneWidget);
   });
 }
 
