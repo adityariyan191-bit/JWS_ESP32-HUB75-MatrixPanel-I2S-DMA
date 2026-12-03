@@ -143,6 +143,23 @@ static const uint8_t PROGMEM kBmpMuhKufi32[128] = {
     0xFF, 0xF3, 0xCF, 0xFF, 0xFF, 0xF9, 0x9F, 0xFF,
 };
 
+// Kaligrafi Kufi Murabba (19x19 dalam 24x19 = 57 byte) untuk Mode 3 Kufi Biru-Putih (Rub el-Hizb sian)
+static const uint8_t PROGMEM kBmpAllahMurabba[57] = {
+    0xFF, 0xFF, 0xE0, 0xFF, 0xFF, 0xE0, 0x00, 0x00, 0x00, 0xFF, 0x8C, 0x60,
+    0xFF, 0x8C, 0x60, 0x01, 0x8C, 0x60, 0x01, 0x8C, 0x60, 0x01, 0x8C, 0x60,
+    0x01, 0x8C, 0x60, 0xFF, 0x8C, 0x60, 0xFF, 0x8C, 0x60, 0xC1, 0x8C, 0x60,
+    0xC1, 0x8C, 0x60, 0xC1, 0x8C, 0x60, 0xC1, 0x8C, 0x60, 0xC1, 0x8C, 0x60,
+    0xC1, 0x8C, 0x60, 0xFF, 0xFF, 0xE0, 0xFF, 0xFF, 0xE0,
+};
+
+static const uint8_t PROGMEM kBmpMuhMurabba[57] = {
+    0xC3, 0xBF, 0xE0, 0xC3, 0xBF, 0xE0, 0xC3, 0xB8, 0x60, 0xC3, 0xB8, 0x60,
+    0xC3, 0xB8, 0x60, 0xC3, 0xB8, 0x60, 0xFF, 0xBF, 0xE0, 0xFF, 0xBF, 0xE0,
+    0xC0, 0x0C, 0x00, 0xC0, 0x0C, 0x00, 0xFF, 0x9F, 0xE0, 0xFF, 0x9F, 0xE0,
+    0xC1, 0x80, 0x60, 0xC1, 0x80, 0x60, 0xC1, 0x80, 0x60, 0xC1, 0x80, 0x60,
+    0xC1, 0x80, 0x60, 0xFF, 0xFF, 0xE0, 0xFF, 0xFF, 0xE0,
+};
+
 enum MaskSisi : uint8_t {
   MASK_KIRI = 1,
   MASK_KANAN = 2,
@@ -198,12 +215,24 @@ static void gambarKaligrafiSisi(
     const int16_t sx = xSisi[i];
     const bool kiri = (i == 0 || tukarTunggal);
     const uint8_t *bmp = kiri ? kBmpMuh32 : kBmpAllah32;
-    const uint8_t *bmpKufi = kiri ? kBmpMuhKufi32 : kBmpAllahKufi32;
     if (gaya == SISI_BINGKAI_EMAS) {
+      const uint8_t *bmpKufi = kiri ? kBmpMuhKufi32 : kBmpAllahKufi32;
       Disp->drawBitmap(sx, yPos, bmpKufi, 32, 32, clrPaksa ? clrPaksa : KUNING);
     } else if (gaya == SISI_KUFI_BIRU) {
-      Disp->fillRect(sx, yPos, 32, 32, BIRU);
-      Disp->drawBitmap(sx, yPos, bmpKufi, 32, 32, clrPaksa ? clrPaksa : PUTIH);
+      const uint16_t biruDalam = Disp->color565(0, 32, 130);
+      Disp->fillRect(sx + 5, yPos + 5, 21, 21, biruDalam);
+      Disp->drawRect(sx + 3, yPos + 3, 25, 25, CIAN);
+      Disp->drawRect(sx + 4, yPos + 4, 23, 23, CIAN);
+      for (int16_t k = 0; k < 3; k++) {
+        const int16_t len = 1 + k * 2;
+        const int16_t off = 15 - k;
+        Disp->drawFastHLine(sx + off, yPos + k, len, CIAN);
+        Disp->drawFastHLine(sx + off, yPos + 30 - k, len, CIAN);
+        Disp->drawFastVLine(sx + k, yPos + off, len, CIAN);
+        Disp->drawFastVLine(sx + 30 - k, yPos + off, len, CIAN);
+      }
+      const uint8_t *bmpMurabba = kiri ? kBmpMuhMurabba : kBmpAllahMurabba;
+      Disp->drawBitmap(sx + 6, yPos + 6, bmpMurabba, 19, 19, clrPaksa ? clrPaksa : PUTIH);
     } else {
       Disp->drawBitmap(sx, yPos, bmp, 32, 32, clrPaksa ? clrPaksa : HIJAU);
     }
