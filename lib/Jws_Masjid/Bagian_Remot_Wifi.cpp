@@ -35,8 +35,9 @@ void SerialWifi() {
 
   bool solved = false;
 
-  // 1. Tangani Perintah Deskriptif (SAVE_*, VOL, PLAY, STOP)
-  if (cmd.startsWith("SAVE_") || cmd.startsWith("VOL") || cmd.startsWith("PLAY") || cmd.startsWith("STOP")) {
+  // 1. Tangani Perintah Deskriptif (SAVE_*, VOL, PLAY, STOP, YNM)
+  if (cmd.startsWith("SAVE_") || cmd.startsWith("VOL") || cmd.startsWith("PLAY") ||
+      cmd.startsWith("STOP") || cmd.startsWith("YNM")) {
     solved = true;
     
     // Pemecah token sederhana
@@ -143,6 +144,22 @@ void SerialWifi() {
         myDFPlayer.stop();
         gAlarmAudioAktif = false;
         if (ACTIVE_PIN.RELAY != -1) digitalWrite(ACTIVE_PIN.RELAY, LOW);
+    }
+    else if (action == "YNM") {
+        if (tokenCount >= 6) {
+            const bool nEn = tokens[1].toInt() == 1;
+            const uint8_t nSh = (uint8_t)constrain((int)tokens[2].toInt(), 0, 23);
+            const uint8_t nSm = (uint8_t)constrain((int)tokens[3].toInt(), 0, 59);
+            const uint8_t nEh = (uint8_t)constrain((int)tokens[4].toInt(), 0, 23);
+            const uint8_t nEm = (uint8_t)constrain((int)tokens[5].toInt(), 0, 59);
+            setNightModeSchedule(nEn, nSh, nSm, nEh, nEm);
+            EEPROM.write(970, nEn ? 1 : 0);
+            EEPROM.write(971, nSh);
+            EEPROM.write(972, nSm);
+            EEPROM.write(973, nEh);
+            EEPROM.write(974, nEm);
+            EEPROM.write(975, 0xA5);
+        }
     }
 
     tulisPrmKeEeprom();
@@ -413,6 +430,11 @@ void SavePrm() {
 
   uint8_t dm = EEPROMReadint(966);
   setDisplayMode(dm <= 9 ? dm : 0);
+  if (EEPROM.read(975) == 0xA5) {
+    setNightModeSchedule(
+        EEPROM.read(970) == 1, EEPROM.read(971), EEPROM.read(972),
+        EEPROM.read(973), EEPROM.read(974));
+  }
   segarkanCacheTampilan();
   update_All_data();
 }

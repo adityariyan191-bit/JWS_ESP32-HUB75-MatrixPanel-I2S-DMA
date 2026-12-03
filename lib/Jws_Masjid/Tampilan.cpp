@@ -38,6 +38,11 @@ static SlotTampilanCache gCachePesan[7] = {
 };
 
 static uint8_t gDisplayMode = 0;
+static bool gNightModeEn = false;
+static uint8_t gNightStartH = 22;
+static uint8_t gNightStartM = 0;
+static uint8_t gNightEndH = 4;
+static uint8_t gNightEndM = 0;
 
 uint8_t getDisplayMode() {
   return gDisplayMode;
@@ -45,6 +50,34 @@ uint8_t getDisplayMode() {
 
 void setDisplayMode(uint8_t mode) {
   gDisplayMode = (mode <= 9) ? mode : 0;
+}
+
+void setNightModeSchedule(bool enabled, uint8_t startH, uint8_t startM, uint8_t endH, uint8_t endM) {
+  gNightModeEn = enabled;
+  gNightStartH = (startH <= 23) ? startH : 22;
+  gNightStartM = (startM <= 59) ? startM : 0;
+  gNightEndH = (endH <= 23) ? endH : 4;
+  gNightEndM = (endM <= 59) ? endM : 0;
+}
+
+void getNightModeSchedule(bool &enabled, uint8_t &startH, uint8_t &startM, uint8_t &endH, uint8_t &endM) {
+  enabled = gNightModeEn;
+  startH = gNightStartH;
+  startM = gNightStartM;
+  endH = gNightEndH;
+  endM = gNightEndM;
+}
+
+bool isNightModeActiveNow() {
+  if (!gNightModeEn) return false;
+  const uint16_t startMin = (uint16_t)gNightStartH * 60U + gNightStartM;
+  const uint16_t endMin = (uint16_t)gNightEndH * 60U + gNightEndM;
+  if (startMin == endMin) return false;
+  const uint16_t curMin = (uint16_t)now.Hour() * 60U + now.Minute();
+  if (startMin < endMin) {
+    return curMin >= startMin && curMin < endMin;
+  }
+  return curMin >= startMin || curMin < endMin;
 }
 
 // Konversi fase warna integer (0..255) ke RGB565 tanpa floating point untuk efek Pelangi RGB
@@ -873,31 +906,39 @@ static void gambarModeMasjidKalender(uint16_t W, uint16_t H) {
 static void gambarModeMinimalisMalam(uint16_t W, uint16_t H) {
   const int16_t margin = 0; // Mode 4 selalu layar penuh tanpa kaligrafi sisi
   const int16_t cw = (int16_t)W - 2 * margin;
-  const bool panel128 = (W >= 120 && W < 180);
   Disp->fillRect(margin, 0, cw, H, HITAM);
-  gambarJamMerah((W < 112) ? 1 : (margin + 1), now.Hour(), now.Minute(), true, false);
 
   char namaS[10], jamS[8], sisaS[12];
   int32_t sisaDet = 0;
   uint8_t nextIdx = cariJadwalBerikutnya(
       namaS, sizeof(namaS), jamS, sizeof(jamS), sisaS, sizeof(sisaS), &sisaDet);
   const uint16_t hijauRedup = Disp->color565(0, 150, 75);
+  const uint16_t yGaris = (H >= 48) ? (H - 12) : 17;
   Disp->setFont(&Font5x78pt7b);
   Disp->setTextSize(1);
   if (W >= 112) {
-    const int16_t sx = panel128 ? (margin + 30) : (margin + 35);
-    const int16_t sw = (int16_t)W - margin - sx;
+    // Jam merah 4 digit di kiri makan x=1..31; zona kanan mulai x=35 agar bebas bertumpuk
+    const int16_t sx = 35;
+    const int16_t sw = (int16_t)W - sx;
     int16_t x1, y1;
     uint16_t tw = 0, th = 0;
     if (sw >= 72) {
       char barisAtas[20];
       snprintf(barisAtas, sizeof(barisAtas), "%s %s", namaS, jamS);
+      Disp->getTextBounds(barisAtas, 0, 0, &x1, &y1, &tw, &th);
+      const int16_t ax = ((int16_t)tw <= sw)
+                             ? (sx + (sw - (int16_t)tw) / 2)
+                             : (sx - hitungGeserMarquee((int16_t)tw, sw, 65));
       Disp->setTextColor(hijauRedup);
-      Disp->setCursor(sx + 1, 7);
+      Disp->setCursor(ax, 7);
       Disp->print(barisAtas);
+
+      char ringkas[12];
+      const char *barisBawah = pilihCountdownRingkas(sw, sisaDet, sisaS, ringkas, sizeof(ringkas));
+      Disp->getTextBounds(barisBawah, 0, 0, &x1, &y1, &tw, &th);
       Disp->setTextColor((sisaDet < 900L) ? KUNING : hijauRedup);
-      Disp->setCursor(sx + 1, 15);
-      Disp->print(sisaS);
+      Disp->setCursor(sx + (int16_t)max(0, ((int)sw - (int)tw) / 2), 15);
+      Disp->print(barisBawah);
     } else {
       const char *lbl = labelJadwalUntukLebar(nextIdx, sw);
       Disp->getTextBounds(lbl, 0, 0, &x1, &y1, &tw, &th);
@@ -915,8 +956,10 @@ static void gambarModeMinimalisMalam(uint16_t W, uint16_t H) {
       Disp->setCursor(sx + (int16_t)max(0, ((int)sw - (int)tw) / 2), 15);
       Disp->print(baris2);
     }
+    // Masker area kiri sebelum menggambar jam merah agar teks geser panjang tidak masuk ke jam
+    Disp->fillRect(0, 0, sx - 1, yGaris, HITAM);
+    gambarJamMerah(1, now.Hour(), now.Minute(), true, false);
 
-    const uint16_t yGaris = (H >= 48) ? (H - 12) : 17;
     Disp->drawFastHLine(margin, yGaris, cw, Disp->color565(0, 38, 65));
     Disp->fillRect(margin + (int16_t)((now.Second() * max(2, (int)cw - 2)) / 60), yGaris, 2, 1, Disp->color565(0, 140, 160));
 
@@ -938,12 +981,17 @@ static void gambarModeMinimalisMalam(uint16_t W, uint16_t H) {
     Disp->setCursor(hx, H - 3);
     Disp->print(bawahBuf);
   } else {
+    gambarJamMerah((int16_t)max(1, ((int)W - 32) / 2), now.Hour(), now.Minute(), true, false);
+    Disp->drawFastHLine(0, yGaris, W, Disp->color565(0, 38, 65));
     char baris[16];
     snprintf(baris, sizeof(baris), "%s %s", namaS, jamS);
     int16_t x1, y1;
     uint16_t tw = 0, th = 0;
     Disp->getTextBounds(baris, 0, 0, &x1, &y1, &tw, &th);
-    int16_t bx = ((int16_t)tw <= (int16_t)W - 2) ? 2 : (2 - hitungGeserMarquee((int16_t)tw, (int16_t)W - 2, 65));
+    const int16_t availW = max((int16_t)8, (int16_t)((int)W - 2));
+    int16_t bx = ((int16_t)tw <= availW)
+                     ? (((int16_t)W - (int16_t)tw) / 2)
+                     : (1 - hitungGeserMarquee((int16_t)tw, availW, 65));
     Disp->setTextColor(hijauRedup);
     Disp->setCursor(bx, H - 3);
     Disp->print(baris);
@@ -1244,11 +1292,17 @@ void informasi(int address, int style_addr, int DrawAdd) {
   const uint16_t W = Disp->width();
   const uint16_t H = Disp->height();
   Disp->setTextWrap(false);
-  // Mode Otomatis (5) memutar seluruh mode tampilan dari 0 sampai terakhir (9), kecuali 5 sendiri
+  // Mode Malam Otomatis mengalihkan tampilan ke Mode 4 pada jam terjadwal tanpa menimpa gDisplayMode
   static const uint8_t kSiklusAuto[9] = {0, 1, 2, 3, 4, 6, 7, 8, 9};
-  const uint8_t modeEfektif = (gDisplayMode == 5)
+  const uint8_t modeDasar = (gDisplayMode == 5)
       ? kSiklusAuto[(millis() / 15000UL) % 9]
       : gDisplayMode;
+  const uint8_t modeEfektif = isNightModeActiveNow() ? 4 : modeDasar;
+  static uint8_t lastModeEfektif = 255;
+  if (lastModeEfektif != modeEfektif) {
+    lastModeEfektif = modeEfektif;
+    x = 0;
+  }
   const bool modeRunningPenuh = (modeEfektif == 7);
   if (teksPtr[0] == '\0' && modeRunningPenuh) {
     if (DrawAdd != 1 && gDisplayMode != 5 && DrawAdd < 105) {

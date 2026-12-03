@@ -50,6 +50,11 @@ export interface PendingJwsConfig {
   iqom7?: number;
   kecerahan?: number;
   display_mode?: number;
+  night_en?: number;
+  night_sh?: number;
+  night_sm?: number;
+  night_eh?: number;
+  night_em?: number;
   latitude?: number;
   longitude?: number;
   altitude?: number;

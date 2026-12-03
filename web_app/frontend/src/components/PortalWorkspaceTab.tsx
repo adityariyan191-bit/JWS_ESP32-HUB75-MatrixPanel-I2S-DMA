@@ -81,6 +81,9 @@ export function PortalWorkspaceTab({
   const [cfgIqom1, setCfgIqom1] = useState('12');
   const [cfgBrightness, setCfgBrightness] = useState('200');
   const [cfgDisplayMode, setCfgDisplayMode] = useState('0');
+  const [cfgNightEn, setCfgNightEn] = useState(false);
+  const [cfgNightStart, setCfgNightStart] = useState('22:00');
+  const [cfgNightEnd, setCfgNightEnd] = useState('04:00');
   const [cfgJumatPasaran, setCfgJumatPasaran] = useState<Record<string, { khatib: string; imam: string; muadzin: string; bilal: string }>>({
     jumat_legi: { khatib: '', imam: '', muadzin: '', bilal: '' },
     jumat_pahing: { khatib: '', imam: '', muadzin: '', bilal: '' },
@@ -250,6 +253,12 @@ export function PortalWorkspaceTab({
           .map(([k, v]) => [k, rakitTeksJumat(v)] as const)
           .filter(([k, raw]) => raw.length > 0 || editedJumatKeys.has(k)),
       );
+      const [nShStr, nSmStr] = cfgNightStart.split(':');
+      const [nEhStr, nEmStr] = cfgNightEnd.split(':');
+      const clampNum = (raw: string | undefined, min: number, max: number, fallback: number) => {
+        const n = Number.parseInt(raw ?? '', 10);
+        return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
+      };
       await portalApi.pushDeviceConfig(token, selectedDevId, {
         ...(cfgBundleExtra ?? {}),
         ...jumatPayload,
@@ -258,6 +267,11 @@ export function PortalWorkspaceTab({
         iqom1: Number.parseInt(cfgIqom1, 10) || 12,
         kecerahan: Number.parseInt(cfgBrightness, 10) || 200,
         display_mode: Number.parseInt(cfgDisplayMode, 10) || 0,
+        night_en: cfgNightEn ? 1 : 0,
+        night_sh: clampNum(nShStr, 0, 23, 22),
+        night_sm: clampNum(nSmStr, 0, 59, 0),
+        night_eh: clampNum(nEhStr, 0, 23, 4),
+        night_em: clampNum(nEmStr, 0, 59, 0),
       });
       setToast(
         `Konfigurasi diantrekan untuk ${selectedDevId}. ESP32 akan menariknya otomatis saat terhubung ke router (Mode STA).`,
@@ -282,6 +296,17 @@ export function PortalWorkspaceTab({
       if (typeof parsed.iqom1 === 'number') setCfgIqom1(String(parsed.iqom1));
       if (typeof parsed.kecerahan === 'number') setCfgBrightness(String(parsed.kecerahan));
       if (typeof parsed.display_mode === 'number') setCfgDisplayMode(String(parsed.display_mode));
+      if (typeof parsed.night_en === 'number') setCfgNightEn(parsed.night_en !== 0);
+      if (typeof parsed.night_sh === 'number' || typeof parsed.night_sm === 'number') {
+        const hh = String(Math.max(0, Math.min(23, Math.trunc(parsed.night_sh ?? 22)))).padStart(2, '0');
+        const mm = String(Math.max(0, Math.min(59, Math.trunc(parsed.night_sm ?? 0)))).padStart(2, '0');
+        setCfgNightStart(`${hh}:${mm}`);
+      }
+      if (typeof parsed.night_eh === 'number' || typeof parsed.night_em === 'number') {
+        const hh = String(Math.max(0, Math.min(23, Math.trunc(parsed.night_eh ?? 4)))).padStart(2, '0');
+        const mm = String(Math.max(0, Math.min(59, Math.trunc(parsed.night_em ?? 0)))).padStart(2, '0');
+        setCfgNightEnd(`${hh}:${mm}`);
+      }
       const jumatLoaded = { ...cfgJumatPasaran };
       const nextEdited = new Set(editedJumatKeys);
       for (const jk of ['jumat_legi', 'jumat_pahing', 'jumat_pon', 'jumat_wage', 'jumat_kliwon'] as const) {
@@ -307,6 +332,12 @@ export function PortalWorkspaceTab({
         .map(([k, v]) => [k, rakitTeksJumat(v)] as const)
         .filter(([k, raw]) => raw.length > 0 || editedJumatKeys.has(k)),
     );
+    const [nShStr, nSmStr] = cfgNightStart.split(':');
+    const [nEhStr, nEmStr] = cfgNightEnd.split(':');
+    const clampNum = (raw: string | undefined, min: number, max: number, fallback: number) => {
+      const n = Number.parseInt(raw ?? '', 10);
+      return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
+    };
     const template = {
       ...(cfgBundleExtra ?? {}),
       ...jumatPayload,
@@ -315,6 +346,11 @@ export function PortalWorkspaceTab({
       iqom1: Number.parseInt(cfgIqom1, 10) || 12,
       kecerahan: Number.parseInt(cfgBrightness, 10) || 200,
       display_mode: Number.parseInt(cfgDisplayMode, 10) || 0,
+      night_en: cfgNightEn ? 1 : 0,
+      night_sh: clampNum(nShStr, 0, 23, 22),
+      night_sm: clampNum(nSmStr, 0, 59, 0),
+      night_eh: clampNum(nEhStr, 0, 23, 4),
+      night_em: clampNum(nEmStr, 0, 59, 0),
       pcb_config: cfgBundleExtra?.pcb_config ?? 2,
       panel_width: cfgBundleExtra?.panel_width ?? 64,
       panel_height: cfgBundleExtra?.panel_height ?? 32,
@@ -699,6 +735,43 @@ export function PortalWorkspaceTab({
                 <option value="8">8 — Kalender Hijriah &amp; Jawa</option>
                 <option value="9">9 — Laporan Kas &amp; Infaq Masjid</option>
               </select>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', marginTop: 10 }}>
+                <input
+                  type="checkbox"
+                  checked={cfgNightEn}
+                  onChange={(e) => setCfgNightEn(e.target.checked)}
+                />
+                <span>Jadwal Mode Malam Otomatis (Mode 4 Minimalis Malam)</span>
+              </label>
+              {cfgNightEn && (
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))',
+                    gap: 8,
+                    marginTop: 6,
+                  }}
+                >
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.82rem' }}>
+                    <span>Mulai Mode Malam</span>
+                    <input
+                      type="time"
+                      className="input"
+                      value={cfgNightStart}
+                      onChange={(e) => setCfgNightStart(e.target.value)}
+                    />
+                  </label>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.82rem' }}>
+                    <span>Kembali Mode Pagi</span>
+                    <input
+                      type="time"
+                      className="input"
+                      value={cfgNightEnd}
+                      onChange={(e) => setCfgNightEnd(e.target.value)}
+                    />
+                  </label>
+                </div>
+              )}
             </div>
             <div className="stat-chip stack" style={{ gap: 8, padding: '10px 12px' }}>
               <div className="row between" style={{ flexWrap: 'wrap', gap: 6 }}>

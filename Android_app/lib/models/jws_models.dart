@@ -816,6 +816,11 @@ class JwsSettings {
   final double timezone;
   final int brightness; // 0..255
   final int displayMode; // 0..9 mode tampilan panel LED
+  final bool nightModeEnabled;
+  final int nightStartHour;
+  final int nightStartMinute;
+  final int nightEndHour;
+  final int nightEndMinute;
   final int ihyati;
   final int koreksiHijriah;
   final bool buzzer;
@@ -854,6 +859,11 @@ class JwsSettings {
     this.timezone = 7.0,
     this.brightness = 220,
     this.displayMode = 0,
+    this.nightModeEnabled = false,
+    this.nightStartHour = 22,
+    this.nightStartMinute = 0,
+    this.nightEndHour = 4,
+    this.nightEndMinute = 0,
     this.ihyati = 2,
     this.koreksiHijriah = 0,
     this.buzzer = true,
@@ -893,6 +903,11 @@ class JwsSettings {
     double? timezone,
     int? brightness,
     int? displayMode,
+    bool? nightModeEnabled,
+    int? nightStartHour,
+    int? nightStartMinute,
+    int? nightEndHour,
+    int? nightEndMinute,
     int? ihyati,
     int? koreksiHijriah,
     bool? buzzer,
@@ -931,6 +946,11 @@ class JwsSettings {
       timezone: timezone ?? this.timezone,
       brightness: brightness ?? this.brightness,
       displayMode: displayMode ?? this.displayMode,
+      nightModeEnabled: nightModeEnabled ?? this.nightModeEnabled,
+      nightStartHour: nightStartHour ?? this.nightStartHour,
+      nightStartMinute: nightStartMinute ?? this.nightStartMinute,
+      nightEndHour: nightEndHour ?? this.nightEndHour,
+      nightEndMinute: nightEndMinute ?? this.nightEndMinute,
       ihyati: ihyati ?? this.ihyati,
       koreksiHijriah: koreksiHijriah ?? this.koreksiHijriah,
       buzzer: buzzer ?? this.buzzer,
@@ -987,6 +1007,12 @@ class JwsSettings {
       timezone: (tz != null && tz != 0.0) ? tz : 7.0,
       brightness: ((json['kecerahan'] as num?)?.toInt() ?? 220).clamp(0, 255),
       displayMode: ((json['display_mode'] as num?)?.toInt() ?? 0).clamp(0, 9),
+      nightModeEnabled: json['night_en'] == true ||
+          ((json['night_en'] as num?)?.toInt() ?? 0) == 1,
+      nightStartHour: ((json['night_sh'] as num?)?.toInt() ?? 22).clamp(0, 23),
+      nightStartMinute: ((json['night_sm'] as num?)?.toInt() ?? 0).clamp(0, 59),
+      nightEndHour: ((json['night_eh'] as num?)?.toInt() ?? 4).clamp(0, 23),
+      nightEndMinute: ((json['night_em'] as num?)?.toInt() ?? 0).clamp(0, 59),
       ihyati: ((json['ihyati'] as num?)?.toInt() ?? 2).clamp(0, 15),
       koreksiHijriah: ((json['ch'] as num?)?.toInt() ?? 0),
       buzzer: ((json['buzzer'] as num?)?.toInt() ?? 1) == 1,
@@ -1044,6 +1070,11 @@ class JwsSettings {
       'zonawaktu': timezone,
       'kecerahan': brightness,
       'display_mode': displayMode,
+      'night_en': nightModeEnabled ? 1 : 0,
+      'night_sh': nightStartHour,
+      'night_sm': nightStartMinute,
+      'night_eh': nightEndHour,
+      'night_em': nightEndMinute,
       'ihyati': ihyati,
       'ch': koreksiHijriah,
       'buzzer': buzzer ? 1 : 0,
@@ -1127,6 +1158,7 @@ class JwsDeviceInfo {
   final bool staConnected;
   final String hijriStr;
   final String jawaStr;
+  final bool nightModeActive;
 
   const JwsDeviceInfo({
     this.version = 'v1.6.0',
@@ -1154,6 +1186,7 @@ class JwsDeviceInfo {
     this.staConnected = false,
     this.hijriStr = '',
     this.jawaStr = '',
+    this.nightModeActive = false,
   });
 
   String get formattedUptime {
@@ -1194,6 +1227,8 @@ class JwsDeviceInfo {
         staConnected: json['sta_connected'] == true,
         hijriStr: json['h_str']?.toString() ?? '',
         jawaStr: json['j_str']?.toString() ?? '',
+        nightModeActive: json['night_active'] == true ||
+            ((json['night_active'] as num?)?.toInt() ?? 0) == 1,
       );
 }
 

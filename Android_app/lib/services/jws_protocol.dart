@@ -139,6 +139,14 @@ class JwsProtocol {
 
   static String setBrightness(int val) => 'YBL${val.clamp(0, 255)}';
   static String setDisplayMode(int mode) => 'YMD${mode.clamp(0, 9)}';
+  static String setNightSchedule({
+    required bool enabled,
+    required int startHour,
+    required int startMinute,
+    required int endHour,
+    required int endMinute,
+  }) =>
+      'YNM|${enabled ? 1 : 0}|${startHour.clamp(0, 23)}|${startMinute.clamp(0, 59)}|${endHour.clamp(0, 23)}|${endMinute.clamp(0, 59)}';
   static String setBuzzer(bool enabled) => 'YBZ${enabled ? 1 : 0}';
   static String beepTest([int count = 1]) => 'ZBB${count.clamp(1, 9)}';
   static const String togglePower = 'ZPO';

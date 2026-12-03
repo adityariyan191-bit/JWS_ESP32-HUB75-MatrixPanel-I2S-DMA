@@ -782,6 +782,14 @@ void populateJwsConfigJson(DynamicJsonDocument &doc, bool includeNetwork) {
   }
   doc["ihyati"] = (Prm.ihyati <= 15) ? Prm.ihyati : 2;
   doc["display_mode"] = getDisplayMode();
+  bool nEn = false;
+  uint8_t nSh = 22, nSm = 0, nEh = 4, nEm = 0;
+  getNightModeSchedule(nEn, nSh, nSm, nEh, nEm);
+  doc["night_en"] = nEn ? 1 : 0;
+  doc["night_sh"] = nSh;
+  doc["night_sm"] = nSm;
+  doc["night_eh"] = nEh;
+  doc["night_em"] = nEm;
   for (const auto &f : kUintFields) {
     doc[f.key] = *(f.dst);
   }
@@ -924,6 +932,28 @@ bool applyJsonSettingsPatch(
     uint8_t mode = (uint8_t)constrain(doc["display_mode"].as<int>(), 0, 9);
     EEPROM.put(966, mode);
     setDisplayMode(mode);
+  }
+  if (doc.containsKey("night_en") || doc.containsKey("night_sh") ||
+      doc.containsKey("night_sm") || doc.containsKey("night_eh") ||
+      doc.containsKey("night_em")) {
+    bool nEn = false;
+    uint8_t nSh = 22, nSm = 0, nEh = 4, nEm = 0;
+    getNightModeSchedule(nEn, nSh, nSm, nEh, nEm);
+    if (doc.containsKey("night_en")) {
+      nEn = (doc["night_en"].as<int>() == 1) ||
+            (doc["night_en"].is<bool>() && doc["night_en"].as<bool>());
+    }
+    if (doc.containsKey("night_sh")) nSh = (uint8_t)constrain(doc["night_sh"].as<int>(), 0, 23);
+    if (doc.containsKey("night_sm")) nSm = (uint8_t)constrain(doc["night_sm"].as<int>(), 0, 59);
+    if (doc.containsKey("night_eh")) nEh = (uint8_t)constrain(doc["night_eh"].as<int>(), 0, 23);
+    if (doc.containsKey("night_em")) nEm = (uint8_t)constrain(doc["night_em"].as<int>(), 0, 59);
+    setNightModeSchedule(nEn, nSh, nSm, nEh, nEm);
+    EEPROM.write(970, nEn ? 1 : 0);
+    EEPROM.write(971, nSh);
+    EEPROM.write(972, nSm);
+    EEPROM.write(973, nEh);
+    EEPROM.write(974, nEm);
+    EEPROM.write(975, 0xA5);
   }
   for (const auto &f : kUintFields) {
     if (doc.containsKey(f.key) && !doc[f.key].isNull()) {
@@ -1140,6 +1170,13 @@ void loadDefaultConfig() {
   sinkronJumatNvs(true);
   EEPROM.put(966, (uint8_t)0);
   setDisplayMode(0);
+  setNightModeSchedule(false, 22, 0, 4, 0);
+  EEPROM.write(970, 0);
+  EEPROM.write(971, 22);
+  EEPROM.write(972, 0);
+  EEPROM.write(973, 4);
+  EEPROM.write(974, 0);
+  EEPROM.write(975, 0xA5);
   EEPROM.commit();
   SavePrm();
   WifiCreds wc;
@@ -1159,6 +1196,11 @@ bool loadJwsConfig() {
     if (bacaEEPROMString(550, 69).length() == 0) {
       loadDefaultConfig();
       return true;
+    }
+    if (EEPROM.read(975) == 0xA5) {
+      setNightModeSchedule(
+          EEPROM.read(970) == 1, EEPROM.read(971), EEPROM.read(972),
+          EEPROM.read(973), EEPROM.read(974));
     }
     return saveJwsConfigToLittleFs();
   }

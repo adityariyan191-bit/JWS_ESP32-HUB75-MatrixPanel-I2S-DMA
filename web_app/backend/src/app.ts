@@ -772,6 +772,21 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
       ...(typeof body.display_mode === 'number'
         ? { display_mode: Math.max(0, Math.min(9, Math.trunc(body.display_mode))) }
         : {}),
+      ...(typeof body.night_en === 'number'
+        ? { night_en: body.night_en ? 1 : 0 }
+        : {}),
+      ...(typeof body.night_sh === 'number'
+        ? { night_sh: Math.max(0, Math.min(23, Math.trunc(body.night_sh))) }
+        : {}),
+      ...(typeof body.night_sm === 'number'
+        ? { night_sm: Math.max(0, Math.min(59, Math.trunc(body.night_sm))) }
+        : {}),
+      ...(typeof body.night_eh === 'number'
+        ? { night_eh: Math.max(0, Math.min(23, Math.trunc(body.night_eh))) }
+        : {}),
+      ...(typeof body.night_em === 'number'
+        ? { night_em: Math.max(0, Math.min(59, Math.trunc(body.night_em))) }
+        : {}),
       ...(typeof body.latitude === 'number' ? { latitude: body.latitude } : {}),
       ...(typeof body.longitude === 'number' ? { longitude: body.longitude } : {}),
       ...(typeof body.altitude === 'number' ? { altitude: body.altitude } : {}),

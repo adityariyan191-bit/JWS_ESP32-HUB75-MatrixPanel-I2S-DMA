@@ -1,6 +1,6 @@
 #include "WebHandler.h"
-#include "WebPage.h"
 #include "Bagian_Remot_Wifi.h"
+#include "Tampilan.h"
 #include "Definition.h"
 #include "config.h"
 #include "gpio_switch.h"
@@ -54,11 +54,6 @@ static bool bacaBodyJsonDoc(DynamicJsonDocument &doc, bool respPlain = false) {
     return false;
   }
   return true;
-}
-
-void handleRoot() {
-  serverHTTP.sendHeader("Content-Encoding", "gzip");
-  serverHTTP.send_P(200, "text/html", reinterpret_cast<const char *>(WEB_PAGE_HTML_GZ), sizeof(WEB_PAGE_HTML_GZ));
 }
 
 void handleScanWifi() {
@@ -351,6 +346,16 @@ void handleGetInfo() {
   doc["auto_ota"] = autoOta ? 1 : 0;
   doc["sta_connected"] = (WiFi.status() == WL_CONNECTED);
 
+  bool nEn = false;
+  uint8_t nSh = 22, nSm = 0, nEh = 4, nEm = 0;
+  getNightModeSchedule(nEn, nSh, nSm, nEh, nEm);
+  doc["night_en"] = nEn ? 1 : 0;
+  doc["night_sh"] = nSh;
+  doc["night_sm"] = nSm;
+  doc["night_eh"] = nEh;
+  doc["night_em"] = nEm;
+  doc["night_active"] = isNightModeActiveNow() ? 1 : 0;
+
   doc["h_str"] = HIJRIAH_STR;
   doc["j_str"] = JAWA_STR;
 
@@ -538,8 +543,7 @@ void handleCloudTasks() {
 void setupWebServer() {
   if (gWebServerStarted) return;
 
-  serverHTTP.on("/", HTTP_GET, handleRoot);
-  // Endpoint standar aplikasi Android + portal
+  // Endpoint standar aplikasi Android + portal (antarmuka web lokal dihilangkan untuk efisiensi Flash)
   serverHTTP.on("/api/settings", HTTP_GET, handleGetSettings);
   serverHTTP.on("/api/settings", HTTP_POST, handlePostSettings);
   serverHTTP.on("/api/system", HTTP_POST, handlePostSystem);

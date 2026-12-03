@@ -1037,6 +1037,78 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Jadwal Petugas Jum\'at (5 Pasaran)'), findsOneWidget);
   });
+
+  testWidgets('Jadwal Mode Malam otomatis (Mode 4) tersinkron & bebas overflow di HP/Tablet', (tester) async {
+    expect(
+      JwsProtocol.setNightSchedule(
+        enabled: true,
+        startHour: 22,
+        startMinute: 15,
+        endHour: 4,
+        endMinute: 5,
+      ),
+      'YNM|1|22|15|4|5',
+    );
+    final nightSettings = JwsSettings.fromJson({
+      'display_mode': 4,
+      'night_en': 1,
+      'night_sh': 21,
+      'night_sm': 30,
+      'night_eh': 3,
+      'night_em': 45,
+    });
+    expect(nightSettings.nightModeEnabled, isTrue);
+    expect(nightSettings.nightStartHour, 21);
+    expect(nightSettings.nightStartMinute, 30);
+    expect(nightSettings.nightEndHour, 3);
+    expect(nightSettings.nightEndMinute, 45);
+    expect(nightSettings.toConfigJson()['night_en'], 1);
+    expect(JwsDeviceInfo.fromJson({'night_active': true}).nightModeActive, isTrue);
+
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final jws = JwsController(
+      prefs,
+      platformBridge: _StubBridge(),
+      jwsClient: _StubClient(licensed: true),
+    );
+    await tester.runAsync(() => jws.init());
+    await tester.runAsync(() => jws.setDisplayMode(4));
+    await tester.runAsync(
+      () => jws.saveNightSchedule(
+        enabled: true,
+        startHour: 22,
+        startMinute: 0,
+        endHour: 4,
+        endMinute: 0,
+      ),
+    );
+
+    for (final size in const [Size(360, 780), Size(1024, 768)]) {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1.0;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: DisplayModeSelectorCard(jws: jws),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Jadwal Mode Malam Otomatis'), findsOneWidget);
+      expect(find.text('Mulai: 22:00'), findsOneWidget);
+      expect(find.text('Selesai: 04:00'), findsOneWidget);
+      expect(find.text('SUBUH 04:28'), findsOneWidget);
+      expect(find.text('-04:43:15'), findsOneWidget);
+    }
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+  });
 }
 
 class _WifiScanTestBridge extends _StubBridge {

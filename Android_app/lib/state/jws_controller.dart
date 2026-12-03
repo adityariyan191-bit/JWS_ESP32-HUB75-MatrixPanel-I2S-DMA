@@ -133,8 +133,8 @@ class JwsController extends ChangeNotifier {
     client.port = _port;
 
     final appInfo = await platform.getAppVersionInfo();
-    _appVersion = appInfo['versionName']?.toString() ?? '1.3.12';
-    _appVersionCode = (appInfo['versionCode'] as num?)?.toInt() ?? 17;
+    _appVersion = appInfo['versionName']?.toString() ?? '1.3.13';
+    _appVersionCode = (appInfo['versionCode'] as num?)?.toInt() ?? 18;
 
     final rawWifi = _prefs.getString(_wifiPwKey);
     if (rawWifi != null && rawWifi.isNotEmpty) {
@@ -381,6 +381,53 @@ class JwsController extends ChangeNotifier {
     }
   }
 
+  /// Menyimpan jadwal Mode Malam Otomatis (Mode 4) ke ESP32 via HTTP:80 atau fallback TCP:137.
+  Future<void> saveNightSchedule({
+    required bool enabled,
+    required int startHour,
+    required int startMinute,
+    required int endHour,
+    required int endMinute,
+  }) async {
+    final sh = startHour.clamp(0, 23);
+    final sm = startMinute.clamp(0, 59);
+    final eh = endHour.clamp(0, 23);
+    final em = endMinute.clamp(0, 59);
+    _settings = _settings.copyWith(
+      nightModeEnabled: enabled,
+      nightStartHour: sh,
+      nightStartMinute: sm,
+      nightEndHour: eh,
+      nightEndMinute: em,
+    );
+    notifyListeners();
+    try {
+      await client.saveSettings({
+        'night_en': enabled ? 1 : 0,
+        'night_sh': sh,
+        'night_sm': sm,
+        'night_eh': eh,
+        'night_em': em,
+      });
+    } catch (_) {
+      await client.sendCommand(
+        JwsProtocol.setNightSchedule(
+          enabled: enabled,
+          startHour: sh,
+          startMinute: sm,
+          endHour: eh,
+          endMinute: em,
+        ),
+      );
+    }
+    try {
+      _deviceInfo = await client.fetchInfo();
+      notifyListeners();
+    } catch (_) {
+      // Abaikan bila panel tidak mengembalikan /api/info saat perintah TCP
+    }
+  }
+
   Future<void> togglePower() async {
     await client.sendCommand(JwsProtocol.togglePower);
   }
@@ -580,6 +627,7 @@ class JwsController extends ChangeNotifier {
           cloudUrl: _deviceInfo.cloudUrl,
           autoOta: _deviceInfo.autoOta,
           staConnected: _deviceInfo.staConnected,
+          nightModeActive: _deviceInfo.nightModeActive,
           hijriStr: _deviceInfo.hijriStr,
           jawaStr: _deviceInfo.jawaStr,
         );

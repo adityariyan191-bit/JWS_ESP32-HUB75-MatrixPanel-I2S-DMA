@@ -56,6 +56,69 @@ class _DisplayModeSelectorCardState extends State<DisplayModeSelectorCard> {
     }
   }
 
+  static String _formatJamMalam(int hour, int minute) =>
+      '${hour.clamp(0, 23).toString().padLeft(2, '0')}:${minute.clamp(0, 59).toString().padLeft(2, '0')}';
+
+  Future<void> _simpanJadwalMalam(
+    BuildContext context, {
+    required bool enabled,
+    required int sh,
+    required int sm,
+    required int eh,
+    required int em,
+  }) async {
+    try {
+      await widget.jws.saveNightSchedule(
+        enabled: enabled,
+        startHour: sh,
+        startMinute: sm,
+        endHour: eh,
+        endMinute: em,
+      );
+      if (context.mounted) {
+        showAppSnackBar(
+          context,
+          enabled
+              ? 'Jadwal Mode Malam aktif (${_formatJamMalam(sh, sm)} - ${_formatJamMalam(eh, em)})'
+              : 'Jadwal Mode Malam dimatikan',
+          isSuccess: true,
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        showAppSnackBar(
+          context,
+          'Jadwal Mode Malam disimpan lokal; gagal kirim: $e',
+          isError: true,
+        );
+      }
+    }
+  }
+
+  Future<void> _aturJamMalam(BuildContext context, {required bool isStart}) async {
+    final s = widget.jws.settings;
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(
+        hour: isStart ? s.nightStartHour : s.nightEndHour,
+        minute: isStart ? s.nightStartMinute : s.nightEndMinute,
+      ),
+      builder: (ctx, child) => MediaQuery(
+        data: MediaQuery.of(ctx).copyWith(alwaysUse24HourFormat: true),
+        child: child ?? const SizedBox.shrink(),
+      ),
+    );
+    if (picked == null || !context.mounted) return;
+    await _simpanJadwalMalam(
+      context,
+      enabled: true,
+      sh: isStart ? picked.hour : s.nightStartHour,
+      sm: isStart ? picked.minute : s.nightStartMinute,
+      eh: isStart ? s.nightEndHour : picked.hour,
+      em: isStart ? s.nightEndMinute : picked.minute,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final jws = widget.jws;
@@ -144,6 +207,74 @@ class _DisplayModeSelectorCardState extends State<DisplayModeSelectorCard> {
               );
             }).toList(),
           ),
+          const Divider(height: 22),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            title: Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Jadwal Mode Malam Otomatis',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ),
+                if (jws.deviceInfo.nightModeActive)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: context.statusColors.info.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      'AKTIF (Mode 4)',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: context.statusColors.info,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            subtitle: const Text(
+              'Otomatis beralih ke Mode 4 Minimalis Malam sesuai jam, lalu kembali ke mode awal saat pagi',
+            ),
+            value: jws.settings.nightModeEnabled,
+            onChanged: jws.isBusy
+                ? null
+                : (val) => _simpanJadwalMalam(
+                      context,
+                      enabled: val,
+                      sh: jws.settings.nightStartHour,
+                      sm: jws.settings.nightStartMinute,
+                      eh: jws.settings.nightEndHour,
+                      em: jws.settings.nightEndMinute,
+                    ),
+          ),
+          if (jws.settings.nightModeEnabled) ...[
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: jws.isBusy ? null : () => _aturJamMalam(context, isStart: true),
+                  icon: const Icon(Icons.bedtime_outlined, size: 18),
+                  label: Text(
+                    'Mulai: ${_formatJamMalam(jws.settings.nightStartHour, jws.settings.nightStartMinute)}',
+                  ),
+                ),
+                OutlinedButton.icon(
+                  onPressed: jws.isBusy ? null : () => _aturJamMalam(context, isStart: false),
+                  icon: const Icon(Icons.wb_sunny_outlined, size: 18),
+                  label: Text(
+                    'Selesai: ${_formatJamMalam(jws.settings.nightEndHour, jws.settings.nightEndMinute)}',
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -718,11 +849,9 @@ class _LedModePreviewState extends State<_LedModePreview> {
                           },
                         ),
                       ] else ...[
-                        Wrap(
-                          alignment: WrapAlignment.spaceBetween,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          spacing: 8,
-                          runSpacing: 4,
+                        // Pratinjau Mode 4 (Minimalis Malam): jam merah terpisah di kiri, jadwal + hitung mundur terpusat di kanan
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
                             Text(
                               '23${colon}45',
@@ -732,9 +861,33 @@ class _LedModePreviewState extends State<_LedModePreview> {
                                 fontWeight: FontWeight.w800,
                               ),
                             ),
-                            const Text(
-                              'SUBUH 04:28 -04:43:15',
-                              style: TextStyle(color: Color(0xFF16A34A), fontSize: 10),
+                            const SizedBox(width: 8),
+                            const Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  Text(
+                                    'SUBUH 04:28',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: Color(0xFF16A34A),
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  Text(
+                                    '-04:43:15',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: Color(0xFFF59E0B),
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ],
                         ),
