@@ -292,10 +292,7 @@ void loadSystemConfig() {
   // Muat Konfigurasi PCB & Panel LED (NVS hw_cfg -> LittleFS -> Legacy EEPROM 940..964)
   uint8_t pcb = 1;
   loadHardwareConfig(pcb, ACTIVE_PIN);
-  Serial.printf("Loaded System Config: PCB %d (Switch GPIO %d)\n", pcb, ACTIVE_PIN.SWITCH_PIN);
-  Serial.printf("Panel: %dx%d x%d chain, scan=%d driver=%d\n", cfg_panel_width,
-                cfg_panel_height, cfg_panel_count, cfg_panel_scan,
-                cfg_panel_driver);
+  Serial.printf("PCB %d %dx%dx%d\n", pcb, cfg_panel_width, cfg_panel_height, cfg_panel_count);
 
   // Muat Konfigurasi Audio dari EEPROM 1100
   EEPROM.get(1100, PrmAudio);
@@ -370,19 +367,15 @@ void setup() {
           ? JWS_MODE_STA
           : JWS_MODE_AP;
   gpioSwitch.beginMode(runMode, !pinZeroDipakai(ACTIVE_PIN), 0);
-  Serial.printf("Boot Single-Mode: %s (hasStaCreds=%d, staMode=%d)\n",
-                runMode == JWS_MODE_STA ? "STA" : "AP",
-                wifiCreds.hasStaCreds ? 1 : 0,
-                wifiCreds.staModeEnabled ? 1 : 0);
 
   // 3. Muat parameter sholat, pesan, audio dari /jws_config.json serta status lisensi HMAC
   loadJwsConfig();
   licenseManager.begin();
   const uint32_t bootNum = recordBootMode(runMode);
-  Serial.printf("Device ID: %s | Licensed: %s (%s) | Boot #%lu\n",
+  Serial.printf("%s|%s|lic=%d|boot=%lu\n",
+                runMode == JWS_MODE_STA ? "STA" : "AP",
                 licenseManager.getDeviceId().c_str(),
-                licenseManager.isActivated() ? "YES" : "NO",
-                licenseManager.getTier().c_str(),
+                licenseManager.isActivated() ? 1 : 0,
                 (unsigned long)bootNum);
 
   // 4. Inisialisasi panel HUB75 lebih awal agar status koneksi & lisensi langsung tampil
@@ -438,33 +431,17 @@ void setup() {
     initWifiApMode(wifiCreds);
   }
 
-  // 5. Inisialisasi RTC I2C & DFPlayer Mini (selalu eksplisit sertakan pin SDA/SCL)
-  int rtn = I2C_ClearBus();
-  Serial.printf("I2C SDA=%d SCL=%d clr=%d:", ACTIVE_PIN.SDA, ACTIVE_PIN.SCL, rtn);
+  // 5. Inisialisasi RTC DS3231 (0x68) & DFPlayer Mini
+  I2C_ClearBus();
   Wire.begin(ACTIVE_PIN.SDA, ACTIVE_PIN.SCL);
   Rtc.Begin(ACTIVE_PIN.SDA, ACTIVE_PIN.SCL);
 
-  byte count = 0;
-  bool rtcTerdeteksi = false;
-  for (byte i = 8; i < 120; i++) {
-    Wire.beginTransmission(i);
-    if (Wire.endTransmission() == 0) {
-      Serial.printf(" 0x%02X", i);
-      if (i == 0x68) rtcTerdeteksi = true;
-      count++;
-      delay(1);
-    }
-  }
-  Serial.println();
+  Wire.beginTransmission(0x68);
+  bool rtcTerdeteksi = (Wire.endTransmission() == 0);
   if (!rtcTerdeteksi) {
-    const int kandidat[][2] = {
-        {ACTIVE_PIN.SCL, ACTIVE_PIN.SDA},
-        {32, 33},
-        {33, 32},
-        {23, 13},
-        {13, 23},
-        {14, 13},
-        {13, 14},
+    static const int8_t kandidat[][2] = {
+        {(int8_t)ACTIVE_PIN.SCL, (int8_t)ACTIVE_PIN.SDA},
+        {32, 33}, {33, 32}, {23, 13}, {13, 23}, {14, 13}, {13, 14},
     };
     for (size_t k = 0; k < sizeof(kandidat) / sizeof(kandidat[0]); k++) {
       const int cSda = kandidat[k][0];
@@ -475,9 +452,6 @@ void setup() {
         ACTIVE_PIN.SCL = cScl;
         Rtc.Begin(ACTIVE_PIN.SDA, ACTIVE_PIN.SCL);
         rtcTerdeteksi = true;
-        count++;
-        Serial.printf("AUTO-RECOVER RTC: DS3231 (0x68) ditemukan di SDA=%d SCL=%d!\n",
-                      cSda, cScl);
         break;
       }
     }
@@ -487,8 +461,6 @@ void setup() {
       Rtc.Begin(ACTIVE_PIN.SDA, ACTIVE_PIN.SCL);
     }
   }
-  if (count == 0) Serial.println("I2C RTC tidak ditemukan");
-  Serial.println("---");
 
   Serial2.begin(9600, SERIAL_8N1, ACTIVE_PIN.RXD2, ACTIVE_PIN.TXD2);
 
@@ -590,7 +562,6 @@ void check_audio_timers() {
 void loop() {
   // Deteksi tombol BOOT fisik (tahan GPIO 0 >= 3 detik saat STA untuk kembali ke Mode AP)
   if (gpioSwitch.pollSwitchChanged()) {
-    Serial.println("BOOT button held -> Resetting to Mode AP & restarting...");
     drawImmediateStatusScreen("KE MODE AP...", "RESTARTING...");
     saveStaModeFlags(false, false, true, true);
     saveLastModeBeforeRestart(JWS_MODE_AP);

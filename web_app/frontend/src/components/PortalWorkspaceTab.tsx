@@ -674,10 +674,19 @@ export function PortalWorkspaceTab({
               </div>
             </div>
             <div className="field">
-              <label>Mode Tampilan Panel LED</label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', marginBottom: 6 }}>
+                <input
+                  type="checkbox"
+                  checked={cfgDisplayMode === '5'}
+                  onChange={(e) => setCfgDisplayMode(e.target.checked ? '5' : '0')}
+                />
+                <span>Mode Tampilan Otomatis (Putar Semua Mode 0 sampai Terakhir)</span>
+              </label>
+              <label>Mode Tampilan Manual Panel LED</label>
               <select
                 className="select"
-                value={cfgDisplayMode}
+                disabled={cfgDisplayMode === '5'}
+                value={cfgDisplayMode === '5' ? '0' : cfgDisplayMode}
                 onChange={(e) => setCfgDisplayMode(e.target.value)}
               >
                 <option value="0">0 — Kaligrafi Hijau &amp; Jadwal</option>
@@ -685,9 +694,8 @@ export function PortalWorkspaceTab({
                 <option value="2">2 — Multi-Jadwal Lengkap</option>
                 <option value="3">3 — Kufi Biru &amp; Petugas Jum&apos;at</option>
                 <option value="4">4 — Minimalis Malam</option>
-                <option value="5">5 — Otomatis Bergantian (Auto Cycle)</option>
-                <option value="6">6 — Jam Besar &amp; Info (Tanpa Kaligrafi)</option>
-                <option value="7">7 — Running Text Penuh (RGB Full Panel)</option>
+                <option value="6">6 — Jam Besar &amp; Info (32x32)</option>
+                <option value="7">7 — Running Text Penuh (RGB + 32x32)</option>
                 <option value="8">8 — Kalender Hijriah &amp; Jawa</option>
                 <option value="9">9 — Laporan Kas &amp; Infaq Masjid</option>
               </select>

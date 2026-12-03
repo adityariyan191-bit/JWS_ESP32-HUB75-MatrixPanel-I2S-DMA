@@ -90,6 +90,12 @@ class _StubClient extends JwsClient {
   }
 
   @override
+  Future<String?> sendCommand(String cmd) async => null;
+
+  @override
+  Future<void> saveSettings(Map<String, dynamic> payload) async {}
+
+  @override
   Future<PortalManifest> fetchPortalManifest(String portalUrl) async => manifest;
 }
 
@@ -879,7 +885,8 @@ void main() {
     expect(stylePelangi.isRainbow, isTrue);
     expect(stylePelangi.hasBorder, isTrue);
     expect(MessageStyle.fromSettingsJson({'pesan_fnt': 7, 'pesan_eff': 3}, 'pesan').font, 7);
-    for (final modeId in [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]) {
+    // Pastikan Mode Otomatis terpisah sebagai Checkbox (bukan ChoiceChip dalam urutan manual)
+    for (final modeId in [0, 1, 2, 3, 4, 6, 7, 8, 9, 5]) {
       await tester.runAsync(() async {
         try {
           await jws.setDisplayMode(modeId);
@@ -898,11 +905,25 @@ void main() {
       );
       await tester.pump();
       expect(tester.takeException(), isNull);
+      expect(find.text('5. Otomatis'), findsNothing);
+      final chips = tester.widgetList<ChoiceChip>(find.byType(ChoiceChip)).toList();
+      expect(chips.length, 9);
       if (modeId == 5) {
-        expect(find.text('AUTO CYCLE: Slide Mode 0 (1/7)'), findsOneWidget);
+        // Saat Mode Otomatis dicentang, seluruh ChoiceChip mode manual wajib mati (disabled)
+        expect(chips.every((c) => c.onSelected == null), isTrue);
+        expect(find.text('AUTO CYCLE: Slide Mode 0 (1/9)'), findsOneWidget);
         await tester.tap(find.text('Ketuk pratinjau >>'));
         await tester.pump();
-        expect(find.text('AUTO CYCLE: Slide Mode 1 (2/7)'), findsOneWidget);
+        expect(find.text('AUTO CYCLE: Slide Mode 1 (2/9)'), findsOneWidget);
+
+        // Hapus centang Mode Otomatis -> kembali ke mode manual terakhir (Mode 9) dan chip aktif lagi
+        await tester.tap(find.byType(CheckboxListTile));
+        await tester.pumpAndSettle();
+        expect(jws.settings.displayMode, 9);
+        final chipsAfter = tester.widgetList<ChoiceChip>(find.byType(ChoiceChip)).toList();
+        expect(chipsAfter.every((c) => c.onSelected != null), isTrue);
+      } else {
+        expect(chips.every((c) => c.onSelected != null), isTrue);
       }
     }
     expect(find.text('Mode Tampilan Panel LED'), findsOneWidget);

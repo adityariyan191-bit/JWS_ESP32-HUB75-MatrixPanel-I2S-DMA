@@ -8,19 +8,40 @@ import '../theme/app_theme.dart';
 import '../utils/prayer_calculator.dart';
 import 'common_widgets.dart';
 
-/// Kartu pemilih & pratinjau Multi-Mode Tampilan Panel LED HUB75 (0..7).
-class DisplayModeSelectorCard extends StatelessWidget {
+/// Kartu pemilih & pratinjau Multi-Mode Tampilan Panel LED HUB75 (0..9) + Mode Otomatis.
+class DisplayModeSelectorCard extends StatefulWidget {
   final JwsController jws;
 
   const DisplayModeSelectorCard({super.key, required this.jws});
 
-  Future<void> _pilihMode(BuildContext context, JwsDisplayModeOption opt) async {
+  @override
+  State<DisplayModeSelectorCard> createState() => _DisplayModeSelectorCardState();
+}
+
+class _DisplayModeSelectorCardState extends State<DisplayModeSelectorCard> {
+  int _lastManualMode = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    final cur = widget.jws.settings.displayMode.clamp(0, 9);
+    if (cur != 5) _lastManualMode = cur;
+  }
+
+  @override
+  void didUpdateWidget(covariant DisplayModeSelectorCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final cur = widget.jws.settings.displayMode.clamp(0, 9);
+    if (cur != 5) _lastManualMode = cur;
+  }
+
+  Future<void> _pilihMode(BuildContext context, int modeId, String label) async {
     try {
-      await jws.setDisplayMode(opt.id);
+      await widget.jws.setDisplayMode(modeId);
       if (context.mounted) {
         showAppSnackBar(
           context,
-          'Mode tampilan diubah ke "${opt.label}"',
+          'Mode tampilan diubah ke "$label"',
           isSuccess: true,
         );
       }
@@ -37,8 +58,11 @@ class DisplayModeSelectorCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final jws = widget.jws;
     final activeId = jws.settings.displayMode.clamp(0, 9);
+    final isAuto = activeId == 5;
     final activeOpt = JwsDisplayModeOption.presets[activeId];
+    final manualPresets = JwsDisplayModeOption.presets.where((o) => o.id != 5);
     final masjidName = jws.settings.messages['n_masjid']?.trim().isNotEmpty == true
         ? jws.settings.messages['n_masjid']!.trim()
         : 'MASJID AL-JANNAH';
@@ -64,25 +88,57 @@ class DisplayModeSelectorCard extends StatelessWidget {
             'Saat masuk waktu: Adzan (Kufi + Muadzin) -> Menuju Iqomah -> "LURUS DAN RAPATKAN SHAF".',
             style: TextStyle(fontSize: 11.5, color: context.statusColors.textMuted),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            controlAffinity: ListTileControlAffinity.leading,
+            value: isAuto,
+            title: const Text(
+              'Mode Tampilan Otomatis (Putar Mode 0 - Akhir)',
+              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+            ),
+            subtitle: Text(
+              isAuto
+                  ? 'Aktif: memutar semua mode 0..9 bergantian; pemilihan mode manual dimatikan.'
+                  : 'Centang untuk menggilir seluruh mode 0..9 secara otomatis tiap 15 detik.',
+              style: TextStyle(fontSize: 11.5, color: context.statusColors.textMuted),
+            ),
+            onChanged: jws.isBusy
+                ? null
+                : (checked) {
+                    if (checked == true) {
+                      _pilihMode(context, 5, 'Otomatis');
+                    } else {
+                      final manualId = _lastManualMode == 5 ? 0 : _lastManualMode;
+                      final manualOpt = JwsDisplayModeOption.presets[manualId];
+                      _pilihMode(context, manualOpt.id, manualOpt.label);
+                    }
+                  },
+          ),
+          const SizedBox(height: 6),
           Wrap(
             spacing: 8,
             runSpacing: 8,
-            children: JwsDisplayModeOption.presets.map((opt) {
-              final selected = opt.id == activeId;
+            children: manualPresets.map((opt) {
+              final selected = !isAuto && opt.id == activeId;
               return ChoiceChip(
                 selected: selected,
                 label: Text('${opt.id}. ${opt.label}'),
                 avatar: Icon(
                   _ikonUntukMode(opt.id),
                   size: 16,
-                  color: selected ? AppTheme.primaryAmberDark : null,
+                  color: isAuto
+                      ? context.statusColors.textMuted
+                      : (selected ? AppTheme.primaryAmberDark : null),
                 ),
-                onSelected: jws.isBusy
+                // Saat Mode Otomatis dicentang, seluruh pilihan mode manual dimatikan (disabled)
+                onSelected: (jws.isBusy || isAuto)
                     ? null
                     : (_) {
                         if (!selected) {
-                          _pilihMode(context, opt);
+                          _lastManualMode = opt.id;
+                          _pilihMode(context, opt.id, opt.label);
                         }
                       },
               );
@@ -125,7 +181,7 @@ class _LedModePreview extends StatefulWidget {
 }
 
 class _LedModePreviewState extends State<_LedModePreview> {
-  static const List<int> _siklusAuto = [0, 1, 2, 3, 6, 8, 9];
+  static const List<int> _siklusAuto = [0, 1, 2, 3, 4, 6, 7, 8, 9];
   late Timer _animTimer;
   int _tick = 0;
   int _autoIdx = 0;
@@ -154,17 +210,19 @@ class _LedModePreviewState extends State<_LedModePreview> {
     final teks = kiri ? 'محمد' : 'الله';
     final warna = effective == 1
         ? const Color(0xFFFACC15)
-        : (effective == 3 ? Colors.white : const Color(0xFF4ADE80));
+        : (effective == 3
+            ? Colors.white
+            : (effective == 4 ? const Color(0xFF16A34A) : const Color(0xFF4ADE80)));
     final borderClr = effective == 1
         ? const Color(0xFFFACC15)
         : (effective == 3 ? const Color(0xFF22D3EE) : Colors.transparent);
     return Container(
-      width: 26,
-      height: 32,
+      width: 30,
+      height: 30,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: effective == 3 ? const Color(0xFF0A1D37) : Colors.transparent,
-        borderRadius: BorderRadius.circular(effective == 3 ? 3 : 2),
+        borderRadius: BorderRadius.circular(effective == 3 ? 5 : 4),
         border: Border.all(
           color: borderClr,
           width: borderClr == Colors.transparent ? 0 : 1.2,
@@ -172,7 +230,7 @@ class _LedModePreviewState extends State<_LedModePreview> {
       ),
       child: Text(
         teks,
-        style: TextStyle(color: warna, fontSize: 10, fontWeight: FontWeight.w800),
+        style: TextStyle(color: warna, fontSize: 9.5, fontWeight: FontWeight.w800),
       ),
     );
   }
@@ -236,7 +294,7 @@ class _LedModePreviewState extends State<_LedModePreview> {
   @override
   Widget build(BuildContext context) {
     final effective = widget.mode == 5 ? _siklusAuto[_autoIdx] : widget.mode;
-    final pakaiSisi = effective == 0 || effective == 1 || effective == 3;
+    const pakaiSisi = true;
     final masjidName = widget.masjidName;
     final settings = widget.settings;
     final alt = _tick % 2 == 1;
