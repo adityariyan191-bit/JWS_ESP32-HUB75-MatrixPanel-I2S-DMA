@@ -103,6 +103,7 @@ export function PortalWorkspaceTab({
     return { pNama, pKey, waktuLabel, tglText: tglJumat.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) };
   })();
   const [activeJumatKey, setActiveJumatKey] = useState<string>(infoJumatBerikutnya.pKey);
+  const [editedJumatKeys, setEditedJumatKeys] = useState<Set<string>>(() => new Set());
   const [cfgBundleExtra, setCfgBundleExtra] = useState<Partial<PendingJwsConfig> | null>(null);
 
   const rakitTeksJumat = (d: { khatib: string; imam: string; muadzin: string; bilal: string }): string =>
@@ -245,7 +246,9 @@ export function PortalWorkspaceTab({
     setErrToast('');
     try {
       const jumatPayload = Object.fromEntries(
-        Object.entries(cfgJumatPasaran).map(([k, v]) => [k, rakitTeksJumat(v)]),
+        Object.entries(cfgJumatPasaran)
+          .map(([k, v]) => [k, rakitTeksJumat(v)] as const)
+          .filter(([k, raw]) => raw.length > 0 || editedJumatKeys.has(k)),
       );
       await portalApi.pushDeviceConfig(token, selectedDevId, {
         ...(cfgBundleExtra ?? {}),
@@ -280,12 +283,15 @@ export function PortalWorkspaceTab({
       if (typeof parsed.kecerahan === 'number') setCfgBrightness(String(parsed.kecerahan));
       if (typeof parsed.display_mode === 'number') setCfgDisplayMode(String(parsed.display_mode));
       const jumatLoaded = { ...cfgJumatPasaran };
+      const nextEdited = new Set(editedJumatKeys);
       for (const jk of ['jumat_legi', 'jumat_pahing', 'jumat_pon', 'jumat_wage', 'jumat_kliwon'] as const) {
         if (typeof parsed[jk] === 'string') {
           jumatLoaded[jk] = uraiTeksJumat(parsed[jk]);
+          nextEdited.add(jk);
         }
       }
       setCfgJumatPasaran(jumatLoaded);
+      setEditedJumatKeys(nextEdited);
       setCfgBundleExtra(parsed);
       setToast(
         `File config ${file.name} dimuat (${parsed.pcb_config ? `PCB ${parsed.pcb_config}` : 'umum'}). Klik Antrekan Sinkronisasi untuk mengirim ke perangkat.`,
@@ -297,7 +303,9 @@ export function PortalWorkspaceTab({
 
   const handleExportConfigTemplate = () => {
     const jumatPayload = Object.fromEntries(
-      Object.entries(cfgJumatPasaran).map(([k, v]) => [k, rakitTeksJumat(v)]),
+      Object.entries(cfgJumatPasaran)
+        .map(([k, v]) => [k, rakitTeksJumat(v)] as const)
+        .filter(([k, raw]) => raw.length > 0 || editedJumatKeys.has(k)),
     );
     const template = {
       ...(cfgBundleExtra ?? {}),
@@ -557,6 +565,16 @@ export function PortalWorkspaceTab({
                       {lic.deviceName}
                       {synced ? ` • FW ${synced.firmwareVersion} • Mode ${synced.mode || 'STA'}` : ''}
                     </div>
+                    {synced?.settingsSnapshot && (
+                      <div className="muted" style={{ fontSize: '0.78rem' }}>
+                        Jum&apos;at {infoJumatBerikutnya.pNama}:{' '}
+                        {String(
+                          synced.settingsSnapshot[infoJumatBerikutnya.pKey] ||
+                            synced.settingsSnapshot.teks_jumat ||
+                            'Belum diisi',
+                        )}
+                      </div>
+                    )}
                     <div className="muted mono" style={{ fontSize: '0.78rem', overflowWrap: 'anywhere' }}>
                       SSID AP Default: {lic.defaultApSsid || buildDefaultApSsid(lic.deviceName, lic.deviceId)}
                       {lic.defaultApPassword ? ` • Sandi Standar: ${lic.defaultApPassword}` : ''}
@@ -714,12 +732,17 @@ export function PortalWorkspaceTab({
                       className="input"
                       placeholder={`Nama ${fLbl}`}
                       value={cfgJumatPasaran[activeJumatKey]?.[fKey] ?? ''}
-                      onChange={(e) =>
+                      onChange={(e) => {
                         setCfgJumatPasaran((prev) => ({
                           ...prev,
                           [activeJumatKey]: { ...prev[activeJumatKey], [fKey]: e.target.value },
-                        }))
-                      }
+                        }));
+                        setEditedJumatKeys((prev) => {
+                          const next = new Set(prev);
+                          next.add(activeJumatKey);
+                          return next;
+                        });
+                      }}
                     />
                   </div>
                 ))}

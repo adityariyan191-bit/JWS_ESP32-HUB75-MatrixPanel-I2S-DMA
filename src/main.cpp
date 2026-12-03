@@ -23,12 +23,7 @@
 HardwareSerial mySerial(2); // Gunakan Serial2 untuk DFPlayer
 RtcDS3231<TwoWire> Rtc(Wire);
 #include <ESPmDNS.h>
-
-#include "Fonts/Tahoma5.h"
-#include "Fonts/Tahoma8.h"
 #include <EEPROM.h>
-#include <Fonts/Angka_6x15.h>
-#include <Fonts/Font5x7.h> // Font bawaan
 
 // ===================================
 // KONFIGURASI PCB BAWAAN

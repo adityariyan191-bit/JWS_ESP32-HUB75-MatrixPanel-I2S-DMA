@@ -1,9 +1,22 @@
 #include <Definition.h>
+#include "Fonts/Font5x7.h"
+#include "Fonts/Angka_6x15.h"
+#include "Fonts/Tahoma8.h"
+#include "Fonts/Tahoma5.h"
+#include "Fonts/Org_01.h"
+#include "Fonts/SansSerif_bold_10.h"
+#include "Fonts/DejaVu_LGC_Sans_Condensed_Bold_12.h"
+#include "Fonts/Roboto_Bold_14.h"
+#include "Fonts/Serif_bold_14.h"
 #include <ESP32-HUB75-MatrixPanel-I2S-DMA.h>
 #include <PRayer.h>
 #include <RtcDS3231.h>
 #include <Tampilan.h>
 #include "storage_manager.h"
+
+void setFontDefault5x7() {
+  if (Disp) Disp->setFont(&Font5x78pt7b);
+}
 
 // Cache RAM untuk 7 slot pesan EEPROM agar loop render bebas pembacaan EEPROM berulang
 struct SlotTampilanCache {
@@ -566,14 +579,28 @@ static void gambarModeMultiJadwal(uint16_t W, uint16_t H) {
 
 static SlotTampilanCache *ambilCacheSlot(int address, int style_addr);
 
+static struct {
+  int address;
+  int16_t cw;
+  char teks[144];
+  uint8_t nSeg;
+  int16_t off[4];
+  uint16_t tw[4];
+  bool valid;
+} gDaftarCache = {-1, 0, {0}, 0, {0}, {0}, false};
+
 static void gambarBarisBerlabel(
-    int16_t cx, int16_t cw, int16_t y, const char *entri, uint16_t clrKiri, uint16_t clrKanan) {
+    int16_t cx, int16_t cw, int16_t y, const char *entri, uint16_t clrKiri, uint16_t clrKanan,
+    int16_t cachedTw = -1) {
   const char *titik = strchr(entri, ':');
   Disp->setFont(&Font5x78pt7b);
   Disp->setTextSize(1);
-  int16_t x1, y1;
-  uint16_t tw = 0, th = 0;
-  Disp->getTextBounds(entri, 0, 0, &x1, &y1, &tw, &th);
+  uint16_t tw = (cachedTw >= 0) ? (uint16_t)cachedTw : 0;
+  if (cachedTw < 0) {
+    int16_t x1, y1;
+    uint16_t th = 0;
+    Disp->getTextBounds(entri, 0, 0, &x1, &y1, &tw, &th);
+  }
   int16_t startX = ((int16_t)tw <= cw)
                        ? (cx + (cw - (int16_t)tw) / 2)
                        : (cx - hitungGeserMarquee((int16_t)tw, cw, 65));
@@ -617,31 +644,57 @@ static void gambarDaftarBerlabel(
     SlotTampilanCache *slotData = ambilCacheSlot(addr, styleAddr);
     sumber = (slotData && slotData->teks[0] != '\0') ? slotData->teks : cadangan;
   }
-  char salin[144];
-  snprintf(salin, sizeof(salin), "%s", sumber);
 
-  // Pecah baris berdasarkan '|' atau ';' tanpa tarik strtok dari libc
-  char *segmen[4];
-  int nSeg = 0;
-  char *cur = salin;
-  while (*cur != '\0' && nSeg < 4) {
-    while (*cur == ' ' || *cur == '|' || *cur == ';') cur++;
-    if (*cur == '\0') break;
-    char *awal = cur;
-    while (*cur != '\0' && *cur != '|' && *cur != ';') cur++;
-    char *akhir = cur;
-    if (*cur != '\0') *cur++ = '\0';
-    while (akhir > awal && akhir[-1] == ' ') *--akhir = '\0';
-    if (*awal != '\0') segmen[nSeg++] = awal;
+  // Gunakan cache hasil pemecahan segmen & lebar piksel agar tidak hitung ulang di tiap frame
+  if (!gDaftarCache.valid || gDaftarCache.address != addr || gDaftarCache.cw != cw ||
+      strcmp(gDaftarCache.teks, sumber) != 0) {
+    char kerja[144];
+    snprintf(kerja, sizeof(kerja), "%s", sumber);
+    snprintf(gDaftarCache.teks, sizeof(gDaftarCache.teks), "%s", sumber);
+    gDaftarCache.address = addr;
+    gDaftarCache.cw = cw;
+    gDaftarCache.nSeg = 0;
+    char *cur = kerja;
+    char dst[144];
+    size_t pos = 0;
+    while (*cur != '\0' && gDaftarCache.nSeg < 4) {
+      while (*cur == ' ' || *cur == '|' || *cur == ';') cur++;
+      if (*cur == '\0') break;
+      char *awal = cur;
+      while (*cur != '\0' && *cur != '|' && *cur != ';') cur++;
+      char *akhir = cur;
+      if (*cur != '\0') *cur++ = '\0';
+      while (akhir > awal && akhir[-1] == ' ') *--akhir = '\0';
+      if (*awal != '\0') {
+        size_t len = strlen(awal) + 1;
+        if (pos + len <= sizeof(dst)) {
+          gDaftarCache.off[gDaftarCache.nSeg] = (int16_t)pos;
+          memcpy(dst + pos, awal, len);
+          uint16_t tw = 0, th = 0;
+          Disp->getTextBounds(awal, 0, 0, &x1, &y1, &tw, &th);
+          gDaftarCache.tw[gDaftarCache.nSeg] = tw;
+          gDaftarCache.nSeg++;
+          pos += len;
+        }
+      }
+    }
+    if (gDaftarCache.nSeg > 0) {
+      memcpy(gDaftarCache.teks, dst, pos);
+    } else {
+      gDaftarCache.teks[0] = '\0';
+      gDaftarCache.off[0] = 0;
+      gDaftarCache.tw[0] = 0;
+      gDaftarCache.nSeg = 1;
+    }
+    gDaftarCache.valid = true;
   }
-  if (nSeg == 0) {
-    segmen[0] = salin;
-    nSeg = 1;
-  }
+
+  const int nSeg = gDaftarCache.nSeg;
   const int baseIdx = (nSeg > 2) ? (int)((millis() / 3500UL) % nSeg) : 0;
-  gambarBarisBerlabel(margin, cw, 18, segmen[baseIdx], clrKiri, clrKanan);
+  gambarBarisBerlabel(margin, cw, 18, gDaftarCache.teks + gDaftarCache.off[baseIdx], clrKiri, clrKanan, gDaftarCache.tw[baseIdx]);
   if (nSeg >= 2) {
-    gambarBarisBerlabel(margin, cw, 29, segmen[(baseIdx + 1) % nSeg], clrKiri, clrKanan);
+    const int nextI = (baseIdx + 1) % nSeg;
+    gambarBarisBerlabel(margin, cw, 29, gDaftarCache.teks + gDaftarCache.off[nextI], clrKiri, clrKanan, gDaftarCache.tw[nextI]);
   } else {
     SlotTampilanCache *slotMasjid = ambilCacheSlot(550, 620);
     const char *masjidStr =
@@ -857,6 +910,7 @@ void segarkanCacheTampilan() {
   for (int i = 0; i < 7; i++) {
     gCachePesan[i].valid = false;
   }
+  gDaftarCache.valid = false;
 }
 
 static SlotTampilanCache *ambilCacheSlot(int address, int style_addr) {

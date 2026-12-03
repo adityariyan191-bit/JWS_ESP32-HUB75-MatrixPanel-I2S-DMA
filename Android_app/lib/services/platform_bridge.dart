@@ -160,14 +160,14 @@ class PlatformBridge {
       final raw = await _method.invokeMethod<Map<dynamic, dynamic>>('getAppVersionInfo');
       if (raw != null) {
         return {
-          'versionName': raw['versionName']?.toString() ?? '1.3.7',
-          'versionCode': (raw['versionCode'] as num?)?.toInt() ?? 12,
+          'versionName': raw['versionName']?.toString() ?? '1.3.8',
+          'versionCode': (raw['versionCode'] as num?)?.toInt() ?? 13,
         };
       }
     } on MissingPluginException {
       // Abaikan pada environment tes unit/desktop
     }
-    return const {'versionName': '1.3.7', 'versionCode': 12};
+    return const {'versionName': '1.3.8', 'versionCode': 13};
   }
 
   /// Mengambil direktori cache aman untuk menyimpan APK update sesuai FileProvider `<cache-path>`.

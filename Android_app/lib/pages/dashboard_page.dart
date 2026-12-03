@@ -12,11 +12,13 @@ import '../widgets/jumat_schedule_card.dart';
 class DashboardPage extends StatefulWidget {
   final JwsController jws;
   final void Function(int tabIndex) onNavigate;
+  final VoidCallback? onEditJumatSchedule;
 
   const DashboardPage({
     super.key,
     required this.jws,
     required this.onNavigate,
+    this.onEditJumatSchedule,
   });
 
   @override
@@ -24,23 +26,17 @@ class DashboardPage extends StatefulWidget {
 }
 
 class _DashboardPageState extends State<DashboardPage> {
-  late Timer _clockTimer;
   late final TextEditingController _licenseCtrl;
-  DateTime _now = DateTime.now();
   double? _pendingBrightness;
 
   @override
   void initState() {
     super.initState();
     _licenseCtrl = TextEditingController();
-    _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() => _now = DateTime.now());
-    });
   }
 
   @override
   void dispose() {
-    _clockTimer.cancel();
     _licenseCtrl.dispose();
     super.dispose();
   }
@@ -96,25 +92,7 @@ class _DashboardPageState extends State<DashboardPage> {
       listenable: widget.jws,
       builder: (context, _) {
         final s = widget.jws.settings;
-        final nextPrayer = PrayerCalculator.getNextPrayer(
-          now: _now,
-          latitude: s.latitude,
-          longitude: s.longitude,
-          altitude: s.altitude,
-          timezone: s.timezone,
-          ihyati: s.ihyati,
-          kSubuh: s.kSubuh,
-          kDzuhur: s.kDzuhur,
-          kAshar: s.kAshar,
-          kMaghrib: s.kMaghrib,
-          kIsya: s.kIsya,
-        );
-        final hijri = PrayerCalculator.gregorianToHijri(_now, koreksi: s.koreksiHijriah);
         final brightnessVal = _pendingBrightness ?? (s.brightness / 255.0 * 100.0);
-        final clockStr =
-            '${_now.hour.toString().padLeft(2, '0')}:'
-            '${_now.minute.toString().padLeft(2, '0')}:'
-            '${_now.second.toString().padLeft(2, '0')}';
 
         return ListView(
           padding: const EdgeInsets.all(16),
@@ -170,99 +148,7 @@ class _DashboardPageState extends State<DashboardPage> {
               ),
             ],
             const SizedBox(height: 14),
-            Card(
-              child: Container(
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(14),
-                  gradient: LinearGradient(
-                    colors: [
-                      AppTheme.primaryAmber.withValues(alpha: 0.2),
-                      AppTheme.primaryAmber.withValues(alpha: 0.04),
-                    ],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SizedBox(
-                      width: double.infinity,
-                      child: Wrap(
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: 8,
-                        runSpacing: 6,
-                        children: [
-                          Text(
-                            clockStr,
-                            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                                  fontWeight: FontWeight.w800,
-                                  fontFeatures: const [FontFeature.tabularFigures()],
-                                ),
-                          ),
-                          StatusPill(
-                            label: 'UTC+${s.timezone.toStringAsFixed(s.timezone % 1 == 0 ? 0 : 1)}',
-                            color: AppTheme.primaryAmberDark,
-                            icon: Icons.public_rounded,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      PrayerCalculator.formatIndonesianDate(_now),
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
-                    ),
-                    Text(
-                      widget.jws.deviceInfo.hijriStr.isNotEmpty
-                          ? '${widget.jws.deviceInfo.hijriStr} • ${widget.jws.deviceInfo.jawaStr}'
-                          : '${hijri.formatted} • ${hijri.pasaran}',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: context.statusColors.textMuted,
-                          ),
-                    ),
-                    const Divider(height: 22),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'SHOLAT BERIKUTNYA',
-                                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                                      letterSpacing: 0.8,
-                                      color: context.statusColors.textMuted,
-                                    ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                '${nextPrayer.name} • ${nextPrayer.formattedTime}',
-                                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Text(
-                          nextPrayer.formattedCountdown,
-                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w800,
-                                color: AppTheme.primaryAmberDark,
-                                fontFeatures: const [FontFeature.tabularFigures()],
-                              ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
+            _LiveClockCard(jws: widget.jws),
             const SizedBox(height: 14),
             SectionCard(
               title: 'Kontrol Cepat Panel',
@@ -343,8 +229,8 @@ class _DashboardPageState extends State<DashboardPage> {
             const SizedBox(height: 14),
             UpcomingJumatBanner(
               jws: widget.jws,
-              now: _now,
-              onEditSchedule: () => widget.onNavigate(4),
+              now: DateTime.now(),
+              onEditSchedule: widget.onEditJumatSchedule ?? () => widget.onNavigate(4),
             ),
             const SizedBox(height: 14),
             DisplayModeSelectorCard(jws: widget.jws),
@@ -429,6 +315,152 @@ class _ShortcutTile extends StatelessWidget {
                 style: const TextStyle(fontWeight: FontWeight.w600),
                 overflow: TextOverflow.ellipsis,
               ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Kartu jam & countdown sholat terisolasi agar timer 1 detik tidak me-rebuild seluruh Dashboard.
+class _LiveClockCard extends StatefulWidget {
+  final JwsController jws;
+
+  const _LiveClockCard({required this.jws});
+
+  @override
+  State<_LiveClockCard> createState() => _LiveClockCardState();
+}
+
+class _LiveClockCardState extends State<_LiveClockCard> {
+  late Timer _clockTimer;
+  DateTime _now = DateTime.now();
+
+  @override
+  void initState() {
+    super.initState();
+    _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() => _now = DateTime.now());
+    });
+  }
+
+  @override
+  void dispose() {
+    _clockTimer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.jws.settings;
+    final nextPrayer = PrayerCalculator.getNextPrayer(
+      now: _now,
+      latitude: s.latitude,
+      longitude: s.longitude,
+      altitude: s.altitude,
+      timezone: s.timezone,
+      ihyati: s.ihyati,
+      kSubuh: s.kSubuh,
+      kDzuhur: s.kDzuhur,
+      kAshar: s.kAshar,
+      kMaghrib: s.kMaghrib,
+      kIsya: s.kIsya,
+    );
+    final hijri = PrayerCalculator.gregorianToHijri(_now, koreksi: s.koreksiHijriah);
+    final clockStr =
+        '${_now.hour.toString().padLeft(2, '0')}:'
+        '${_now.minute.toString().padLeft(2, '0')}:'
+        '${_now.second.toString().padLeft(2, '0')}';
+
+    return Card(
+      child: Container(
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          gradient: LinearGradient(
+            colors: [
+              AppTheme.primaryAmber.withValues(alpha: 0.2),
+              AppTheme.primaryAmber.withValues(alpha: 0.04),
+            ],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  Text(
+                    clockStr,
+                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                  ),
+                  StatusPill(
+                    label: 'UTC+${s.timezone.toStringAsFixed(s.timezone % 1 == 0 ? 0 : 1)}',
+                    color: AppTheme.primaryAmberDark,
+                    icon: Icons.public_rounded,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              PrayerCalculator.formatIndonesianDate(_now),
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+            ),
+            Text(
+              widget.jws.deviceInfo.hijriStr.isNotEmpty
+                  ? '${widget.jws.deviceInfo.hijriStr} • ${widget.jws.deviceInfo.jawaStr}'
+                  : '${hijri.formatted} • ${hijri.pasaran}',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: context.statusColors.textMuted,
+                  ),
+            ),
+            const Divider(height: 22),
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'SHOLAT BERIKUTNYA',
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                              letterSpacing: 0.8,
+                              color: context.statusColors.textMuted,
+                            ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${nextPrayer.name} • ${nextPrayer.formattedTime}',
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
+                      ),
+                    ],
+                  ),
+                ),
+                Text(
+                  nextPrayer.formattedCountdown,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: AppTheme.primaryAmberDark,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                ),
+              ],
             ),
           ],
         ),

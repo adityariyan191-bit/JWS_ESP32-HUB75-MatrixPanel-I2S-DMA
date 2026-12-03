@@ -268,7 +268,7 @@ bool syncWithCloudPortal(String &statusOut) {
 
   int code = -1;
   {
-    StaticJsonDocument<640> payload;
+    DynamicJsonDocument payload(2048);
     payload["deviceId"] = licenseManager.getDeviceId();
     String masjid = bacaEEPROMString(550, 69);
     payload["name"] = masjid.length() > 0 ? masjid : "JWS Al-JANNAH";
@@ -295,6 +295,13 @@ bool syncWithCloudPortal(String &statusOut) {
     snap["longitude"] = Prm.longitude;
     snap["zonawaktu"] = Prm.zonawaktu;
     snap["n_masjid"] = masjid;
+    snap["teks_jumat"] = bacaEEPROMString(710, 69);
+    snap["teks_kas"] = bacaEEPROMString(1520, 139);
+    static const char *const kJumatKeys[5] = {
+        "jumat_legi", "jumat_pahing", "jumat_pon", "jumat_wage", "jumat_kliwon"};
+    for (uint8_t i = 0; i < 5; i++) {
+      snap[kJumatKeys[i]] = getJumatPasaranText(i);
+    }
 
     String body;
     serializeJson(payload, body);

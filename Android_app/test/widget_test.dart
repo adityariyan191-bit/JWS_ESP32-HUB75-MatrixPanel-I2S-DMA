@@ -15,6 +15,7 @@ import 'package:jws_al_barokah/theme/app_theme.dart';
 import 'package:jws_al_barokah/utils/prayer_calculator.dart';
 import 'package:jws_al_barokah/pages/app_update_page.dart';
 import 'package:jws_al_barokah/pages/firmware_page.dart';
+import 'package:jws_al_barokah/pages/pesan_page.dart';
 import 'package:jws_al_barokah/pages/wifi_page.dart';
 import 'package:jws_al_barokah/widgets/display_mode_card.dart';
 import 'package:jws_al_barokah/widgets/jumat_schedule_card.dart';
@@ -961,6 +962,43 @@ void main() {
     await tester.pump();
     expect(tester.takeException(), isNull);
     expect(find.textContaining('Jadwal Petugas Jum'), findsWidgets);
+
+    // Uji navigasi 1-tap Dashboard -> PesanPage langsung pada slot Teks Jumat
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Builder(
+          builder: (_) => FutureBuilder(
+            future: Future.value(true),
+            builder: (ctx, _) => Scaffold(
+              body: Column(
+                children: [
+                  Expanded(
+                    child: UpcomingJumatBanner(
+                      jws: jws,
+                      now: DateTime(2026, 12, 3),
+                      onEditSchedule: () {
+                        Navigator.of(ctx).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => Scaffold(
+                              body: PesanPage(jws: jws, initialSlotKey: 'teks_jumat'),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Atur Jadwal 5 Pasaran'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Jadwal Petugas Jum\'at (5 Pasaran)'), findsOneWidget);
   });
 }
 

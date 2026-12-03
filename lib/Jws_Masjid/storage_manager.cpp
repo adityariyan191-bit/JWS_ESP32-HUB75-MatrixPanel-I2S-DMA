@@ -843,7 +843,11 @@ bool saveJwsConfigToLittleFs() {
 
   File f = LittleFS.open(JWS_CONFIG_TMP_PATH, FILE_WRITE);
   if (!f) return false;
-  size_t written = serializeJson(doc, f);
+  // Serialisasi lewat String tunggal agar template Writer<fs::File> tidak terduplikasi di Flash
+  String out;
+  out.reserve(2800);
+  serializeJson(doc, out);
+  size_t written = (out.length() > 0) ? f.print(out) : 0;
   f.close();
   if (written == 0) {
     LittleFS.remove(JWS_CONFIG_TMP_PATH);
@@ -1166,8 +1170,9 @@ bool loadJwsConfig() {
   }
 
   DynamicJsonDocument doc(6144);
-  DeserializationError err = deserializeJson(doc, f);
+  String raw = f.readString();
   f.close();
+  DeserializationError err = deserializeJson(doc, raw);
   if (err) {
     Serial.printf("LittleFS JSON parse failed: %s\n", err.c_str());
     loadDefaultConfig();

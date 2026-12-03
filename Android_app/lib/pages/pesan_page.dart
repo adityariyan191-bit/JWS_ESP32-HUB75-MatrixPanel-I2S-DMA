@@ -12,8 +12,15 @@ import '../widgets/jumat_schedule_card.dart';
 
 class PesanPage extends StatefulWidget {
   final JwsController jws;
+  final String? initialSlotKey;
+  final int focusSeq;
 
-  const PesanPage({super.key, required this.jws});
+  const PesanPage({
+    super.key,
+    required this.jws,
+    this.initialSlotKey,
+    this.focusSeq = 0,
+  });
 
   @override
   State<PesanPage> createState() => _PesanPageState();
@@ -36,9 +43,16 @@ class _PesanPageState extends State<PesanPage> {
   int _previewReplayKey = 0;
   JwsSettings? _lastSynced;
 
+  int? _indexForSlotKey(String? key) {
+    if (key == null || key.isEmpty) return null;
+    final idx = MessageSlotDef.firmwareSlots.indexWhere((s) => s.jsonKey == key);
+    return idx >= 0 ? idx : null;
+  }
+
   @override
   void initState() {
     super.initState();
+    _selectedIdx = _indexForSlotKey(widget.initialSlotKey) ?? 0;
     _ctrls = MessageSlotDef.firmwareSlots
         .map((s) => TextEditingController(text: widget.jws.settings.messages[s.jsonKey] ?? ''))
         .toList();
@@ -46,6 +60,17 @@ class _PesanPageState extends State<PesanPage> {
         .map((s) => widget.jws.settings.messageStyles[s.jsonKey] ?? const MessageStyle())
         .toList();
     _lastSynced = widget.jws.settings;
+  }
+
+  @override
+  void didUpdateWidget(covariant PesanPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.focusSeq != oldWidget.focusSeq || widget.initialSlotKey != oldWidget.initialSlotKey) {
+      final idx = _indexForSlotKey(widget.initialSlotKey);
+      if (idx != null && idx != _selectedIdx) {
+        setState(() => _selectedIdx = idx);
+      }
+    }
   }
 
   void _reloadFromController() {

@@ -107,9 +107,19 @@ class _MainShellState extends State<MainShell> {
   int _activeId = 1;
   bool _prevButuhAktivasi = false;
   bool _prevTeraktivasi = false;
+  String? _pesanInitialSlotKey;
+  int _pesanFocusSeq = 0;
 
   void _navigateTo(int id) {
     setState(() => _activeId = id);
+  }
+
+  void _openPesanSlot(String slotKey) {
+    setState(() {
+      _pesanInitialSlotKey = slotKey;
+      _pesanFocusSeq++;
+      _activeId = 4;
+    });
   }
 
   Widget _buildBody({required bool teraktivasi, required bool butuhAktivasi}) {
@@ -135,10 +145,18 @@ class _MainShellState extends State<MainShell> {
           : WifiPage(jws: widget.jws);
     }
     return switch (_activeId) {
-      0 => DashboardPage(jws: widget.jws, onNavigate: _navigateTo),
+      0 => DashboardPage(
+          jws: widget.jws,
+          onNavigate: _navigateTo,
+          onEditJumatSchedule: () => _openPesanSlot('teks_jumat'),
+        ),
       2 => WaktuPage(jws: widget.jws),
       3 => IqomahPage(jws: widget.jws),
-      4 => PesanPage(jws: widget.jws),
+      4 => PesanPage(
+          jws: widget.jws,
+          initialSlotKey: _pesanInitialSlotKey,
+          focusSeq: _pesanFocusSeq,
+        ),
       5 => AudioPage(jws: widget.jws),
       6 => AlarmPage(jws: widget.jws),
       7 => SistemPage(jws: widget.jws, auth: widget.auth),
@@ -150,7 +168,11 @@ class _MainShellState extends State<MainShell> {
           onOpenActivationPage: butuhAktivasi ? () => _navigateTo(11) : null,
         ),
       9 => AccountManagerPage(auth: widget.auth),
-      _ => DashboardPage(jws: widget.jws, onNavigate: _navigateTo),
+      _ => DashboardPage(
+          jws: widget.jws,
+          onNavigate: _navigateTo,
+          onEditJumatSchedule: () => _openPesanSlot('teks_jumat'),
+        ),
     };
   }
 

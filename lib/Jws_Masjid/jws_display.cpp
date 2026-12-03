@@ -1,5 +1,6 @@
 #include "jws_display.h"
 #include "Definition.h"
+#include "Tampilan.h"
 #include <ESP32-HUB75-MatrixPanel-I2S-DMA.h>
 
 static String gBannerText;
@@ -63,7 +64,7 @@ static void drawMarqueeLine(int yBottom, const String &text, uint16_t color, uin
   static String lastStr;
   static uint16_t cachedW = 0;
 
-  Disp->setFont(&Font5x78pt7b);
+  setFontDefault5x7();
   Disp->setTextSize(1);
   Disp->setTextWrap(false);
   Disp->setTextColor(color);
@@ -88,7 +89,7 @@ static void drawMarqueeLine(int yBottom, const String &text, uint16_t color, uin
 void drawImmediateStatusScreen(const String &line1, const String &line2) {
   if (!Disp) return;
   Disp->fillScreen(0);
-  Disp->setFont(&Font5x78pt7b);
+  setFontDefault5x7();
   Disp->setTextSize(1);
   Disp->setTextWrap(false);
   Disp->setTextColor(KUNING);
@@ -110,7 +111,7 @@ bool renderLedOverlayOrLock(bool isActivated, const String &deviceId) {
 
   if (!isActivated) {
     Disp->fillScreen(0);
-    Disp->setFont(&Font5x78pt7b);
+    setFontDefault5x7();
     Disp->setTextSize(1);
     Disp->setTextColor(MERAH);
     Disp->setCursor(2, 11);
@@ -126,7 +127,7 @@ bool renderLedOverlayOrLock(bool isActivated, const String &deviceId) {
 
   if (bannerActive) {
     Disp->fillScreen(0);
-    Disp->setFont(&Font5x78pt7b);
+    setFontDefault5x7();
     Disp->setTextSize(1);
     Disp->setTextColor(CIAN);
     Disp->setCursor(2, 11);
