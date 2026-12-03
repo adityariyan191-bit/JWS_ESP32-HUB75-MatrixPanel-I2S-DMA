@@ -694,8 +694,8 @@ export function PortalWorkspaceTab({
                 <option value="2">2 — Multi-Jadwal Lengkap</option>
                 <option value="3">3 — Kufi Biru &amp; Petugas Jum&apos;at</option>
                 <option value="4">4 — Minimalis Malam</option>
-                <option value="6">6 — Jam Besar &amp; Info (32x32)</option>
-                <option value="7">7 — Running Text Penuh (RGB + 32x32)</option>
+                <option value="6">6 — Jam Besar &amp; Info (Layar Penuh)</option>
+                <option value="7">7 — Running Text Penuh (RGB Layar Penuh)</option>
                 <option value="8">8 — Kalender Hijriah &amp; Jawa</option>
                 <option value="9">9 — Laporan Kas &amp; Infaq Masjid</option>
               </select>

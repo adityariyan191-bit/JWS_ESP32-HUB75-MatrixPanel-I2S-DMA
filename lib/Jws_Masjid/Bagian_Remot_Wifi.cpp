@@ -134,11 +134,14 @@ void SerialWifi() {
             else if (trk == "TARKHIM") myDFPlayer.play(2);
             else if (trk == "ADZAN1") myDFPlayer.play(3);
             else myDFPlayer.play(trk.toInt());
+            gAlarmAudioAktif = true;
+            gAlarmAudioStartMs = millis();
             if (ACTIVE_PIN.RELAY != -1) digitalWrite(ACTIVE_PIN.RELAY, HIGH);
         }
     }
     else if (action == "STOP") {
         myDFPlayer.stop();
+        gAlarmAudioAktif = false;
         if (ACTIVE_PIN.RELAY != -1) digitalWrite(ACTIVE_PIN.RELAY, LOW);
     }
 
@@ -246,9 +249,12 @@ void OpenCon() {
       saveJwsConfigToLittleFs();
     } else if (c1 == 'M' && c2 == 'P') {
       myDFPlayer.play((int)strtol(arg, nullptr, 10));
+      gAlarmAudioAktif = true;
+      gAlarmAudioStartMs = millis();
       if (ACTIVE_PIN.RELAY != -1) digitalWrite(ACTIVE_PIN.RELAY, HIGH);
     } else if (c1 == 'M' && c2 == 'S') {
       myDFPlayer.stop();
+      gAlarmAudioAktif = false;
       if (ACTIVE_PIN.RELAY != -1) digitalWrite(ACTIVE_PIN.RELAY, LOW);
     }
 

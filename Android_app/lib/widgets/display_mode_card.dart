@@ -85,7 +85,7 @@ class _DisplayModeSelectorCardState extends State<DisplayModeSelectorCard> {
           ),
           const SizedBox(height: 4),
           Text(
-            'Saat masuk waktu: Adzan (Kufi + Muadzin) -> Menuju Iqomah -> "LURUS DAN RAPATKAN SHAF".',
+            'Kaligrafi Allah & Muhammad tampil pada Mode 0, 1, 3; otomatis sembunyi pada Mode 2, 4, 6, 7, 8, 9 serta saat Adzan/Iqomah/Alarm audio aktif.',
             style: TextStyle(fontSize: 11.5, color: context.statusColors.textMuted),
           ),
           const SizedBox(height: 8),
@@ -294,7 +294,7 @@ class _LedModePreviewState extends State<_LedModePreview> {
   @override
   Widget build(BuildContext context) {
     final effective = widget.mode == 5 ? _siklusAuto[_autoIdx] : widget.mode;
-    const pakaiSisi = true;
+    final pakaiSisi = effective == 0 || effective == 1 || effective == 3;
     final masjidName = widget.masjidName;
     final settings = widget.settings;
     final alt = _tick % 2 == 1;

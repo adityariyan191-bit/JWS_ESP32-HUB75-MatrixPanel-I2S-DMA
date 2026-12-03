@@ -789,12 +789,12 @@ class JwsDisplayModeOption {
     JwsDisplayModeOption(
       id: 6,
       label: 'Jam Besar & Info',
-      description: 'Jam merah tinggi penuh, jadwal berikutnya & info masjid dengan kaligrafi 32x32',
+      description: 'Jam merah tinggi penuh, jadwal berikutnya & info masjid layar penuh (tanpa kaligrafi)',
     ),
     JwsDisplayModeOption(
       id: 7,
       label: 'Running Text Penuh',
-      description: 'Teks berjalan layar penuh dengan setelan warna RGB, ukuran, pelangi & bingkai',
+      description: 'Teks berjalan layar penuh tanpa kaligrafi dengan setelan warna RGB, ukuran, pelangi & bingkai',
     ),
     JwsDisplayModeOption(
       id: 8,

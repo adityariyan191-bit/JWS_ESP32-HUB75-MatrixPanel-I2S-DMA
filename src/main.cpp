@@ -157,6 +157,8 @@ uint8_t Iqomah[8] = {0, 0, 0, 0, 0, 0, 0, 0};
 float floatnow = 0;
 int8_t SholatNow = -1;
 boolean azzan = false;
+bool gAlarmAudioAktif = false;
+uint32_t gAlarmAudioStartMs = 0;
 uint8_t daynow = 0;
 boolean jumat = false;
 uint8_t reset_x = 0;
@@ -533,28 +535,40 @@ void setup() {
 
 void check_audio_timers() {
   static uint32_t lastCheck = 0;
-  if (millis() - lastCheck < 10000)
-    return;
-  lastCheck = millis();
+  static uint16_t lastAlKey = 0xFFFF, lastScKey = 0xFFFF;
+  const uint32_t nowMs = millis();
+  if ((nowMs - lastCheck) >= 1000UL) {
+    lastCheck = nowMs;
+    const uint16_t menitKey = (uint16_t)jame * 60U + menite;
 
-  RtcDateTime now = Rtc.GetDateTime();
-  uint8_t h = now.Hour();
-  uint8_t m = now.Minute();
-
-  if (PrmAudio.al_en == 1 && PrmAudio.al_h == h && PrmAudio.al_m == m) {
-    myDFPlayer.play(PrmAudio.al_trk);
-    if (ACTIVE_PIN.RELAY != -1) digitalWrite(ACTIVE_PIN.RELAY, HIGH);
+    if (PrmAudio.al_en == 1 && PrmAudio.al_h == jame && PrmAudio.al_m == menite && lastAlKey != menitKey) {
+      lastAlKey = menitKey;
+      myDFPlayer.play(PrmAudio.al_trk);
+      gAlarmAudioAktif = true;
+      gAlarmAudioStartMs = nowMs;
+      if (ACTIVE_PIN.RELAY != -1) digitalWrite(ACTIVE_PIN.RELAY, HIGH);
+    }
+    if (PrmAudio.sc_en == 1 && PrmAudio.sc_h == jame && PrmAudio.sc_m == menite && lastScKey != menitKey) {
+      lastScKey = menitKey;
+      myDFPlayer.play(PrmAudio.sc_trk);
+      gAlarmAudioAktif = true;
+      gAlarmAudioStartMs = nowMs;
+      if (ACTIVE_PIN.RELAY != -1) digitalWrite(ACTIVE_PIN.RELAY, HIGH);
+    }
   }
-  if (PrmAudio.sc_en == 1 && PrmAudio.sc_h == h && PrmAudio.sc_m == m) {
-    myDFPlayer.play(PrmAudio.sc_trk);
-    if (ACTIVE_PIN.RELAY != -1) digitalWrite(ACTIVE_PIN.RELAY, HIGH);
-  }
 
-  if (RunSel == 0 && ACTIVE_PIN.RELAY != -1) {
+  if (RunSel < 100) {
+    bool selesai = false;
     if (myDFPlayer.available()) {
-      if (myDFPlayer.readType() == DFPlayerPlayFinished) {
-        digitalWrite(ACTIVE_PIN.RELAY, LOW);
-      }
+      const uint8_t ev = myDFPlayer.readType();
+      if (ev == DFPlayerPlayFinished || ev == DFPlayerError) selesai = true;
+    }
+    if (gAlarmAudioAktif && ((nowMs - gAlarmAudioStartMs) >= 180000UL)) {
+      selesai = true;
+    }
+    if (selesai) {
+      gAlarmAudioAktif = false;
+      if (ACTIVE_PIN.RELAY != -1) digitalWrite(ACTIVE_PIN.RELAY, LOW);
     }
   }
 }
@@ -604,7 +618,7 @@ void loop() {
         Disp->flipDMABuffer();
         scan();
         matrix_init();
-        informasi(550, 620, 1); // Pesan Bulan / Nama Masjid
+        informasi(550, 620, (RunSel == 105 || RunSel == 106) ? RunSel : 1); // Pesan Bulan / Nama Masjid (tetap tampil saat Qori/Tarkhim tanpa kaligrafi)
         informasi(100, 240, 2); // Info 1
         informasi(250, 390, 3); // Info 2
         informasi(400, 540, 4); // Info 3

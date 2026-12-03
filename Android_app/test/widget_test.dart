@@ -912,9 +912,16 @@ void main() {
         // Saat Mode Otomatis dicentang, seluruh ChoiceChip mode manual wajib mati (disabled)
         expect(chips.every((c) => c.onSelected == null), isTrue);
         expect(find.text('AUTO CYCLE: Slide Mode 0 (1/9)'), findsOneWidget);
+        expect(find.text('الله'), findsOneWidget);
         await tester.tap(find.text('Ketuk pratinjau >>'));
         await tester.pump();
         expect(find.text('AUTO CYCLE: Slide Mode 1 (2/9)'), findsOneWidget);
+        expect(find.text('الله'), findsOneWidget);
+        await tester.tap(find.text('Ketuk pratinjau >>'));
+        await tester.pump();
+        expect(find.text('AUTO CYCLE: Slide Mode 2 (3/9)'), findsOneWidget);
+        expect(find.text('الله'), findsNothing);
+        expect(find.text('محمد'), findsNothing);
 
         // Hapus centang Mode Otomatis -> kembali ke mode manual terakhir (Mode 9) dan chip aktif lagi
         await tester.tap(find.byType(CheckboxListTile));
@@ -924,6 +931,9 @@ void main() {
         expect(chipsAfter.every((c) => c.onSelected != null), isTrue);
       } else {
         expect(chips.every((c) => c.onSelected != null), isTrue);
+        final expectSisi = modeId == 0 || modeId == 1 || modeId == 3;
+        expect(find.text('الله'), expectSisi ? findsOneWidget : findsNothing);
+        expect(find.text('محمد'), expectSisi ? findsOneWidget : findsNothing);
       }
     }
     expect(find.text('Mode Tampilan Panel LED'), findsOneWidget);

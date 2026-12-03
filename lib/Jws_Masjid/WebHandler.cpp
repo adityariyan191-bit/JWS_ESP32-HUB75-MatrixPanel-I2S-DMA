@@ -454,6 +454,8 @@ void handleManualPlay() {
     deserializeJson(doc, serverHTTP.arg("plain"));
     int trk = doc["track"] | 1;
     myDFPlayer.play(trk);
+    gAlarmAudioAktif = true;
+    gAlarmAudioStartMs = millis();
     if (ACTIVE_PIN.RELAY != -1) digitalWrite(ACTIVE_PIN.RELAY, HIGH);
     serverHTTP.send(200, "application/json", "{\"status\":\"playing\"}");
   }
@@ -461,6 +463,7 @@ void handleManualPlay() {
 
 void handleManualStop() {
   myDFPlayer.stop();
+  gAlarmAudioAktif = false;
   if (ACTIVE_PIN.RELAY != -1) digitalWrite(ACTIVE_PIN.RELAY, LOW);
   serverHTTP.send(200, "application/json", "{\"status\":\"stopped\"}");
 }

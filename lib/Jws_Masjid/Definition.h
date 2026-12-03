@@ -181,6 +181,8 @@ extern uint8_t Iqomah[8];
 extern float floatnow;
 extern int8_t SholatNow;
 extern boolean azzan;
+extern bool gAlarmAudioAktif;
+extern uint32_t gAlarmAudioStartMs;
 extern uint8_t daynow;
 extern boolean jumat;
 extern uint8_t reset_x;

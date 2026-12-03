@@ -113,10 +113,19 @@ enum MaskSisi : uint8_t {
   MASK_KEDUA = 3,
 };
 
+// Kaligrafi 32x32 hanya tampil pada Mode 0, 1, 3 saat tidak sedang adzan/iqomah/alarm audio
+static bool modeMemakaiKaligrafi(uint8_t modeEfektif) {
+  if (azzan || gAlarmAudioAktif) return false;
+  return modeEfektif == 0 || modeEfektif == 1 || modeEfektif == 3;
+}
+
+static int16_t lebarMarginMode(uint16_t W, uint8_t modeEfektif) {
+  return (W >= 120 && modeMemakaiKaligrafi(modeEfektif)) ? 32 : 0;
+}
+
 static int16_t lebarMarginSisi(uint16_t W, uint8_t gaya = SISI_BINGKAI_EMAS, uint8_t maskSisi = MASK_KEDUA) {
   (void)gaya;
   (void)maskSisi;
-  // Ikon kaligrafi Allah & Muhammad berukuran standar 32x32 di semua mode tampilan (W >= 120)
   return (W >= 120) ? 32 : 0;
 }
 
@@ -375,7 +384,7 @@ static const uint8_t kJadwalRingkas[6] = {1, 4, 5, 6, 7, 0};
 
 // Mode 0: Kaligrafi Hijau Kiri-Kanan + Jam Merah + Kolom Jadwal Sorot (4-6 karakter) + Progres Bar
 static void gambarModeKaligrafiJadwal(uint16_t W, uint16_t H) {
-  const int16_t margin = lebarMarginSisi(W, SISI_ORGANIK_HIJAU, MASK_KEDUA);
+  const int16_t margin = lebarMarginMode(W, 0);
   const bool panel128 = (W >= 120 && W < 180);
   const uint16_t zonaAtasH = (H >= 48) ? (H - 14) : 16;
   Disp->fillRect(margin, 0, (int16_t)W - 2 * margin, zonaAtasH + 1, HITAM);
@@ -450,7 +459,7 @@ static const char *sisaMuatDenganNama(
 
 // Mode 1: Kaligrafi Bingkai Emas 32x32 + Jam Merah + Countdown Sholat + Progres Bar
 static void gambarModeJamCountdown(uint16_t W, uint16_t H) {
-  const int16_t margin = lebarMarginSisi(W, SISI_BINGKAI_EMAS, MASK_KEDUA);
+  const int16_t margin = lebarMarginMode(W, 1);
   const bool panel128 = (W >= 120 && W < 180);
   const uint16_t zonaAtasH = (H >= 48) ? (H - 14) : 17;
   Disp->fillRect(margin, 0, W - 2 * margin, zonaAtasH + 1, HITAM);
@@ -502,7 +511,7 @@ static void gambarModeJamCountdown(uint16_t W, uint16_t H) {
 }
 
 static void gambarModeMultiJadwal(uint16_t W, uint16_t H) {
-  const int16_t margin = lebarMarginSisi(W, SISI_ORGANIK_HIJAU, MASK_KEDUA);
+  const int16_t margin = 0; // Mode 2 selalu layar penuh tanpa kaligrafi sisi
   const int16_t cw = (int16_t)W - 2 * margin;
   uint16_t batasBawah = (H >= 48) ? (H - 12) : ((W >= 120) ? 24 : 19);
   Disp->fillRect(margin, 0, cw, batasBawah, HITAM);
@@ -766,7 +775,7 @@ static void hitungJumatBerikutnya(uint8_t &outSisaHari, uint8_t &outPasaranIdx) 
 
 // Mode 3: Kufi Biru-Putih + Info Jum'at Mendatang (Pasaran) + Petugas Terstruktur
 static void gambarModeMasjidKalender(uint16_t W, uint16_t H) {
-  const int16_t margin = lebarMarginSisi(W, SISI_KUFI_BIRU, MASK_KEDUA);
+  const int16_t margin = lebarMarginMode(W, 3);
   const int16_t cw = (int16_t)W - 2 * margin;
   uint8_t sisaHari = 0, pJumat = 0;
   hitungJumatBerikutnya(sisaHari, pJumat);
@@ -800,11 +809,11 @@ static void gambarModeMasjidKalender(uint16_t W, uint16_t H) {
 }
 
 static void gambarModeMinimalisMalam(uint16_t W, uint16_t H) {
-  const int16_t margin = lebarMarginSisi(W, SISI_ORGANIK_HIJAU, MASK_KEDUA);
+  const int16_t margin = 0; // Mode 4 selalu layar penuh tanpa kaligrafi sisi
   const int16_t cw = (int16_t)W - 2 * margin;
   const bool panel128 = (W >= 120 && W < 180);
   Disp->fillRect(margin, 0, cw, H, HITAM);
-  gambarJamMerah((W < 112) ? 1 : (panel128 ? margin : (margin + 1)), now.Hour(), now.Minute(), true, panel128);
+  gambarJamMerah((W < 112) ? 1 : (margin + 1), now.Hour(), now.Minute(), true, false);
 
   char namaS[10], jamS[8], sisaS[12];
   int32_t sisaDet = 0;
@@ -880,9 +889,7 @@ static void gambarModeMinimalisMalam(uint16_t W, uint16_t H) {
 }
 
 static int16_t lebarMaskJamBesar(uint16_t W, uint16_t H) {
-  const int16_t margin = lebarMarginSisi(W, SISI_ORGANIK_HIJAU, MASK_KEDUA);
-  const int16_t cw = (int16_t)W - 2 * margin;
-  if (cw < 100) return 28; // Panel 128px: jam 7-segmen 28px agar sisi kanan 36px muat nama sholat 6 huruf
+  if (W < 100) return 28;
   return (H >= 48) ? 55 : 44;
 }
 
@@ -901,10 +908,10 @@ static void gambarDigit7Seg(
   if (m & 0x40) Disp->fillRect(x + 1, y + mid - t / 2, w - 2, t, clr);    // g (tengah)
 }
 
-// Mode 6 & 8 (bagian 1): Jam merah 7-segmen adaptif di dalam zona tengah sebelah ikon 32x32
+// Mode 6 & 8 (bagian 1): Jam merah 7-segmen adaptif layar penuh (tanpa kaligrafi sisi)
 static void gambarJamBesarPenuh(uint16_t W, uint16_t H) {
   if (W < 120) return;
-  const int16_t margin = lebarMarginSisi(W, SISI_ORGANIK_HIJAU, MASK_KEDUA);
+  const int16_t margin = 0; // Mode 6 & 8 selalu layar penuh tanpa kaligrafi sisi
   const int16_t cw = (int16_t)W - 2 * margin;
   const bool tinggiBesar = (H >= 48);
   const bool lebarBesar = (cw >= 100);
@@ -938,7 +945,7 @@ static void gambarJamBesarPenuh(uint16_t W, uint16_t H) {
 
 // Mode 6 (bagian 2): Info sholat/countdown (4-6 huruf penuh) di sebelah kanan jam 7-segmen + progres
 static void gambarModeJamBesarInfoTop(uint16_t W, uint16_t H) {
-  const int16_t margin = lebarMarginSisi(W, SISI_ORGANIK_HIJAU, MASK_KEDUA);
+  const int16_t margin = 0; // Mode 6 selalu layar penuh tanpa kaligrafi sisi
   const int16_t rx = margin + lebarMaskJamBesar(W, H);
   const int16_t rw = (int16_t)W - margin - rx;
   const uint16_t yBatas = (H >= 48) ? (H - 17) : 16;
@@ -1001,7 +1008,7 @@ static void gambarModeJamBesarInfoTop(uint16_t W, uint16_t H) {
 
 // Mode 8: Jam merah 7-segmen + Kalender Hari/Pasaran/Masehi/Jum'at/Hijriah + Progres Bar
 static void gambarModeKalenderHijriahJawa(uint16_t W, uint16_t H) {
-  const int16_t margin = lebarMarginSisi(W, SISI_ORGANIK_HIJAU, MASK_KEDUA);
+  const int16_t margin = 0; // Mode 8 selalu layar penuh tanpa kaligrafi sisi
   const int16_t rx = margin + lebarMaskJamBesar(W, H);
   const int16_t rw = (int16_t)W - margin - rx;
   const uint16_t yDiv = (H >= 48) ? (H - 17) : 16;
@@ -1182,7 +1189,7 @@ void informasi(int address, int style_addr, int DrawAdd) {
       : gDisplayMode;
   const bool modeRunningPenuh = (modeEfektif == 7);
   if (teksPtr[0] == '\0' && modeRunningPenuh) {
-    if (DrawAdd != 1 && gDisplayMode != 5) {
+    if (DrawAdd != 1 && gDisplayMode != 5 && DrawAdd < 105) {
       dwDone(DrawAdd);
       x = 0;
       return;
@@ -1191,16 +1198,17 @@ void informasi(int address, int style_addr, int DrawAdd) {
   }
   const bool teksKosong = (teksPtr[0] == '\0');
   if (teksKosong) {
-    dwDone(DrawAdd);
+    if (DrawAdd < 105) dwDone(DrawAdd);
     x = 0;
   }
 
-  // Hitung kemajuan animasi pesan sebelum menggambar tata letak mode aktif (ikon sisi 32x32 di semua mode)
+  // Ikon 32x32 Allah & Muhammad hanya tampil pada Mode 0, 1, 3 dan sembunyi saat adzan/iqomah/alarm audio
   static uint32_t lastAnim;
   const uint8_t gayaEfektif =
       (modeEfektif == 1) ? SISI_BINGKAI_EMAS
                          : (modeEfektif == 3 ? SISI_KUFI_BIRU : SISI_ORGANIK_HIJAU);
-  const int16_t margin = lebarMarginSisi(W, gayaEfektif, MASK_KEDUA);
+  const bool tampilSisi = modeMemakaiKaligrafi(modeEfektif);
+  const int16_t margin = (tampilSisi && W >= 120) ? 32 : 0;
   int16_t areaLeft = margin;
   int16_t areaRight = (int16_t)W - margin;
   const int16_t cwTengah = (int16_t)(areaRight - areaLeft);
@@ -1240,12 +1248,12 @@ void informasi(int address, int style_addr, int DrawAdd) {
       int fullWidth = (int)w + areaW;
       if ((millis() - lastAnim) > style.speed) {
         if (x < (uint32_t)fullWidth) { lastAnim = millis(); ++x; }
-        else { dwDone(DrawAdd); x = 0; }
+        else { if (DrawAdd < 105) dwDone(DrawAdd); x = 0; }
       }
       cursorX = areaRight - (int16_t)x;
     } else if (style.effect == 1) { // DIAM (STATIC)
       if (x == 0) x = millis();
-      if (millis() - x > 5000) { dwDone(DrawAdd); x = 0; }
+      if (millis() - x > 5000) { if (DrawAdd < 105) dwDone(DrawAdd); x = 0; }
       cursorX = areaLeft + (areaW - (int16_t)w) / 2;
     } else if (style.effect == 3) { // BOLAK-BALIK (MARQUEE PING-PONG)
       const uint16_t jedaMs = max((uint16_t)25, (uint16_t)style.speed);
@@ -1253,13 +1261,13 @@ void informasi(int address, int style_addr, int DrawAdd) {
           ? 6000UL
           : (uint32_t)(((int)w - (int)areaW + 2) * 2 + 24) * (uint32_t)jedaMs;
       if (x == 0) x = millis();
-      if (millis() - x > durasi) { dwDone(DrawAdd); x = 0; }
+      if (millis() - x > durasi) { if (DrawAdd < 105) dwDone(DrawAdd); x = 0; }
       cursorX = ((int16_t)w <= areaW)
                     ? (areaLeft + (areaW - (int16_t)w) / 2)
                     : (areaLeft - hitungGeserMarquee((int16_t)w, areaW, jedaMs));
     } else { // KEDIP (BLINK)
       if (x == 0) x = millis();
-      if (millis() - x > 5000) { dwDone(DrawAdd); x = 0; }
+      if (millis() - x > 5000) { if (DrawAdd < 105) dwDone(DrawAdd); x = 0; }
       if ((millis() / 500) % 2 == 0) {
         cursorX = ((int16_t)w <= areaW)
                       ? (areaLeft + (areaW - (int16_t)w) / 2)
@@ -1376,29 +1384,26 @@ void informasi(int address, int style_addr, int DrawAdd) {
       Disp->drawFastHLine(margin, (int16_t)H - 1, lenS, clrSudut);
       Disp->drawFastHLine(margin + cwTengah - lenS, (int16_t)H - 1, lenS, clrSudut);
     }
-    // Tampilkan ikon 32x32 Allah & Muhammad di sisi kiri-kanan untuk seluruh mode tampilan (W >= 120)
-    const uint16_t clrSisi = (modeEfektif == 4) ? Disp->color565(0, 115, 58) : 0;
-    gambarKaligrafiSisi(W, H, gayaEfektif, MASK_KEDUA, clrSisi);
+    // Tampilkan ikon 32x32 Allah & Muhammad hanya pada Mode 0, 1, 3 (W >= 120) saat tidak alarm/adzan
+    if (tampilSisi) {
+      gambarKaligrafiSisi(W, H, gayaEfektif, MASK_KEDUA);
+    }
   }
 }
 
-// Helper bersama untuk tata letak Strip 3 (Adzan) & Strip 4 (Menuju Iqomah)
+// Helper bersama untuk tata letak Strip 3 (Adzan) & Strip 4 (Menuju Iqomah) tanpa kaligrafi sisi
 static void gambarLayarEventMuadzin(
     const char *angkaAtas, const char *labelBawah, uint8_t gayaSisi, bool tampilBawah,
     uint16_t warnaTitik = MERAH) {
+  (void)gayaSisi;
   const uint16_t W = Disp->width();
   const uint16_t H = Disp->height();
   Disp->fillScreen(HITAM);
-  const bool duaSisi = (W >= 180);
-  const uint8_t maskSisi = (W >= 120) ? (duaSisi ? MASK_KEDUA : MASK_KANAN) : 0;
-  const int16_t marginSisi = lebarMarginSisi(W, gayaSisi, maskSisi);
-  const int16_t marginL = duaSisi ? marginSisi : 0; // P5 128px pakai sisi kanan agar teks 82px utuh
-  const int16_t ix = marginL + 2;
+  const int16_t ix = 2;
   const int16_t iy = (H > 20) ? (int16_t)((H - 20) / 2) : 0;
 
   const int16_t cxStart = ix + 22;
-  const int16_t marginR = (W >= 120) ? marginSisi : 0;
-  const int16_t cw = (int16_t)max(24, (int)W - marginR - cxStart);
+  const int16_t cw = (int16_t)max(24, (int)W - cxStart);
 
   int16_t x1, y1;
   uint16_t tw = 0, th = 0;
@@ -1428,7 +1433,6 @@ static void gambarLayarEventMuadzin(
   // Masker ikon kiri digambar belakangan agar teks geser panjang terpotong rapi di cxStart
   Disp->fillRect(0, 0, cxStart - 1, H, HITAM);
   gambarIkonMuadzin(ix, iy);
-  gambarKaligrafiSisi(W, H, gayaSisi, maskSisi);
 }
 
 void blinkBlock(int DrawAdd) {
