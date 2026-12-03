@@ -214,13 +214,23 @@ void firstRtc() {
   detike = now.Second();
 }
 
+static uint8_t hitungKecerahanEfektif() {
+  bool nEn = false;
+  uint8_t nSh = 22, nSm = 0, nEh = 4, nEm = 0;
+  getNightModeSchedule(nEn, nSh, nSm, nEh, nEm);
+  const bool modeMalamAktif =
+      isNightModeActiveNow() || (getDisplayMode() == 4) ||
+      (!nEn && ((floatnow > 23.0f) || (floatnow < 3.5f)));
+  return modeMalamAktif ? 5 : Prm.kecerahan; // 2% dari 255 = 5 saat Mode Malam aktif
+}
+
 void matrix_init() {
   if (!Disp) return;
-  static uint8_t kecerahanTerakhir = 255;
-  const uint8_t target = ((floatnow > 23.0f) || (floatnow < 3.5f)) ? 10 : Prm.kecerahan;
-  if (target != kecerahanTerakhir) {
+  static int16_t kecerahanTerakhir = -1;
+  const uint8_t target = hitungKecerahanEfektif();
+  if ((int16_t)target != kecerahanTerakhir) {
     Disp->setBrightness8(target);
-    kecerahanTerakhir = target;
+    kecerahanTerakhir = (int16_t)target;
   }
   Disp->clearScreen();
 }
@@ -269,11 +279,7 @@ void update_All_data() {
   islam();
 
   if (!Disp) return;
-  if ((floatnow > (float)23) or (floatnow < (float)3.5)) {
-    Disp->setBrightness8(10);
-  } else {
-    Disp->setBrightness8(Prm.kecerahan);
-  }
+  Disp->setBrightness8(hitungKecerahanEfektif());
 }
 
 void loadSystemConfig() {

@@ -419,7 +419,7 @@ void SavePrm() {
     Prm.zonawaktu = 7.0f;
     pulihPrm = true;
   }
-  if (Prm.kecerahan == 255) { Prm.kecerahan = 80; pulihPrm = true; }
+  // Nilai 255 (100% kecerahan) sah tersimpan di EEPROM 17; jangan di-reset ke 80
   if (Prm.ihyati > 15) { Prm.ihyati = 2; pulihPrm = true; }
   if (Prm.buzzer > 1) { Prm.buzzer = 1; pulihPrm = true; }
   if (Prm.SO == 0 || Prm.SO > 60) { Prm.SO = 5; pulihPrm = true; }

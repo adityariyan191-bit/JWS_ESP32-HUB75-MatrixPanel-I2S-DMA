@@ -308,6 +308,8 @@ static void gambarJamMerah(
   Disp->print(jam);
   Disp->setCursor(xLeft + (rapat ? 16 : 18), 16);
   Disp->print(menit);
+  // Kembalikan font standar agar pemanggil tidak mewarisi Angka_6x15 (tanpa huruf A-Z)
+  Disp->setFont(&Font5x78pt7b);
 }
 
 static void pilihFontPesan(uint8_t fontId, uint8_t sz) {
@@ -1003,6 +1005,8 @@ static void gambarModeMinimalisMalam(uint16_t W, uint16_t H) {
       uint8_t pIdx = (tanggalJawa.pasaran <= 4) ? tanggalJawa.pasaran : 0;
       snprintf(bawahBuf, sizeof(bawahBuf), "%s %s", weekDay[hIdx], namaHariPasaran[pIdx]);
     }
+    Disp->setFont(&Font5x78pt7b);
+    Disp->setTextSize(1);
     uint16_t hw = 0, hh = 0;
     Disp->getTextBounds(bawahBuf, 0, 0, &x1, &y1, &hw, &hh);
     const int16_t availW = max((int16_t)8, (int16_t)(cw - 2));

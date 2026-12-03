@@ -166,7 +166,9 @@ class _DashboardPageState extends State<DashboardPage> {
                       children: [
                         const Text('Kecerahan LED'),
                         Text(
-                          '${brightnessVal.round()}% (${(brightnessVal * 2.55).round()})',
+                          (widget.jws.deviceInfo.nightModeActive || s.displayMode == 4)
+                              ? 'Mode Malam: Auto 2% (tersimpan ${brightnessVal.round()}%)'
+                              : '${brightnessVal.round()}% (${(brightnessVal * 2.55).round()})',
                           style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
                       ],
