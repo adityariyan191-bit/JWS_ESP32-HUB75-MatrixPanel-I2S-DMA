@@ -1,17 +1,4 @@
 #pragma once
-//#include "Arduino.h"
- // sholatN 9 x 8 
-   const char static sholatN_E[] PROGMEM = {"IMSAK\0\0\0"
-                                            "SHUBUH\0\0" 
-                                            "TERBIT\0\0"  
-                                            "DHUHA\0\0\0"   
-                                            "DZUHUR\0\0"    
-                                            "ASHAR\0\0\0"   
-                                            "MAGRIB\0\0"    
-                                            "ISYA'\0\0\0"
-                                            "JUM'AT\0\0"
-                                            };
-char* sholatN(int number); // Ambil nama waktu sholat dari memori progmem
 boolean dwDo(int DrawAdd);
 void dwDone(int DrawAdd);
 void jadwalSholat();

@@ -465,14 +465,10 @@ void set_default_prm() {
 void set_default_time() { Rtc.SetDateTime(RtcDateTime(20, 01, 01, 12, 0, 0)); }
 
 void SendCon() {
-  Serial.printf("PRM: stt=%u mode=%u bri=%u ikh=%u so=%u jm=%u bz=%u lat=",
-                Prm.stt, getDisplayMode(), Prm.kecerahan, Prm.ihyati, Prm.SO, Prm.JM, Prm.buzzer);
-  Serial.print(Prm.latitude, 4);
-  Serial.print(" lon=");
-  Serial.println(Prm.longitude, 4);
-  Serial.printf("JADWAL: IMS=%s SBH=%s DZH=%s ASH=%s MGB=%s ISY=%s\n",
+  Serial.printf("PRM: stt=%u mode=%u bri=%u lat=%.4f lon=%.4f\n",
+                Prm.stt, getDisplayMode(), Prm.kecerahan, Prm.latitude, Prm.longitude);
+  Serial.printf("JADWAL: %s %s %s %s %s %s\n",
                 imsak, subuh, duhur, asar, magrib, isya);
-  Serial.printf("JUMAT: %s\n", bacaEEPROMString(710, 69).c_str());
 }
 
 // I2C_ClearBus menghindari gagal baca RTC (nilai 00 atau 165)

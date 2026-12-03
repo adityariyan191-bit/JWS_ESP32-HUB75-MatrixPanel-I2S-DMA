@@ -170,8 +170,7 @@ void handlePostWifiConfig() {
     beepFeedback(80);
     const char *activeStr = (gpioSwitch.initialMode() == JWS_MODE_STA) ? "STA" : "AP";
     const char *nextStr = (creds.hasStaCreds && creds.staModeEnabled) ? "STA" : "AP";
-    Serial.printf("WiFi creds saved to NVS (active=%s, next=%s, ap_ssid=%s, sta_ssid=%s)\n",
-                  activeStr, nextStr, creds.apSsid.c_str(), creds.staSsid.c_str());
+    Serial.printf("NVS WiFi: %s->%s\n", activeStr, nextStr);
 
     DynamicJsonDocument resp(384);
     resp["status"] = "saved";
@@ -375,25 +374,25 @@ void handleOTAUpdate() {
     gHttpOtaErr = "";
     if (gHttpOtaRejectedLicense) {
       gHttpOtaDecoder.abort();
-      Serial.println("[OTA] Rejected: Device Not Licensed");
+      Serial.println("[OTA] No license");
       return;
     }
-    Serial.printf("[OTA] Start encrypted capsule: %s\n", upload.filename.c_str());
+    Serial.printf("[OTA] Start: %s\n", upload.filename.c_str());
     drawImmediateStatusScreen("TERIMA OTA...", "VERIFIKASI...");
     gHttpOtaDecoder.begin(getActivePcbType(), gHttpOtaErr);
   } else if (upload.status == UPLOAD_FILE_WRITE) {
     if (gHttpOtaRejectedLicense || gHttpOtaDecoder.hasFailed()) return;
     if (!gHttpOtaDecoder.write(upload.buf, upload.currentSize, gHttpOtaErr)) {
-      Serial.printf("[OTA] Capsule write error: %s\n", gHttpOtaErr.c_str());
+      Serial.printf("[OTA] Err: %s\n", gHttpOtaErr.c_str());
     }
   } else if (upload.status == UPLOAD_FILE_END) {
     if (gHttpOtaRejectedLicense || gHttpOtaDecoder.hasFailed()) return;
     if (gHttpOtaDecoder.finalize(gHttpOtaErr)) {
-      Serial.printf("[OTA] Capsule verified & flashed: %s (%u B)\n",
+      Serial.printf("[OTA] OK %s %uB\n",
                     gHttpOtaDecoder.versionString().c_str(),
                     (unsigned)gHttpOtaDecoder.payloadSize());
     } else {
-      Serial.printf("[OTA] Capsule finalize error: %s\n", gHttpOtaErr.c_str());
+      Serial.printf("[OTA] Fin err: %s\n", gHttpOtaErr.c_str());
     }
   } else if (upload.status == UPLOAD_FILE_ABORTED) {
     gHttpOtaDecoder.abort();

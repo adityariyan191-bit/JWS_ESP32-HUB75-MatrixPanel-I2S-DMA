@@ -346,13 +346,13 @@ class _LedModePreviewState extends State<_LedModePreview> {
                                 alignment: Alignment.centerRight,
                                 child: Row(
                                   children: [
-                                    _kolomJadwal('DZH', '12:09'),
+                                    _kolomJadwal('DZUHUR', '12:09'),
                                     const SizedBox(width: 6),
-                                    _kolomJadwal('ASH', '15:26', sorot: true),
+                                    _kolomJadwal('ASHAR', '15:26', sorot: true),
                                     const SizedBox(width: 6),
-                                    _kolomJadwal('MGB', '18:20'),
+                                    _kolomJadwal('MAGRIB', '18:20'),
                                     const SizedBox(width: 6),
-                                    _kolomJadwal('ISY', '19:32'),
+                                    _kolomJadwal("ISYA'", '19:32'),
                                   ],
                                 ),
                               ),
@@ -431,7 +431,7 @@ class _LedModePreviewState extends State<_LedModePreview> {
                               ),
                             ),
                             Text(
-                              alt ? 'DZH -01:15:30' : 'NEXT DZH 11:51',
+                              alt ? 'DZUHUR -01:15:30' : 'NEXT DZUHUR 11:51',
                               style: TextStyle(
                                 color: alt ? const Color(0xFF22D3EE) : const Color(0xFF4ADE80),
                                 fontSize: 10.5,
@@ -445,16 +445,16 @@ class _LedModePreviewState extends State<_LedModePreview> {
                           spacing: 8,
                           runSpacing: 2,
                           children: [
-                            Text('SBH 04:28', style: TextStyle(color: Colors.white, fontSize: 10.5)),
+                            Text('SUBUH 04:28', style: TextStyle(color: Colors.white, fontSize: 10)),
                             Text(
-                              'DZH 11:51',
+                              'DZUHUR 11:51',
                               style: TextStyle(
                                 color: Color(0xFFFACC15),
-                                fontSize: 10.5,
+                                fontSize: 10,
                                 fontWeight: FontWeight.w800,
                               ),
                             ),
-                            Text('ASH 15:14', style: TextStyle(color: Color(0xFF22D3EE), fontSize: 10.5)),
+                            Text('ASHAR 15:14', style: TextStyle(color: Color(0xFF22D3EE), fontSize: 10)),
                           ],
                         ),
                         _progressBar(ratio: 0.65),
@@ -553,12 +553,10 @@ class _LedModePreviewState extends State<_LedModePreview> {
                                     child: Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        Text(
-                                          alt ? 'ASH' : 'ASHAR',
+                                        const Text(
+                                          'ASHAR',
                                           style: TextStyle(
-                                            color: alt
-                                                ? const Color(0xFF22D3EE)
-                                                : const Color(0xFF4ADE80),
+                                            color: Color(0xFF4ADE80),
                                             fontSize: 12,
                                             fontWeight: FontWeight.w800,
                                           ),
@@ -660,7 +658,7 @@ class _LedModePreviewState extends State<_LedModePreview> {
                                   Text(
                                     tri == 0
                                         ? 'KAMIS WAGE'
-                                        : (tri == 1 ? '03-12-2026' : 'JMT KLIWON'),
+                                        : (tri == 1 ? '03-12-2026' : "JUM'AT KLIWON"),
                                     textAlign: TextAlign.center,
                                     style: TextStyle(
                                       color: tri == 0
@@ -735,8 +733,8 @@ class _LedModePreviewState extends State<_LedModePreview> {
                               ),
                             ),
                             const Text(
-                              'SBH 04:28 -04:43:15',
-                              style: TextStyle(color: Color(0xFF16A34A), fontSize: 10.5),
+                              'SUBUH 04:28 -04:43:15',
+                              style: TextStyle(color: Color(0xFF16A34A), fontSize: 10),
                             ),
                           ],
                         ),
