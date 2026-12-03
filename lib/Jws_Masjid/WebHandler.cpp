@@ -355,6 +355,7 @@ void handleGetInfo() {
   doc["night_eh"] = nEh;
   doc["night_em"] = nEm;
   doc["night_active"] = isNightModeActiveNow() ? 1 : 0;
+  doc["auto_mode_sec"] = getAutoModeCycleSeconds();
 
   doc["h_str"] = HIJRIAH_STR;
   doc["j_str"] = JAWA_STR;

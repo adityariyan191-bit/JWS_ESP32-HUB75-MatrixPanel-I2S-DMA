@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../models/jws_models.dart';
 import '../state/jws_controller.dart';
@@ -18,14 +19,28 @@ class DisplayModeSelectorCard extends StatefulWidget {
   State<DisplayModeSelectorCard> createState() => _DisplayModeSelectorCardState();
 }
 
+enum _SatuanJeda {
+  detik('Detik', 1),
+  menit('Menit', 60),
+  jam('Jam', 3600);
+
+  final String label;
+  final int pengaliDetik;
+  const _SatuanJeda(this.label, this.pengaliDetik);
+}
+
 class _DisplayModeSelectorCardState extends State<DisplayModeSelectorCard> {
   int _lastManualMode = 0;
+  int _lastSyncedAutoSec = 15;
+  _SatuanJeda _satuanJeda = _SatuanJeda.detik;
+  final TextEditingController _jedaController = TextEditingController(text: '15');
 
   @override
   void initState() {
     super.initState();
     final cur = widget.jws.settings.displayMode.clamp(0, 9);
     if (cur != 5) _lastManualMode = cur;
+    _sinkronInputJeda(widget.jws.settings.autoModeCycleSeconds);
   }
 
   @override
@@ -33,6 +48,85 @@ class _DisplayModeSelectorCardState extends State<DisplayModeSelectorCard> {
     super.didUpdateWidget(oldWidget);
     final cur = widget.jws.settings.displayMode.clamp(0, 9);
     if (cur != 5) _lastManualMode = cur;
+    final autoSec = widget.jws.settings.autoModeCycleSeconds;
+    if (autoSec != _lastSyncedAutoSec) {
+      _sinkronInputJeda(autoSec);
+    }
+  }
+
+  @override
+  void dispose() {
+    _jedaController.dispose();
+    super.dispose();
+  }
+
+  void _sinkronInputJeda(int totalDetik) {
+    final sec = totalDetik.clamp(3, 86400);
+    _lastSyncedAutoSec = sec;
+    if (sec >= 3600 && sec % 3600 == 0) {
+      _satuanJeda = _SatuanJeda.jam;
+      _jedaController.text = '${sec ~/ 3600}';
+    } else if (sec >= 60 && sec % 60 == 0) {
+      _satuanJeda = _SatuanJeda.menit;
+      _jedaController.text = '${sec ~/ 60}';
+    } else {
+      _satuanJeda = _SatuanJeda.detik;
+      _jedaController.text = '$sec';
+    }
+  }
+
+  static String _formatJedaAuto(int totalDetik) {
+    final sec = totalDetik.clamp(3, 86400);
+    final j = sec ~/ 3600;
+    final m = (sec % 3600) ~/ 60;
+    final d = sec % 60;
+    final bagian = <String>[
+      if (j > 0) '$j jam',
+      if (m > 0) '$m menit',
+      if (d > 0 || (j == 0 && m == 0)) '$d detik',
+    ];
+    return bagian.join(' ');
+  }
+
+  Future<void> _simpanJedaAuto(BuildContext context, int totalDetik) async {
+    final clamped = totalDetik.clamp(3, 86400);
+    setState(() => _sinkronInputJeda(clamped));
+    try {
+      await widget.jws.setAutoModeCycleSeconds(clamped);
+      if (context.mounted) {
+        showAppSnackBar(
+          context,
+          'Jeda Mode Otomatis diatur ke ${_formatJedaAuto(clamped)}',
+          isSuccess: true,
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        showAppSnackBar(
+          context,
+          'Jeda disimpan lokal; gagal kirim ke panel: $e',
+          isError: true,
+        );
+      }
+    }
+  }
+
+  void _terapkanInputJeda(BuildContext context) {
+    final angka = int.tryParse(_jedaController.text.trim());
+    if (angka == null || angka <= 0) {
+      showAppSnackBar(context, 'Masukkan angka durasi yang valid', isError: true);
+      return;
+    }
+    final total = angka * _satuanJeda.pengaliDetik;
+    if (total < 3 || total > 86400) {
+      showAppSnackBar(
+        context,
+        'Batas jeda Mode Otomatis antara 3 detik hingga 24 jam',
+        isError: true,
+      );
+      return;
+    }
+    _simpanJedaAuto(context, total);
   }
 
   Future<void> _pilihMode(BuildContext context, int modeId, String label) async {
@@ -163,8 +257,8 @@ class _DisplayModeSelectorCardState extends State<DisplayModeSelectorCard> {
             ),
             subtitle: Text(
               isAuto
-                  ? 'Aktif: memutar semua mode 0..9 bergantian; pemilihan mode manual dimatikan.'
-                  : 'Centang untuk menggilir seluruh mode 0..9 secara otomatis tiap 15 detik.',
+                  ? 'Aktif: memutar semua mode 0..9 bergantian setiap ${_formatJedaAuto(jws.settings.autoModeCycleSeconds)}; pemilihan mode manual dimatikan.'
+                  : 'Centang untuk menggilir seluruh mode 0..9 otomatis (jeda saat ini: ${_formatJedaAuto(jws.settings.autoModeCycleSeconds)}).',
               style: TextStyle(fontSize: 11.5, color: context.statusColors.textMuted),
             ),
             onChanged: jws.isBusy
@@ -179,6 +273,126 @@ class _DisplayModeSelectorCardState extends State<DisplayModeSelectorCard> {
                     }
                   },
           ),
+          if (isAuto) ...[
+            Container(
+              margin: const EdgeInsets.only(top: 4, bottom: 8),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: context.statusColors.info.withValues(alpha: 0.06),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: Theme.of(context).colorScheme.outlineVariant,
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Jeda Perpindahan Antar Mode',
+                          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5),
+                        ),
+                      ),
+                      Text(
+                        _formatJedaAuto(jws.settings.autoModeCycleSeconds),
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.primaryAmberDark,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: const [
+                      (5, '5 dtk'),
+                      (15, '15 dtk'),
+                      (30, '30 dtk'),
+                      (60, '1 mnt'),
+                      (300, '5 mnt'),
+                      (900, '15 mnt'),
+                      (3600, '1 jam'),
+                    ].map((preset) {
+                      final active = jws.settings.autoModeCycleSeconds == preset.$1;
+                      return ActionChip(
+                        visualDensity: VisualDensity.compact,
+                        label: Text(preset.$2, style: const TextStyle(fontSize: 11.5)),
+                        backgroundColor: active
+                            ? AppTheme.primaryAmber.withValues(alpha: 0.22)
+                            : null,
+                        side: BorderSide(
+                          color: active
+                              ? AppTheme.primaryAmberDark
+                              : Theme.of(context).colorScheme.outlineVariant,
+                        ),
+                        onPressed: jws.isBusy
+                            ? null
+                            : () => _simpanJedaAuto(context, preset.$1),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      SizedBox(
+                        width: 82,
+                        child: TextField(
+                          key: const ValueKey('auto_cycle_value_field'),
+                          controller: _jedaController,
+                          enabled: !jws.isBusy,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                          decoration: const InputDecoration(
+                            labelText: 'Durasi',
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                      SizedBox(
+                        width: 112,
+                        child: DropdownButtonFormField<_SatuanJeda>(
+                          key: ValueKey('auto_cycle_unit_${_satuanJeda.name}'),
+                          initialValue: _satuanJeda,
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            labelText: 'Satuan',
+                            isDense: true,
+                          ),
+                          items: _SatuanJeda.values
+                              .map(
+                                (u) => DropdownMenuItem(
+                                  value: u,
+                                  child: Text(u.label, overflow: TextOverflow.ellipsis),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: jws.isBusy
+                              ? null
+                              : (val) {
+                                  if (val != null) setState(() => _satuanJeda = val);
+                                },
+                        ),
+                      ),
+                      FilledButton.icon(
+                        key: const ValueKey('auto_cycle_save_btn'),
+                        onPressed: jws.isBusy ? null : () => _terapkanInputJeda(context),
+                        icon: const Icon(Icons.check_rounded, size: 16),
+                        label: const Text('Simpan'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 6),
           Wrap(
             spacing: 8,
@@ -917,6 +1131,10 @@ class _LedModePreviewState extends State<_LedModePreview> {
                       Text(
                         'AUTO CYCLE: Slide Mode $effective (${_autoIdx + 1}/${_siklusAuto.length})',
                         style: const TextStyle(color: Color(0xFFFDBA21), fontSize: 9.5),
+                      ),
+                      Text(
+                        'Jeda ${_DisplayModeSelectorCardState._formatJedaAuto(widget.settings.autoModeCycleSeconds)}',
+                        style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 9.5),
                       ),
                       const Text(
                         'Ketuk pratinjau >>',

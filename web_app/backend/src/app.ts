@@ -772,6 +772,9 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
       ...(typeof body.display_mode === 'number'
         ? { display_mode: Math.max(0, Math.min(9, Math.trunc(body.display_mode))) }
         : {}),
+      ...(typeof body.auto_mode_sec === 'number'
+        ? { auto_mode_sec: Math.max(3, Math.min(86400, Math.trunc(body.auto_mode_sec))) }
+        : {}),
       ...(typeof body.night_en === 'number'
         ? { night_en: body.night_en ? 1 : 0 }
         : {}),

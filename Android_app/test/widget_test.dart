@@ -1109,6 +1109,63 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
   });
+
+  testWidgets('Durasi jeda perpindahan Mode Otomatis (detik/menit/jam) tersimpan & bebas overflow', (tester) async {
+    expect(JwsProtocol.setAutoModeCycleSeconds(120), 'YAD|120');
+    expect(JwsProtocol.setAutoModeCycleSeconds(1), 'YAD|3');
+    expect(JwsProtocol.setAutoModeCycleSeconds(99999), 'YAD|86400');
+
+    final parsed = JwsSettings.fromJson({'display_mode': 5, 'auto_mode_sec': 300});
+    expect(parsed.autoModeCycleSeconds, 300);
+    expect(parsed.toConfigJson()['auto_mode_sec'], 300);
+
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final jws = JwsController(
+      prefs,
+      platformBridge: _StubBridge(),
+      jwsClient: _StubClient(licensed: true),
+    );
+    await tester.runAsync(() => jws.init());
+    await tester.runAsync(() => jws.setDisplayMode(5));
+
+    for (final size in const [Size(360, 780), Size(1024, 768)]) {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1.0;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: DisplayModeSelectorCard(jws: jws),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Jeda Perpindahan Antar Mode'), findsOneWidget);
+      expect(tester.widgetList<ChoiceChip>(find.byType(ChoiceChip)).every((c) => c.onSelected == null), isTrue);
+    }
+
+    await tester.tap(find.text('5 mnt'));
+    await tester.pump();
+    expect(jws.settings.autoModeCycleSeconds, 300);
+
+    await tester.enterText(find.byKey(const ValueKey('auto_cycle_value_field')), '2');
+    await tester.tap(find.byKey(const ValueKey('auto_cycle_unit_menit')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Jam').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('auto_cycle_save_btn')));
+    await tester.pump();
+    expect(jws.settings.autoModeCycleSeconds, 7200);
+    expect(find.textContaining('2 jam'), findsWidgets);
+
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+  });
 }
 
 class _WifiScanTestBridge extends _StubBridge {

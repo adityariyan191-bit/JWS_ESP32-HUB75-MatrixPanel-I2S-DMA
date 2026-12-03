@@ -782,6 +782,7 @@ void populateJwsConfigJson(DynamicJsonDocument &doc, bool includeNetwork) {
   }
   doc["ihyati"] = (Prm.ihyati <= 15) ? Prm.ihyati : 2;
   doc["display_mode"] = getDisplayMode();
+  doc["auto_mode_sec"] = getAutoModeCycleSeconds();
   bool nEn = false;
   uint8_t nSh = 22, nSm = 0, nEh = 4, nEm = 0;
   getNightModeSchedule(nEn, nSh, nSm, nEh, nEm);
@@ -932,6 +933,12 @@ bool applyJsonSettingsPatch(
     uint8_t mode = (uint8_t)constrain(doc["display_mode"].as<int>(), 0, 9);
     EEPROM.put(966, mode);
     setDisplayMode(mode);
+  }
+  if (doc.containsKey("auto_mode_sec") && !doc["auto_mode_sec"].isNull()) {
+    uint32_t autoSec = (uint32_t)constrain(doc["auto_mode_sec"].as<long>(), 3L, 86400L);
+    EEPROM.put(976, autoSec);
+    EEPROM.write(980, 0xA6);
+    setAutoModeCycleSeconds(autoSec);
   }
   if (doc.containsKey("night_en") || doc.containsKey("night_sh") ||
       doc.containsKey("night_sm") || doc.containsKey("night_eh") ||
@@ -1170,6 +1177,9 @@ void loadDefaultConfig() {
   sinkronJumatNvs(true);
   EEPROM.put(966, (uint8_t)0);
   setDisplayMode(0);
+  setAutoModeCycleSeconds(15);
+  EEPROM.put(976, (uint32_t)15);
+  EEPROM.write(980, 0xA6);
   setNightModeSchedule(false, 22, 0, 4, 0);
   EEPROM.write(970, 0);
   EEPROM.write(971, 22);
@@ -1201,6 +1211,11 @@ bool loadJwsConfig() {
       setNightModeSchedule(
           EEPROM.read(970) == 1, EEPROM.read(971), EEPROM.read(972),
           EEPROM.read(973), EEPROM.read(974));
+    }
+    if (EEPROM.read(980) == 0xA6) {
+      uint32_t autoSec = 15;
+      EEPROM.get(976, autoSec);
+      setAutoModeCycleSeconds(autoSec);
     }
     return saveJwsConfigToLittleFs();
   }

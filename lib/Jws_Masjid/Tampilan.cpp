@@ -38,6 +38,7 @@ static SlotTampilanCache gCachePesan[7] = {
 };
 
 static uint8_t gDisplayMode = 0;
+static uint32_t gAutoModeSec = 15;
 static bool gNightModeEn = false;
 static uint8_t gNightStartH = 22;
 static uint8_t gNightStartM = 0;
@@ -50,6 +51,16 @@ uint8_t getDisplayMode() {
 
 void setDisplayMode(uint8_t mode) {
   gDisplayMode = (mode <= 9) ? mode : 0;
+}
+
+void setAutoModeCycleSeconds(uint32_t sec) {
+  if (sec < 3UL) sec = 3UL;
+  if (sec > 86400UL) sec = 86400UL;
+  gAutoModeSec = sec;
+}
+
+uint32_t getAutoModeCycleSeconds() {
+  return gAutoModeSec;
 }
 
 void setNightModeSchedule(bool enabled, uint8_t startH, uint8_t startM, uint8_t endH, uint8_t endM) {
@@ -1294,8 +1305,9 @@ void informasi(int address, int style_addr, int DrawAdd) {
   Disp->setTextWrap(false);
   // Mode Malam Otomatis mengalihkan tampilan ke Mode 4 pada jam terjadwal tanpa menimpa gDisplayMode
   static const uint8_t kSiklusAuto[9] = {0, 1, 2, 3, 4, 6, 7, 8, 9};
+  const uint32_t jedaAutoMs = ((gAutoModeSec >= 3UL) ? gAutoModeSec : 15UL) * 1000UL;
   const uint8_t modeDasar = (gDisplayMode == 5)
-      ? kSiklusAuto[(millis() / 15000UL) % 9]
+      ? kSiklusAuto[(millis() / jedaAutoMs) % 9]
       : gDisplayMode;
   const uint8_t modeEfektif = isNightModeActiveNow() ? 4 : modeDasar;
   static uint8_t lastModeEfektif = 255;

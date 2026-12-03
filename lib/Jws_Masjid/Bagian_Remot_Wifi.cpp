@@ -35,9 +35,9 @@ void SerialWifi() {
 
   bool solved = false;
 
-  // 1. Tangani Perintah Deskriptif (SAVE_*, VOL, PLAY, STOP, YNM)
+  // 1. Tangani Perintah Deskriptif (SAVE_*, VOL, PLAY, STOP, YNM, YAD)
   if (cmd.startsWith("SAVE_") || cmd.startsWith("VOL") || cmd.startsWith("PLAY") ||
-      cmd.startsWith("STOP") || cmd.startsWith("YNM")) {
+      cmd.startsWith("STOP") || cmd.startsWith("YNM") || cmd.startsWith("YAD")) {
     solved = true;
     
     // Pemecah token sederhana
@@ -159,6 +159,14 @@ void SerialWifi() {
             EEPROM.write(973, nEh);
             EEPROM.write(974, nEm);
             EEPROM.write(975, 0xA5);
+        }
+    }
+    else if (action == "YAD") {
+        if (tokenCount >= 2) {
+            const uint32_t autoSec = (uint32_t)constrain(tokens[1].toInt(), 3L, 86400L);
+            setAutoModeCycleSeconds(autoSec);
+            EEPROM.put(976, autoSec);
+            EEPROM.write(980, 0xA6);
         }
     }
 
@@ -434,6 +442,11 @@ void SavePrm() {
     setNightModeSchedule(
         EEPROM.read(970) == 1, EEPROM.read(971), EEPROM.read(972),
         EEPROM.read(973), EEPROM.read(974));
+  }
+  if (EEPROM.read(980) == 0xA6) {
+    uint32_t autoSec = 15;
+    EEPROM.get(976, autoSec);
+    setAutoModeCycleSeconds(autoSec);
   }
   segarkanCacheTampilan();
   update_All_data();

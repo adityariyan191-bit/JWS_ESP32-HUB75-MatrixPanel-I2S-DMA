@@ -816,6 +816,7 @@ class JwsSettings {
   final double timezone;
   final int brightness; // 0..255
   final int displayMode; // 0..9 mode tampilan panel LED
+  final int autoModeCycleSeconds; // jeda perpindahan Mode Otomatis (3..86400 detik)
   final bool nightModeEnabled;
   final int nightStartHour;
   final int nightStartMinute;
@@ -859,6 +860,7 @@ class JwsSettings {
     this.timezone = 7.0,
     this.brightness = 220,
     this.displayMode = 0,
+    this.autoModeCycleSeconds = 15,
     this.nightModeEnabled = false,
     this.nightStartHour = 22,
     this.nightStartMinute = 0,
@@ -903,6 +905,7 @@ class JwsSettings {
     double? timezone,
     int? brightness,
     int? displayMode,
+    int? autoModeCycleSeconds,
     bool? nightModeEnabled,
     int? nightStartHour,
     int? nightStartMinute,
@@ -946,6 +949,7 @@ class JwsSettings {
       timezone: timezone ?? this.timezone,
       brightness: brightness ?? this.brightness,
       displayMode: displayMode ?? this.displayMode,
+      autoModeCycleSeconds: autoModeCycleSeconds ?? this.autoModeCycleSeconds,
       nightModeEnabled: nightModeEnabled ?? this.nightModeEnabled,
       nightStartHour: nightStartHour ?? this.nightStartHour,
       nightStartMinute: nightStartMinute ?? this.nightStartMinute,
@@ -1007,6 +1011,7 @@ class JwsSettings {
       timezone: (tz != null && tz != 0.0) ? tz : 7.0,
       brightness: ((json['kecerahan'] as num?)?.toInt() ?? 220).clamp(0, 255),
       displayMode: ((json['display_mode'] as num?)?.toInt() ?? 0).clamp(0, 9),
+      autoModeCycleSeconds: ((json['auto_mode_sec'] as num?)?.toInt() ?? 15).clamp(3, 86400),
       nightModeEnabled: json['night_en'] == true ||
           ((json['night_en'] as num?)?.toInt() ?? 0) == 1,
       nightStartHour: ((json['night_sh'] as num?)?.toInt() ?? 22).clamp(0, 23),
@@ -1070,6 +1075,7 @@ class JwsSettings {
       'zonawaktu': timezone,
       'kecerahan': brightness,
       'display_mode': displayMode,
+      'auto_mode_sec': autoModeCycleSeconds,
       'night_en': nightModeEnabled ? 1 : 0,
       'night_sh': nightStartHour,
       'night_sm': nightStartMinute,

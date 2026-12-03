@@ -133,8 +133,8 @@ class JwsController extends ChangeNotifier {
     client.port = _port;
 
     final appInfo = await platform.getAppVersionInfo();
-    _appVersion = appInfo['versionName']?.toString() ?? '1.3.13';
-    _appVersionCode = (appInfo['versionCode'] as num?)?.toInt() ?? 18;
+    _appVersion = appInfo['versionName']?.toString() ?? '1.3.14';
+    _appVersionCode = (appInfo['versionCode'] as num?)?.toInt() ?? 19;
 
     final rawWifi = _prefs.getString(_wifiPwKey);
     if (rawWifi != null && rawWifi.isNotEmpty) {
@@ -378,6 +378,18 @@ class JwsController extends ChangeNotifier {
       await client.sendCommand(JwsProtocol.setDisplayMode(clamped));
     } catch (_) {
       await client.saveSettings({'display_mode': clamped});
+    }
+  }
+
+  /// Mengatur durasi jeda perpindahan antar mode saat Mode Tampilan Otomatis aktif (3..86400 detik).
+  Future<void> setAutoModeCycleSeconds(int seconds) async {
+    final clamped = seconds.clamp(3, 86400);
+    _settings = _settings.copyWith(autoModeCycleSeconds: clamped);
+    notifyListeners();
+    try {
+      await client.saveSettings({'auto_mode_sec': clamped});
+    } catch (_) {
+      await client.sendCommand(JwsProtocol.setAutoModeCycleSeconds(clamped));
     }
   }
 
