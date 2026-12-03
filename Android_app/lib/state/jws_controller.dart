@@ -140,8 +140,8 @@ class JwsController extends ChangeNotifier {
     client.port = _port;
 
     final appInfo = await platform.getAppVersionInfo();
-    _appVersion = appInfo['versionName']?.toString() ?? '1.3.16';
-    _appVersionCode = (appInfo['versionCode'] as num?)?.toInt() ?? 21;
+    _appVersion = appInfo['versionName']?.toString() ?? '1.3.17';
+    _appVersionCode = (appInfo['versionCode'] as num?)?.toInt() ?? 22;
 
     final rawWifi = _prefs.getString(_wifiPwKey);
     if (rawWifi != null && rawWifi.isNotEmpty) {

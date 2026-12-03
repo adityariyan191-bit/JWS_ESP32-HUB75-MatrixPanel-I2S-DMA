@@ -30,13 +30,13 @@ Gunakan workflow ini setiap kali:
    - ESP32: `pio run` -> hasil `.pio/build/esp32doit-devkit-v1/firmware.bin`.
    - Android: `flutter analyze --no-pub && flutter test --no-pub` lalu dengan Java 21 JBR jalankan `flutter build apk --release` -> hasil `Android_app/build/app/outputs/flutter-apk/app-release.apk`.
    - Portal Web: `cd web_app && npm run build && npm test && npm run check:sync && npm run bundle`.
-3. **Terbitkan Biner ke Portal Web (Otomatis Dienkripsi `.jwspkg`)**:
-   - **Portal Lokal**:
+3. **Terbitkan Langsung ke Portal Web & OTA (Wajib Segera Setelah Build APK/Firmware Lulus)**:
+   - **Portal Aktif Lokal / Disk Otomatis**:
      ```powershell
      cd web_app
      npm run release
      ```
-     (Menggunakan `scripts/terbitkan-rilis.mjs` untuk membungkus `firmware.bin` menjadi kapsul terenkripsi `JWSPKG01` AES-256-CTR + HMAC-SHA256 `.jwspkg`, serta menulis APK terbaru + ukuran byte + `SHA-256` ke `DATA_DIR/db.json` + `uploads/`).
+     (`scripts/terbitkan-rilis.mjs` otomatis mendeteksi Portal HTTP yang sedang berjalan di `http://127.0.0.1:4000` agar RAM server dan `DATA_DIR/db.json` langsung terbarui tanpa restart, atau fallback ke `DATA_DIR/db.json` bila offline; hanya mengunggah `.apk` atau `.bin` -> kapsul `.jwspkg` yang berubah SHA-256/versinya).
    - **Portal Jarak Jauh (Proxmox / Cloudflare) atau CI**:
      ```powershell
      node web_app/scripts/terbitkan-rilis.mjs --url https://jws.aljannah.my.id

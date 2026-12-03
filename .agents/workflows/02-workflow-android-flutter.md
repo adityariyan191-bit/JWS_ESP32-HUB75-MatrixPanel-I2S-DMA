@@ -66,3 +66,18 @@ flutter build apk --release
 - `flutter analyze`: wajib `No issues found!`.
 - `flutter test`: wajib `All tests passed!` (mencakup `responsive_layout_test.dart` pada `360x780` & `1024x768` tanpa *hit-test warning* maupun *RenderFlex overflow*).
 - `build.gradle.kts` wajib mempertahankan `isMinifyEnabled = true` & `isShrinkResources = true` (R8 + `proguard-rules.pro`), menghasilkan `Android_app/build/app/outputs/flutter-apk/app-release.apk`.
+
+---
+
+## 6. Rilis Otomatis APK ke Portal Web & OTA (Wajib Setelah Build Sukses)
+
+Setiap perubahan kode Android yang menghasilkan `app-release.apk` baru **WAJIB langsung diterbitkan** agar tautan download di Portal Web maupun fitur **Update Aplikasi (OTA)** tidak tertinggal versi lama:
+1. Naikkan `version: X.Y.Z+BUILD` di `Android_app/pubspec.yaml` beserta nilai fallback di `lib/services/platform_bridge.dart` (`getAppVersionInfo`) dan `lib/state/jws_controller.dart`.
+2. Jalankan `flutter analyze --no-pub && flutter test --no-pub --timeout 30s && flutter build apk --release`.
+3. Segera terbitkan ke Portal Web & OTA:
+   ```powershell
+   cd web_app
+   npm run release
+   ```
+   (Gunakan `--url <PORTAL_URL>` bila Portal berada di host/domain eksternal; tanpa `--url`, skrip otomatis mendeteksi Portal aktif pada `http://127.0.0.1:4000` atau fallback ke `DATA_DIR/db.json`).
+4. Verifikasi `GET /api/public/manifest` (`latestApp.versionName` & `latestApp.versionCode` cocok dengan `pubspec.yaml`) dan `HEAD /api/public/download/app/latest.apk` (`200 OK`, `content-length` sama dengan `.apk` hasil build).

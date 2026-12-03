@@ -25,10 +25,15 @@ description: >-
    flutter test --no-pub
    ```
    Wajib lulus dengan **0 issue** dan **100% tes berhasil**.
-5. **Bangun APK Rilis** (wajib Java 21 JBR Android Studio untuk AGP 8.11 + Kotlin 2.2):
+5. **Bangun APK Rilis & Terbitkan Otomatis ke Portal Web + OTA** (wajib Java 21 JBR Android Studio untuk AGP 8.11 + Kotlin 2.2):
    ```powershell
    $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
    $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
    flutter build apk --release
    ```
-   Verifikasi berkas keluaran `Android_app/build/app/outputs/flutter-apk/app-release.apk`.
+   Pastikan versi di `Android_app/pubspec.yaml` (`version: X.Y.Z+BUILD`), `lib/services/platform_bridge.dart`, dan `lib/state/jws_controller.dart` sudah dinaikkan, verifikasi berkas `Android_app/build/app/outputs/flutter-apk/app-release.apk`, lalu **langsung terbitkan ke Web & OTA**:
+   ```powershell
+   cd ..\web_app
+   npm run release
+   ```
+   Verifikasi `GET /api/public/manifest` (`latestApp.versionName`) dan `HEAD /api/public/download/app/latest.apk` (`200 OK`) agar link download Web & OTA Android langsung memakai APK terbaru.
