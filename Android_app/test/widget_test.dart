@@ -694,9 +694,15 @@ void main() {
     expect(newerVerBtn.onPressed, isNotNull);
   });
 
-  test('verifyFirmwareCapsule menerima paket JWSPKG01 bertanda tangan HMAC sah dan menolak paket rusak', () {
+  test('verifyFirmwareCapsule menerima paket JWSPKG02 bertanda tangan ECDSA P-256 sah dan menolak paket palsu', () {
+    const testPubHex =
+        '04052672E77BFBECE426A6253B758D98B875F61D038E9D3923DE9058FD3B52AD12'
+        '04FF5F6E03165C128BA1D7AC80D7A0DBB4AFF76DD1EC224A9218DDBE643CBC58';
+    const sigBase64 =
+        'LkfREogNPkcWNZnZQlZpfbCh0tHDq52u/5tTAbpzw66/CmmxGB9dao7RdnX6H90J4jHBLjLBnntV/5gUAoiCDg==';
+
     final header = Uint8List(64);
-    header.setRange(0, 8, ascii.encode('JWSPKG01'));
+    header.setRange(0, 8, ascii.encode('JWSPKG02'));
     final bd = ByteData.sublistView(header);
     bd.setUint32(8, 162, Endian.little);
     header[12] = 2; // PCB B
@@ -706,19 +712,16 @@ void main() {
 
     final payload = Uint8List.fromList(List<int>.generate(48, (i) => (i * 13) & 0xff));
     final plainSha = Uint8List.fromList(sha256.convert(payload).bytes);
-    final forHmac = Uint8List(64 + 48 + 32)
-      ..setRange(0, 64, header)
-      ..setRange(64, 112, payload)
-      ..setRange(112, 144, plainSha);
-    final tag = Hmac(sha256, utf8.encode(JwsProtocol.licenseSecret)).convert(forHmac).bytes;
+    final ecdsaSig = base64Decode(sigBase64);
+    expect(ecdsaSig.length, 64);
 
-    final capsule = Uint8List(64 + 48 + 64)
+    final capsule = Uint8List(64 + 48 + 96)
       ..setRange(0, 64, header)
       ..setRange(64, 112, payload)
       ..setRange(112, 144, plainSha)
-      ..setRange(144, 176, tag);
+      ..setRange(144, 208, ecdsaSig);
 
-    final info = JwsProtocol.verifyFirmwareCapsule(capsule);
+    final info = JwsProtocol.verifyFirmwareCapsule(capsule, publicKeyHex: testPubHex);
     expect(info.versionCode, 162);
     expect(info.pcbMask, 2);
     expect(info.payloadSize, 48);
@@ -726,14 +729,35 @@ void main() {
     expect(info.compatibleWithPcb(2), isTrue);
     expect(info.compatibleWithPcb(1), isFalse);
 
-    // Modifikasi 1 byte pada payload harus ditolak HMAC
+    // Modifikasi 1 byte pada payload harus ditolak ECDSA
     final tampered = Uint8List.fromList(capsule);
     tampered[70] ^= 0xff;
-    expect(() => JwsProtocol.verifyFirmwareCapsule(tampered), throwsFormatException);
+    expect(
+      () => JwsProtocol.verifyFirmwareCapsule(tampered, publicKeyHex: testPubHex),
+      throwsFormatException,
+    );
 
-    // Biner .bin mentah (bukan JWSPKG01) harus ditolak
+    // Kapsul sah tetapi diverifikasi terhadap Public Key resmi produksi (berbeda) harus ditolak
+    expect(() => JwsProtocol.verifyFirmwareCapsule(capsule), throwsFormatException);
+
+    // Format lama JWSPKG01 maupun biner .bin mentah harus ditolak
+    final legacyHeader = Uint8List.fromList(capsule);
+    legacyHeader.setRange(0, 8, ascii.encode('JWSPKG01'));
+    expect(
+      () => JwsProtocol.verifyFirmwareCapsule(legacyHeader, publicKeyHex: testPubHex),
+      throwsFormatException,
+    );
     final plainBin = Uint8List.fromList([0xe9, 0x04, ...List<int>.filled(200, 0xaa)]);
     expect(() => JwsProtocol.verifyFirmwareCapsule(plainBin), throwsFormatException);
+
+    // Normalisasi kode aktivasi JWS1 harus menjaga case Base64url dan menolak format palsu
+    final dummySig = base64UrlEncode(List<int>.filled(64, 1)).replaceAll('=', '');
+    expect(dummySig.length, 86);
+    expect(
+      JwsProtocol.normalizeLicenseCode('  jws1.p.$dummySig \n'),
+      'JWS1.P.$dummySig',
+    );
+    expect(JwsProtocol.normalizeLicenseCode('9F3A-8C12-7E4B-D091'), '');
   });
 
   testWidgets('FirmwarePage memakai alur 3 langkah tanpa pemilih .bin bebas dan mengunci Langkah 3 pra-koneksi', (tester) async {

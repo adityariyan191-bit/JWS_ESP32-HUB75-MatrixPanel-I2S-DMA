@@ -29,14 +29,22 @@ class JwsProtocol {
   static const String defaultSsid = 'AL_JANNAH_JWS';
   static const String defaultMasjidName = 'MASJID AL-JANNAH';
   static const String defaultPassword = '123456789';
-  static const String licenseSecret = 'JWS-ALJANNAH-2026-HMAC-SECRET';
+
+  /// Kunci publik ECDSA P-256 (secp256r1 uncompressed 65B) hanya untuk VERIFIKASI tanda tangan resmi.
+  /// Kunci privat HANYA ada di server Portal Web — mustahil membuat keygen/OTA palsu dari APK.
+  static const String authPublicKeyHex =
+      '04878CE7178D18F97475F0E8AE6658E3BE0438A227D2C019E835BB2A99C12690'
+      'AE2BECA207028F12EB8BE655184983D268C57701F54149692DD0B6865A49746BE0';
+
+  /// Kunci terpisah khusus WiFi pairing awal pabrik (tidak terkait lisensi maupun enkripsi OTA).
+  static const String factoryWifiSecret = 'JWS-ALJANNAH-WIFI-AP-PROV-2026';
   static const String defaultIp = '11.11.11.11';
 
   /// Menurunkan sandi WiFi AP standar unik per chip menggunakan HMAC-SHA256.
   static String deriveDefaultApPassword(String deviceId) {
     final cleanId = deviceId.trim().toUpperCase();
     final id = cleanId.isNotEmpty ? cleanId : 'JWS-000000-0000';
-    final hmac = Hmac(sha256, utf8.encode(licenseSecret));
+    final hmac = Hmac(sha256, utf8.encode(factoryWifiSecret));
     final digest = hmac.convert(utf8.encode('wifi-ap:$id')).bytes;
     final hex8 = digest
         .take(4)
@@ -44,6 +52,15 @@ class JwsProtocol {
         .join()
         .toUpperCase();
     return 'JWS@$hex8';
+  }
+
+  /// Menormalisasi kode aktivasi resmi `JWS1.<P|S>.<86-char-base64url>` tanpa merusak huruf besar/kecil.
+  static String normalizeLicenseCode(String rawCode) {
+    final clean = rawCode.replaceAll(RegExp(r'\s+'), '');
+    final m = RegExp(r'^jws1\.([pPsS])\.([A-Za-z0-9_-]{86})$', caseSensitive: false)
+        .firstMatch(clean);
+    if (m == null) return '';
+    return 'JWS1.${m.group(1)!.toUpperCase()}.${m.group(2)!}';
   }
   static const int defaultPort = 137;
   static const int tcpConnectTimeoutMs = 5000;
@@ -201,15 +218,32 @@ class JwsProtocol {
   static const String stopTrack = 'YMS';
   static String setVolume(int vol) => 'VOL|${vol.clamp(0, 30)}';
 
-  /// Memverifikasi integritas dan tanda tangan HMAC-SHA256 kapsul firmware OTA `JWSPKG01`.
-  static JwsFirmwareCapsuleInfo verifyFirmwareCapsule(Uint8List bytes) {
-    if (bytes.length < 160) {
-      throw const FormatException('Ukuran kapsul firmware tidak valid (< 160 byte)');
+  /// Memverifikasi tanda tangan ECDSA P-256 (64 byte raw r||s) atas message menggunakan Public Key saja.
+  static bool verifyEcdsaP256(
+    Uint8List messageBytes,
+    Uint8List sig64, {
+    String? publicKeyHex,
+  }) {
+    final digest = Uint8List.fromList(sha256.convert(messageBytes).bytes);
+    return _Secp256r1Verifier.verifyHash(
+      digest,
+      sig64,
+      publicKeyHex ?? authPublicKeyHex,
+    );
+  }
+
+  /// Memverifikasi integritas & tanda tangan asimetris ECDSA P-256 kapsul firmware OTA `JWSPKG02`.
+  static JwsFirmwareCapsuleInfo verifyFirmwareCapsule(
+    Uint8List bytes, {
+    String? publicKeyHex,
+  }) {
+    if (bytes.length < 192) {
+      throw const FormatException('Ukuran kapsul firmware tidak valid (< 192 byte)');
     }
     final magic = ascii.decode(bytes.sublist(0, 8), allowInvalid: true);
-    if (magic != 'JWSPKG01') {
+    if (magic != 'JWSPKG02') {
       throw const FormatException(
-        'Format berkas bukan kapsul OTA terenkripsi JWSPKG01',
+        'Format berkas bukan kapsul OTA terenkripsi JWSPKG02 bertanda tangan resmi',
       );
     }
 
@@ -217,7 +251,7 @@ class JwsProtocol {
     final versionCode = bd.getUint32(8, Endian.little);
     final pcbMask = bytes[12];
     final payloadSize = bd.getUint32(16, Endian.little);
-    if (payloadSize < 32 || bytes.length != 64 + payloadSize + 64) {
+    if (payloadSize < 32 || bytes.length != 64 + payloadSize + 96) {
       throw const FormatException('Panjang isi kapsul OTA korup atau terpotong');
     }
 
@@ -226,15 +260,11 @@ class JwsProtocol {
     final verEnd = zeroIdx >= 0 ? zeroIdx : rawVer.length;
     final version = ascii.decode(rawVer.sublist(0, verEnd), allowInvalid: true).trim();
 
-    final hmacOffset = 64 + payloadSize + 32;
-    final hmac = Hmac(sha256, utf8.encode(licenseSecret));
-    final computedHmac = hmac.convert(bytes.sublist(0, hmacOffset)).bytes;
-    var diff = 0;
-    for (int i = 0; i < 32; i++) {
-      diff |= computedHmac[i] ^ bytes[hmacOffset + i];
-    }
-    if (diff != 0) {
-      throw const FormatException('Tanda tangan HMAC kapsul OTA tidak sah (ditolak)');
+    final sigOffset = 64 + payloadSize + 32;
+    final bodyForSign = Uint8List.sublistView(bytes, 0, sigOffset);
+    final sigBytes = Uint8List.sublistView(bytes, sigOffset, sigOffset + 64);
+    if (!verifyEcdsaP256(bodyForSign, sigBytes, publicKeyHex: publicKeyHex)) {
+      throw const FormatException('Tanda tangan ECDSA kapsul OTA tidak sah (ditolak)');
     }
 
     return JwsFirmwareCapsuleInfo(
@@ -245,5 +275,130 @@ class JwsProtocol {
       version: version,
       capsuleSha256: sha256.convert(bytes).toString(),
     );
+  }
+}
+
+class _JPoint {
+  final BigInt x;
+  final BigInt y;
+  final BigInt z;
+  const _JPoint(this.x, this.y, this.z);
+  bool get isInfinity => z == BigInt.zero;
+}
+
+class _Secp256r1Verifier {
+  static final BigInt _p = BigInt.parse(
+    'FFFFFFFF00000001000000000000000000000000FFFFFFFFFFFFFFFFFFFFFFFF',
+    radix: 16,
+  );
+  static final BigInt _b = BigInt.parse(
+    '5AC635D8AA3A93E7B3EBBD55769886BC651D06B0CC53B0F63BCE3C3E27D2604B',
+    radix: 16,
+  );
+  static final BigInt _n = BigInt.parse(
+    'FFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551',
+    radix: 16,
+  );
+  static final _JPoint _g = _JPoint(
+    BigInt.parse(
+      '6B17D1F2E12C4247F8BCE6E563A440F277037D812DEB33A0F4A13945D898C296',
+      radix: 16,
+    ),
+    BigInt.parse(
+      '4FE342E2FE1A7F9B8EE7EB4A7C0F9E162BCE33576B315ECECBB6406837BF51F5',
+      radix: 16,
+    ),
+    BigInt.one,
+  );
+
+  static BigInt _bytesToBigInt(Uint8List bytes, int start, int end) {
+    var v = BigInt.zero;
+    for (var i = start; i < end; i++) {
+      v = (v << 8) | BigInt.from(bytes[i]);
+    }
+    return v;
+  }
+
+  static _JPoint _double(_JPoint pt) {
+    if (pt.isInfinity || pt.y == BigInt.zero) {
+      return _JPoint(BigInt.zero, BigInt.one, BigInt.zero);
+    }
+    final y2 = (pt.y * pt.y) % _p;
+    final s = (BigInt.from(4) * pt.x * y2) % _p;
+    final z2 = (pt.z * pt.z) % _p;
+    final m = (BigInt.from(3) * (pt.x - z2) * (pt.x + z2)) % _p;
+    final x3 = (m * m - BigInt.two * s) % _p;
+    final y4 = (y2 * y2) % _p;
+    final y3 = (m * (s - x3) - BigInt.from(8) * y4) % _p;
+    final z3 = (BigInt.two * pt.y * pt.z) % _p;
+    return _JPoint(x3, y3, z3);
+  }
+
+  static _JPoint _add(_JPoint a, _JPoint b) {
+    if (a.isInfinity) return b;
+    if (b.isInfinity) return a;
+    final z1Sq = (a.z * a.z) % _p;
+    final z2Sq = (b.z * b.z) % _p;
+    final u1 = (a.x * z2Sq) % _p;
+    final u2 = (b.x * z1Sq) % _p;
+    final s1 = (a.y * ((z2Sq * b.z) % _p)) % _p;
+    final s2 = (b.y * ((z1Sq * a.z) % _p)) % _p;
+    if (u1 == u2) {
+      if (s1 == s2) return _double(a);
+      return _JPoint(BigInt.zero, BigInt.one, BigInt.zero);
+    }
+    final h = (u2 - u1) % _p;
+    final r = (s2 - s1) % _p;
+    final h2 = (h * h) % _p;
+    final h3 = (h * h2) % _p;
+    final u1h2 = (u1 * h2) % _p;
+    final x3 = (r * r - h3 - BigInt.two * u1h2) % _p;
+    final y3 = (r * (u1h2 - x3) - s1 * h3) % _p;
+    final z3 = (((h * a.z) % _p) * b.z) % _p;
+    return _JPoint(x3, y3, z3);
+  }
+
+  static bool verifyHash(Uint8List hash32, Uint8List sig64, String pubHex) {
+    if (hash32.length != 32 || sig64.length != 64) return false;
+    final hexClean = pubHex.trim();
+    if (hexClean.length != 130 || !hexClean.startsWith('04')) return false;
+    final qx = BigInt.tryParse(hexClean.substring(2, 66), radix: 16);
+    final qy = BigInt.tryParse(hexClean.substring(66, 130), radix: 16);
+    if (qx == null || qy == null || qx >= _p || qy >= _p) return false;
+    // Pastikan titik kunci publik berada di kurva secp256r1
+    if ((qy * qy) % _p != (qx * qx * qx - BigInt.from(3) * qx + _b) % _p) {
+      return false;
+    }
+
+    final r = _bytesToBigInt(sig64, 0, 32);
+    final s = _bytesToBigInt(sig64, 32, 64);
+    if (r <= BigInt.zero || r >= _n || s <= BigInt.zero || s >= _n) {
+      return false;
+    }
+
+    final z = _bytesToBigInt(hash32, 0, 32);
+    final w = s.modInverse(_n);
+    final u1 = (z * w) % _n;
+    final u2 = (r * w) % _n;
+    final q = _JPoint(qx, qy, BigInt.one);
+
+    var res = _JPoint(BigInt.zero, BigInt.one, BigInt.zero);
+    for (var i = 255; i >= 0; i--) {
+      res = _double(res);
+      final b1 = ((u1 >> i) & BigInt.one) == BigInt.one;
+      final b2 = ((u2 >> i) & BigInt.one) == BigInt.one;
+      if (b1 && b2) {
+        res = _add(_add(res, _g), q);
+      } else if (b1) {
+        res = _add(res, _g);
+      } else if (b2) {
+        res = _add(res, q);
+      }
+    }
+    if (res.isInfinity) return false;
+    final zInv = res.z.modInverse(_p);
+    final zInv2 = (zInv * zInv) % _p;
+    final rx = (res.x * zInv2) % _p;
+    return (rx % _n) == r;
   }
 }

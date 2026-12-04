@@ -75,38 +75,25 @@ void SerialWifi() {
     } 
     else if (action == "SAVE_IQO") {
         if (tokenCount >= 6) {
-            Iqomah[1] = tokens[1].toInt();
-            Iqomah[4] = tokens[2].toInt();
-            Iqomah[5] = tokens[3].toInt();
-            Iqomah[6] = tokens[4].toInt();
-            Iqomah[7] = tokens[5].toInt();
+            static const uint8_t kIqo[5] = {1, 4, 5, 6, 7};
+            for (int j = 0; j < 5; j++) Iqomah[kIqo[j]] = tokens[j + 1].toInt();
         }
     }
-    else if (action == "SAVE_MSG_V2") {
-        if (tokenCount >= 3) {
-            String msg = tokens[1];
-            int speed = tokens[2].toInt();
-            // Simpan info 1 sebagai default untuk perintah v2 ini
-            for (int i=0; i<139; i++) EEPROM.write(100+i, (i < msg.length()) ? msg[i] : '\0');
-            Prm.kecepatan = speed;
-        }
+    else if (action == "SAVE_MSG_V2" && tokenCount >= 3) {
+        for (int i = 0; i < 139; i++) EEPROM.write(100 + i, (i < (int)tokens[1].length()) ? tokens[1][i] : '\0');
+        Prm.kecepatan = tokens[2].toInt();
     }
-    else if (action == "SAVE_SYS") {
-        if (tokenCount >= 6) {
-            String ssid = tokens[1];
-            String pass = tokens[2];
-            uint8_t pw = tokens[3].toInt();
-            uint8_t ph = tokens[4].toInt();
-            uint8_t scan = tokens[5].toInt();
-            
-            for (int i=0; i<31; i++) EEPROM.write(800+i, (i < ssid.length()) ? ssid[i] : '\0');
-            for (int i=0; i<63; i++) EEPROM.write(850+i, (i < pass.length()) ? pass[i] : '\0');
-            EEPROM.put(960, pw);
-            EEPROM.put(961, ph);
-            EEPROM.put(963, scan);
-            EEPROM.commit();
-            ESP.restart();
-        }
+    else if (action == "SAVE_SYS" && tokenCount >= 6) {
+        auto tulisStr = [](int base, int n, const String &v) {
+            for (int i = 0; i < n; i++) EEPROM.write(base + i, (i < (int)v.length()) ? v[i] : '\0');
+        };
+        tulisStr(800, 31, tokens[1]);
+        tulisStr(850, 63, tokens[2]);
+        EEPROM.put(960, (uint8_t)tokens[3].toInt());
+        EEPROM.put(961, (uint8_t)tokens[4].toInt());
+        EEPROM.put(963, (uint8_t)tokens[5].toInt());
+        EEPROM.commit();
+        ESP.restart();
     }
     else if (action == "SAVE_AUDIO") {
         if (tokenCount >= 2) {
@@ -219,11 +206,11 @@ void SerialWifi() {
     client.println("OK");
   }
 
-  // 2. Cadangan untuk perintah lama berbasis awalan huruf (X, Y, Z)
+  // 2. Cadangan perintah TCP ringkas berawalan huruf (Y, Z)
   if (!solved) {
       strcpy(CH_Prm, cmd.c_str());
       char bchar = CH_Prm[0];
-      if (bchar == 'X' || bchar == 'Y' || bchar == 'Z') {
+      if (bchar == 'Y' || bchar == 'Z') {
           OpenCon();
           client.println("OK_LEGACY");
       } else {
@@ -233,51 +220,9 @@ void SerialWifi() {
 }
 
 void OpenCon() {
-  String wifi;
   uint16_t eeadd = 0;
   uint8_t eeput = 0;
-  uint8_t eemax = 0;
-  uint8_t lenprm = strlen(CH_Prm) - 3;
-  int addr = 0;
-
-  if (CH_Prm[0] == 'X') {
-    if (CH_Prm[1] == 'N' and CH_Prm[2] == 'M') {
-      eeadd = 100;
-      eemax = 149;
-    }
-
-    else if (CH_Prm[1] == 'N' and CH_Prm[2] == '1') {
-      eeadd = 250;
-      eemax = 254;
-    } else if (CH_Prm[1] == 'N' and CH_Prm[2] == '2') {
-      eeadd = 505;
-      eemax = 254;
-    } else if (CH_Prm[1] == 'N' and CH_Prm[2] == '3') {
-      eeadd = 760;
-      eemax = 254;
-    } else if (CH_Prm[1] == 'N' and CH_Prm[2] == '4') {
-      eeadd = 1015;
-      eemax = 255;
-    }
-
-    else if (CH_Prm[1] == 'S' and CH_Prm[2] == 'M') {
-      eeadd = 1270;
-      eemax = 99;
-    } else if (CH_Prm[1] == 'J' and CH_Prm[2] == 'M') {
-      eeadd = 1370;
-      eemax = 99;
-    }
-    int eecount = 0;
-    while ((eecount <= lenprm) and (eecount < eemax)) {
-      EEPROM.write(eeadd + eecount, CH_Prm[3 + eecount]);
-      eecount++;
-      // EEPROM.commit();
-    }
-    EEPROM.write(eeadd + eecount, '\0');
-    EEPROM.commit();
-  }
-
-  else if (CH_Prm[0] == 'Y') {
+  if (CH_Prm[0] == 'Y') {
     const char c1 = CH_Prm[1], c2 = CH_Prm[2];
     const char *arg = CH_Prm + 3;
     // Peta ringkas perintah TCP Y** -> offset EEPROM & tipe (1=float, 2=uint8)
@@ -324,17 +269,16 @@ void OpenCon() {
   }
 
   else if (CH_Prm[0] == 'Z' and CH_Prm[1] == 'D' and CH_Prm[2] == 'T') {
-    wifi = String(CH_Prm);
-    uint16_t yer = (byte(wifi.substring(7, 9).toInt()));
-    uint8_t mon = (byte(wifi.substring(5, 7).toInt()));
-    uint8_t dat = (byte(wifi.substring(3, 5).toInt()));
-    uint8_t hor(byte(wifi.substring(9, 11).toInt()));
-    uint8_t minu = (byte(wifi.substring(11, 13).toInt()));
-    uint8_t seco = (byte(wifi.substring(13, 15).toInt()));
-    Rtc.SetDateTime(RtcDateTime(yer, mon, dat, hor, minu, seco));
+    if (strlen(CH_Prm) >= 15) {
+      auto p2 = [](const char *s) -> uint8_t {
+        return (uint8_t)((s[0] - '0') * 10 + (s[1] - '0'));
+      };
+      Rtc.SetDateTime(RtcDateTime(
+          p2(CH_Prm + 7), p2(CH_Prm + 5), p2(CH_Prm + 3),
+          p2(CH_Prm + 9), p2(CH_Prm + 11), p2(CH_Prm + 13)));
+    }
   } else if (CH_Prm[0] == 'Z' and CH_Prm[1] == 'B' and CH_Prm[2] == 'B') {
-    int count = String(CH_Prm).substring(3, 4).toInt();
-    if (count <= 0 || count > 9) count = 1;
+    int count = (CH_Prm[3] >= '1' && CH_Prm[3] <= '9') ? (CH_Prm[3] - '0') : 1;
     picuBeepBuzzer((uint8_t)count, 100, 150);
   } else if (CH_Prm[0] == 'Z' and CH_Prm[1] == 'R' and CH_Prm[2] == 'B') {
     ESP.restart();
@@ -396,6 +340,27 @@ String bacaEEPROMString(int addr, int length) {
   return s;
 }
 
+struct PrmByteMap {
+  uint8_t addr;
+  uint8_t *ptr;
+};
+static const PrmByteMap kPrmBytes[] = {
+    {17, &Prm.kecerahan}, {18, &Prm.ihyati},    {19, &Prm.ch},
+    {20, &Prm.buzzer},    {21, &Prm.kecepatan}, {22, &Prm.kecepatan_jadwal},
+    {23, &Prm.SO},        {24, &Prm.JM},        {25, &Prm.jumlah_panel},
+    {26, &Iqomah[1]},     {27, &Iqomah[4]},     {28, &Iqomah[5]},
+    {29, &Iqomah[6]},     {30, &Iqomah[7]},     {31, &Prm.k1},
+    {32, &Prm.k4},        {33, &Prm.k5},        {34, &Prm.k6},
+    {35, &Prm.k7},        {96, &Prm.MT},
+};
+struct PrmFloatMap {
+  uint8_t addr;
+  float *ptr;
+};
+static const PrmFloatMap kPrmFloats[4] = {
+    {1, &Prm.latitude}, {5, &Prm.longitude}, {9, &Prm.altitude}, {13, &Prm.zonawaktu},
+};
+
 void SavePrm() {
   Prm.stt = EEPROM.read(0);
   if (Prm.stt != 99) // Periksa nilai status Prm .. muat bawaan bila kosong
@@ -403,30 +368,8 @@ void SavePrm() {
     set_default_prm();
   }
 
-  Prm.latitude = EEPROMReadfloat(1);
-  Prm.longitude = EEPROMReadfloat(5);
-  Prm.altitude = EEPROMReadfloat(9);
-  Prm.zonawaktu = EEPROMReadfloat(13);
-  Prm.kecerahan = EEPROMReadint(17);
-  Prm.ihyati = EEPROMReadint(18);
-  Prm.ch = EEPROMReadint(19);
-  Prm.buzzer = EEPROMReadint(20);
-  Prm.kecepatan = EEPROMReadint(21);
-  Prm.kecepatan_jadwal = EEPROMReadint(22);
-  Prm.SO = EEPROMReadint(23);
-  Prm.JM = EEPROMReadint(24);
-  Prm.jumlah_panel = EEPROMReadint(25);
-  Iqomah[1] = EEPROMReadint(26);
-  Iqomah[4] = EEPROMReadint(27);
-  Iqomah[5] = EEPROMReadint(28);
-  Iqomah[6] = EEPROMReadint(29);
-  Iqomah[7] = EEPROMReadint(30);
-  Prm.k1 = EEPROMReadint(31);
-  Prm.k4 = EEPROMReadint(32);
-  Prm.k5 = EEPROMReadint(33);
-  Prm.k6 = EEPROMReadint(34);
-  Prm.k7 = EEPROMReadint(35);
-  Prm.MT = EEPROMReadint(96);
+  for (const auto &f : kPrmFloats) *(f.ptr) = EEPROMReadfloat(f.addr);
+  for (const auto &b : kPrmBytes) *(b.ptr) = EEPROMReadint(b.addr);
 
   // Pulihkan otomatis parameter korup (NaN/ovf atau byte 0xFF/tergeser) agar jadwal sholat selalu valid
   bool pulihPrm = false;
@@ -457,11 +400,9 @@ void SavePrm() {
       pulihPrm = true;
     }
   }
-  if (Prm.k1 > 30) { Prm.k1 = 0; pulihPrm = true; }
-  if (Prm.k4 > 30) { Prm.k4 = 0; pulihPrm = true; }
-  if (Prm.k5 > 30) { Prm.k5 = 0; pulihPrm = true; }
-  if (Prm.k6 > 30) { Prm.k6 = 0; pulihPrm = true; }
-  if (Prm.k7 > 30) { Prm.k7 = 0; pulihPrm = true; }
+  for (uint8_t *kp : {&Prm.k1, &Prm.k4, &Prm.k5, &Prm.k6, &Prm.k7}) {
+    if (*kp > 30) { *kp = 0; pulihPrm = true; }
+  }
   if (pulihPrm) {
     tulisPrmKeEeprom();
     EEPROM.commit();
@@ -488,30 +429,8 @@ void SavePrm() {
 static void tulisPrmKeEeprom() {
   // Simpan Prm & Iqomah pada offset EEPROM terkemas (0..35) tanpa bentrok padding struct
   EEPROM.write(0, 99);
-  EEPROMWritefloat(1, Prm.latitude);
-  EEPROMWritefloat(5, Prm.longitude);
-  EEPROMWritefloat(9, Prm.altitude);
-  EEPROMWritefloat(13, Prm.zonawaktu);
-  EEPROM.write(17, Prm.kecerahan);
-  EEPROM.write(18, Prm.ihyati);
-  EEPROM.write(19, Prm.ch);
-  EEPROM.write(20, Prm.buzzer);
-  EEPROM.write(21, Prm.kecepatan);
-  EEPROM.write(22, Prm.kecepatan_jadwal);
-  EEPROM.write(23, Prm.SO);
-  EEPROM.write(24, Prm.JM);
-  EEPROM.write(25, Prm.jumlah_panel);
-  EEPROM.write(26, Iqomah[1]);
-  EEPROM.write(27, Iqomah[4]);
-  EEPROM.write(28, Iqomah[5]);
-  EEPROM.write(29, Iqomah[6]);
-  EEPROM.write(30, Iqomah[7]);
-  EEPROM.write(31, Prm.k1);
-  EEPROM.write(32, Prm.k4);
-  EEPROM.write(33, Prm.k5);
-  EEPROM.write(34, Prm.k6);
-  EEPROM.write(35, Prm.k7);
-  EEPROM.write(96, Prm.MT);
+  for (const auto &f : kPrmFloats) EEPROMWritefloat(f.addr, *(f.ptr));
+  for (const auto &b : kPrmBytes) EEPROM.write(b.addr, *(b.ptr));
 }
 
 void set_default_prm() {

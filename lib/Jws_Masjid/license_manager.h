@@ -11,10 +11,12 @@ class LicenseManager {
   bool activateWithCode(const String &rawCode);
   void revoke();
 
-  static String computeExpectedCode(const String &deviceId, const String &tier);
+  /// Memverifikasi tanda tangan ECDSA P-256 (64 byte raw r||s) terhadap hash SHA-256 (32 byte).
+  static bool verifyEcdsaP256(const uint8_t hash32[32], const uint8_t sig64[64]);
+  static bool verifySignedLicense(const String &deviceId, const String &tier, const String &rawCode);
   static String computeDefaultApPassword(const String &deviceId);
+  static String computeDeviceSyncProof(const String &deviceId);
   static String normalizeCode(const String &rawCode);
-  static bool constantTimeEquals(const String &a, const String &b);
 
  private:
   bool licensed_ = false;

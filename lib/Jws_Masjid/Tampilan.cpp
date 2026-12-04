@@ -514,6 +514,29 @@ static void gambarGarisProgres(int16_t x, int16_t y, int16_t w, int32_t sisaDet)
   Disp->drawPixel(x + min((int16_t)(w - 1), fillW), y, resolveWarnaElemen(WARNA_JADWAL, PUTIH));
 }
 
+__attribute__((noinline)) static void cetakTeksTengah(
+    int16_t x, int16_t y, int16_t w, const char *txt, uint16_t clr) {
+  int16_t x1, y1;
+  uint16_t tw = 0, th = 0;
+  Disp->getTextBounds(txt, 0, 0, &x1, &y1, &tw, &th);
+  Disp->setTextColor(clr);
+  Disp->setCursor(x + (int16_t)max(0, ((int)w - (int)tw) / 2), y);
+  Disp->print(txt);
+}
+
+__attribute__((noinline)) static void cetakTeksTengahAtauMarquee(
+    int16_t x, int16_t y, int16_t w, const char *txt, uint16_t clr, uint16_t stepMs) {
+  int16_t x1, y1;
+  uint16_t tw = 0, th = 0;
+  Disp->getTextBounds(txt, 0, 0, &x1, &y1, &tw, &th);
+  const int16_t tx = ((int16_t)tw <= w)
+                         ? (x + (w - (int16_t)tw) / 2)
+                         : (x - hitungGeserMarquee((int16_t)tw, w, stepMs));
+  Disp->setTextColor(clr);
+  Disp->setCursor(tx, y);
+  Disp->print(txt);
+}
+
 static void gambarSatuKolomJadwal(
     int16_t x, int16_t colW, int16_t yTop, const char *label, const char *jam, bool sorot) {
   const uint16_t clrLabel = sorot
@@ -524,16 +547,8 @@ static void gambarSatuKolomJadwal(
       : resolveWarnaElemen(WARNA_JADWAL, PUTIH);
   Disp->setFont(&Font5x78pt7b);
   Disp->setTextSize(1);
-  int16_t x1, y1;
-  uint16_t twL = 0, thL = 0, twJ = 0, thJ = 0;
-  Disp->getTextBounds(label, 0, 0, &x1, &y1, &twL, &thL);
-  Disp->getTextBounds(jam, 0, 0, &x1, &y1, &twJ, &thJ);
-  Disp->setTextColor(clrLabel);
-  Disp->setCursor(x + (int16_t)max(0, ((int)colW - (int)twL) / 2), yTop);
-  Disp->print(label);
-  Disp->setTextColor(clrJam);
-  Disp->setCursor(x + (int16_t)max(0, ((int)colW - (int)twJ) / 2), yTop + 8);
-  Disp->print(jam);
+  cetakTeksTengah(x, yTop, colW, label, clrLabel);
+  cetakTeksTengah(x, yTop + 8, colW, jam, clrJam);
 }
 
 static void gambarHeaderModeKlasikLebar(uint16_t W) {
@@ -653,6 +668,12 @@ static const char *sisaMuatDenganNama(
       sisaDet, sisaFull, buf, len);
 }
 
+static uint16_t warnaInfoBerikutnya(bool tampilJam, bool segera) {
+  if (tampilJam) return resolveWarnaElemen(WARNA_JADWAL, PINK);
+  return segera ? resolveWarnaElemen(WARNA_JAM, MERAH)
+                : resolveWarnaElemen(WARNA_SOROT, KUNING);
+}
+
 // Mode 1: Kaligrafi Bingkai Emas 32x32 + Jam Merah + Countdown Sholat + Progres Bar
 static void gambarModeJamCountdown(uint16_t W, uint16_t H) {
   const int16_t margin = lebarMarginMode(W, 1);
@@ -674,6 +695,7 @@ static void gambarModeJamCountdown(uint16_t W, uint16_t H) {
   int16_t x1, y1;
   uint16_t tw = 0, th = 0;
   bool tampilJam = ((millis() / 3500UL) % 2) == 0;
+  const uint16_t clrKanan = warnaInfoBerikutnya(tampilJam, segera);
 
   if (sw >= 78) {
     char ringkas[12], gabungan[28];
@@ -687,30 +709,19 @@ static void gambarModeJamCountdown(uint16_t W, uint16_t H) {
     Disp->setCursor(gx, 12);
     Disp->print(namaS);
     Disp->print(' ');
-    Disp->setTextColor(
-        tampilJam ? resolveWarnaElemen(WARNA_JADWAL, PINK)
-                  : (segera ? resolveWarnaElemen(WARNA_JAM, MERAH)
-                            : resolveWarnaElemen(WARNA_SOROT, KUNING)));
+    Disp->setTextColor(clrKanan);
     Disp->print(kananStr);
   } else {
     const char *lbl = labelJadwalUntukLebar(nextIdx, sw);
-    Disp->getTextBounds(lbl, 0, 0, &x1, &y1, &tw, &th);
-    Disp->setTextColor(
+    const uint16_t clrLbl =
         segera ? (((millis() / 500UL) & 1UL) ? resolveWarnaElemen(WARNA_SOROT, KUNING)
                                              : resolveWarnaElemen(WARNA_LABEL, HIJAU))
-               : resolveWarnaElemen(WARNA_LABEL, HIJAU));
-    Disp->setCursor(sx + (int16_t)max(0, ((int)sw - (int)tw) / 2), 7);
-    Disp->print(lbl);
+               : resolveWarnaElemen(WARNA_LABEL, HIJAU);
+    cetakTeksTengah(sx, 7, sw, lbl, clrLbl);
 
     char ringkas[12];
     const char *baris2 = tampilJam ? jamS : pilihCountdownRingkas(sw, sisaDet, sisaS, ringkas, sizeof(ringkas));
-    Disp->getTextBounds(baris2, 0, 0, &x1, &y1, &tw, &th);
-    Disp->setTextColor(
-        tampilJam ? resolveWarnaElemen(WARNA_JADWAL, PINK)
-                  : (segera ? resolveWarnaElemen(WARNA_JAM, MERAH)
-                            : resolveWarnaElemen(WARNA_SOROT, KUNING)));
-    Disp->setCursor(sx + (int16_t)max(0, ((int)sw - (int)tw) / 2), 15);
-    Disp->print(baris2);
+    cetakTeksTengah(sx, 15, sw, baris2, clrKanan);
   }
   gambarGarisProgres(sx - 1, zonaAtasH, (int16_t)W - margin - (sx - 1), sisaDet);
 }
@@ -1044,43 +1055,30 @@ static void gambarModeMinimalisMalam(uint16_t W, uint16_t H) {
     // Jam merah 4 digit di kiri makan x=1..31; zona kanan mulai x=35 agar bebas bertumpuk
     const int16_t sx = 35;
     const int16_t sw = (int16_t)W - sx;
-    int16_t x1, y1;
-    uint16_t tw = 0, th = 0;
     if (sw >= 72) {
       char barisAtas[20];
       snprintf(barisAtas, sizeof(barisAtas), "%s %s", namaS, jamS);
-      Disp->getTextBounds(barisAtas, 0, 0, &x1, &y1, &tw, &th);
-      const int16_t ax = ((int16_t)tw <= sw)
-                             ? (sx + (sw - (int16_t)tw) / 2)
-                             : (sx - hitungGeserMarquee((int16_t)tw, sw, 65));
-      Disp->setTextColor(clrLabelMalam);
-      Disp->setCursor(ax, 7);
-      Disp->print(barisAtas);
+      cetakTeksTengahAtauMarquee(sx, 7, sw, barisAtas, clrLabelMalam, 65);
 
       char ringkas[12];
       const char *barisBawah = pilihCountdownRingkas(sw, sisaDet, sisaS, ringkas, sizeof(ringkas));
-      Disp->getTextBounds(barisBawah, 0, 0, &x1, &y1, &tw, &th);
-      Disp->setTextColor((sisaDet < 900L) ? clrSorotMalam : resolveWarnaElemen(WARNA_JADWAL, hijauRedup));
-      Disp->setCursor(sx + (int16_t)max(0, ((int)sw - (int)tw) / 2), 15);
-      Disp->print(barisBawah);
+      cetakTeksTengah(
+          sx, 15, sw, barisBawah,
+          (sisaDet < 900L) ? clrSorotMalam : resolveWarnaElemen(WARNA_JADWAL, hijauRedup));
     } else {
       const char *lbl = labelJadwalUntukLebar(nextIdx, sw);
-      Disp->getTextBounds(lbl, 0, 0, &x1, &y1, &tw, &th);
-      Disp->setTextColor(clrLabelMalam);
-      Disp->setCursor(sx + (int16_t)max(0, ((int)sw - (int)tw) / 2), 7);
-      Disp->print(lbl);
+      cetakTeksTengah(sx, 7, sw, lbl, clrLabelMalam);
 
       const bool altCountdown = ((millis() / 4000UL) & 1UL) != 0;
       char ringkas[12];
       const char *baris2 = altCountdown
           ? pilihCountdownRingkas(sw, sisaDet, sisaS, ringkas, sizeof(ringkas))
           : jamS;
-      Disp->getTextBounds(baris2, 0, 0, &x1, &y1, &tw, &th);
-      Disp->setTextColor((altCountdown && sisaDet < 900L)
-                             ? clrSorotMalam
-                             : resolveWarnaElemen(WARNA_JADWAL, hijauRedup));
-      Disp->setCursor(sx + (int16_t)max(0, ((int)sw - (int)tw) / 2), 15);
-      Disp->print(baris2);
+      cetakTeksTengah(
+          sx, 15, sw, baris2,
+          (altCountdown && sisaDet < 900L)
+              ? clrSorotMalam
+              : resolveWarnaElemen(WARNA_JADWAL, hijauRedup));
     }
     // Masker area kiri sebelum menggambar jam merah agar teks geser panjang tidak masuk ke jam
     Disp->fillRect(0, 0, sx - 1, yGaris, HITAM);
@@ -1101,30 +1099,15 @@ static void gambarModeMinimalisMalam(uint16_t W, uint16_t H) {
     }
     Disp->setFont(&Font5x78pt7b);
     Disp->setTextSize(1);
-    uint16_t hw = 0, hh = 0;
-    Disp->getTextBounds(bawahBuf, 0, 0, &x1, &y1, &hw, &hh);
     const int16_t availW = max((int16_t)8, (int16_t)(cw - 2));
-    const int16_t hx = ((int16_t)hw <= availW)
-                           ? (margin + (cw - (int16_t)hw) / 2)
-                           : (margin + 1 - hitungGeserMarquee((int16_t)hw, availW, 65));
-    Disp->setTextColor(clrBawahMalam);
-    Disp->setCursor(hx, H - 3);
-    Disp->print(bawahBuf);
+    cetakTeksTengahAtauMarquee(margin + 1, H - 3, availW, bawahBuf, clrBawahMalam, 65);
   } else {
     gambarJamMerah((int16_t)max(1, ((int)W - 32) / 2), now.Hour(), now.Minute(), true, false);
     Disp->drawFastHLine(0, yGaris, W, resolveWarnaElemen(WARNA_TANGGAL, Disp->color565(0, 38, 65)));
     char baris[16];
     snprintf(baris, sizeof(baris), "%s %s", namaS, jamS);
-    int16_t x1, y1;
-    uint16_t tw = 0, th = 0;
-    Disp->getTextBounds(baris, 0, 0, &x1, &y1, &tw, &th);
     const int16_t availW = max((int16_t)8, (int16_t)((int)W - 2));
-    int16_t bx = ((int16_t)tw <= availW)
-                     ? (((int16_t)W - (int16_t)tw) / 2)
-                     : (1 - hitungGeserMarquee((int16_t)tw, availW, 65));
-    Disp->setTextColor(clrLabelMalam);
-    Disp->setCursor(bx, H - 3);
-    Disp->print(baris);
+    cetakTeksTengahAtauMarquee(1, H - 3, availW, baris, clrLabelMalam, 65);
   }
 }
 
@@ -1235,23 +1218,19 @@ static void gambarModeJamBesarInfoTop(uint16_t W, uint16_t H) {
     // Panel 128px dengan ikon 32x32 + jam 28px -> sisi kanan rw=36px muat nama sholat penuh 4-6 huruf
     Disp->setFont(&Font5x78pt7b);
     const char *lbl = labelJadwalUntukLebar(nextIdx, rw);
-    Disp->getTextBounds(lbl, 0, 0, &x1, &y1, &tw, &th);
-    Disp->setTextColor(
+    cetakTeksTengah(
+        rx, 7, rw, lbl,
         altCountdown ? resolveWarnaElemen(WARNA_LABEL, CIAN) : resolveWarnaElemen(WARNA_LABEL, HIJAU));
-    Disp->setCursor(rx + (int16_t)max(0, ((int)rw - (int)tw) / 2), 7);
-    Disp->print(lbl);
 
     char ringkas[12];
     const char *baris2 = altCountdown
         ? pilihCountdownRingkas(rw, sisaDet, sisaS, ringkas, sizeof(ringkas))
         : jamS;
-    Disp->getTextBounds(baris2, 0, 0, &x1, &y1, &tw, &th);
-    Disp->setTextColor(
+    cetakTeksTengah(
+        rx, 14, rw, baris2,
         altCountdown ? ((sisaDet < 900L) ? resolveWarnaElemen(WARNA_JAM, MERAH)
                                          : resolveWarnaElemen(WARNA_SOROT, KUNING))
                      : resolveWarnaElemen(WARNA_JADWAL, PUTIH));
-    Disp->setCursor(rx + (int16_t)max(0, ((int)rw - (int)tw) / 2), 14);
-    Disp->print(baris2);
   }
   gambarGarisProgres(rx, yBatas, rw, sisaDet);
 }
@@ -1268,36 +1247,25 @@ static void gambarModeKalenderHijriahJawa(uint16_t W, uint16_t H) {
   Disp->setTextSize(1);
   char baris1[28];
   const uint8_t faseTgl = (uint8_t)((millis() / 3500UL) % 3UL);
+  uint16_t clrBaris1;
   if (faseTgl == 1) {
     snprintf(baris1, sizeof(baris1), "%02d-%02d-%04d", now.Day(), now.Month(), now.Year());
-    Disp->setTextColor(resolveWarnaElemen(WARNA_TANGGAL, CIAN));
+    clrBaris1 = resolveWarnaElemen(WARNA_TANGGAL, CIAN);
   } else if (faseTgl == 2) {
     uint8_t sisaJ = 0, pJ = 0;
     hitungJumatBerikutnya(sisaJ, pJ);
     snprintf(baris1, sizeof(baris1), "JUM'AT %s", namaHariPasaran[pJ]);
-    Disp->setTextColor(resolveWarnaElemen(WARNA_TANGGAL, PINK, 24U));
+    clrBaris1 = resolveWarnaElemen(WARNA_TANGGAL, PINK, 24U);
   } else {
     uint8_t hIdx = (now.DayOfWeek() <= 6) ? now.DayOfWeek() : 0;
     uint8_t pIdx = (tanggalJawa.pasaran <= 4) ? tanggalJawa.pasaran : 0;
     snprintf(baris1, sizeof(baris1), "%s %s", weekDay[hIdx], namaHariPasaran[pIdx]);
-    Disp->setTextColor(resolveWarnaElemen(WARNA_TANGGAL, KUNING));
+    clrBaris1 = resolveWarnaElemen(WARNA_TANGGAL, KUNING);
   }
-  int16_t x1, y1;
-  uint16_t tw = 0, th = 0;
-  Disp->getTextBounds(baris1, 0, 0, &x1, &y1, &tw, &th);
-  const int16_t bx1 = ((int16_t)tw <= rw)
-                          ? (rx + (rw - (int16_t)tw) / 2)
-                          : (rx - hitungGeserMarquee((int16_t)tw, rw, 65));
-  Disp->setCursor(bx1, (H >= 48) ? (int16_t)(yDiv / 2 - 2) : 7);
-  Disp->print(baris1);
-
-  Disp->setTextColor(resolveWarnaElemen(WARNA_TANGGAL, HIJAU, 48U));
-  Disp->getTextBounds(HIJRIAH_STR, 0, 0, &x1, &y1, &tw, &th);
-  const int16_t bx2 = ((int16_t)tw <= rw)
-                          ? (rx + (rw - (int16_t)tw) / 2)
-                          : (rx - hitungGeserMarquee((int16_t)tw, rw, 65));
-  Disp->setCursor(bx2, (H >= 48) ? (int16_t)(yDiv - 3) : 14);
-  Disp->print(HIJRIAH_STR);
+  cetakTeksTengahAtauMarquee(rx, (H >= 48) ? (int16_t)(yDiv / 2 - 2) : 7, rw, baris1, clrBaris1, 65);
+  cetakTeksTengahAtauMarquee(
+      rx, (H >= 48) ? (int16_t)(yDiv - 3) : 14, rw, HIJRIAH_STR,
+      resolveWarnaElemen(WARNA_TANGGAL, HIJAU, 48U), 65);
 
   char d1[10], d2[8], d3[12];
   int32_t sisaDet = 0;
@@ -1682,13 +1650,8 @@ static void gambarLayarEventMuadzin(
 
   if (tampilBawah) {
     Disp->setFont(&Font5x78pt7b);
-    Disp->getTextBounds(labelBawah, 0, 0, &x1, &y1, &tw, &th);
-    int16_t lx = ((int16_t)tw <= cw)
-                     ? (cxStart + (cw - (int16_t)tw) / 2)
-                     : (cxStart - hitungGeserMarquee((int16_t)tw, cw, 65));
-    Disp->setTextColor(resolveWarnaElemen(WARNA_TANGGAL, PUTIH));
-    Disp->setCursor(lx, H - 3);
-    Disp->print(labelBawah);
+    cetakTeksTengahAtauMarquee(
+        cxStart, H - 3, cw, labelBawah, resolveWarnaElemen(WARNA_TANGGAL, PUTIH), 65);
   }
   // Masker ikon kiri digambar belakangan agar teks geser panjang terpotong rapi di cxStart
   Disp->fillRect(0, 0, cxStart - 1, H, HITAM);

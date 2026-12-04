@@ -28,7 +28,11 @@ export interface StoredPortalUser extends PortalUser {
 
 export interface PortalDb {
   tokenSecret: string;
-  licenseSecret: string;
+  licensePrivateKeyPem: string;
+  licensePublicKeyHex: string;
+  otaEncSecret: string;
+  deviceSyncKey: string;
+  wifiApSecret: string;
   cfApiToken: string;
   users: StoredPortalUser[];
   licenses: DeviceLicense[];
@@ -116,22 +120,61 @@ export class PortalStore {
     };
   }
 
+  private loadPrivateKeyFromEnv(): string | null {
+    const inlinePem = (process.env.LICENSE_PRIVATE_KEY || '').trim();
+    if (inlinePem) return inlinePem.replace(/\\n/g, '\n');
+
+    const keyFile = (process.env.LICENSE_PRIVATE_KEY_FILE || '').trim();
+    if (!keyFile) return null;
+    const candidates = [
+      path.isAbsolute(keyFile) ? keyFile : '',
+      path.resolve(process.cwd(), keyFile),
+      path.resolve(this.dataDir, keyFile),
+      path.resolve(this.dataDir, '..', keyFile),
+    ].filter(Boolean);
+    for (const p of candidates) {
+      if (fs.existsSync(p)) return fs.readFileSync(p, 'utf8').trim();
+    }
+    return null;
+  }
+
+  private static derivePublicKeyHex(privPem: string): string {
+    const spkiDer = crypto
+      .createPublicKey(privPem)
+      .export({ type: 'spki', format: 'der' });
+    return spkiDer.subarray(-65).toString('hex').toUpperCase();
+  }
+
   private createInitialDb(): PortalDb {
-    const adminPass = process.env.ADMIN_INITIAL_PASSWORD || 'admin1234';
+    const isProd = process.env.NODE_ENV === 'production';
+    const adminPass = process.env.ADMIN_INITIAL_PASSWORD || (isProd ? '' : 'admin1234');
     const adminEmail = process.env.ADMIN_EMAIL || 'admin@aljannah.id';
-    const progPass = process.env.PROGRAMMER_INITIAL_PASSWORD || 'prog1234';
+    const progPass = process.env.PROGRAMMER_INITIAL_PASSWORD || (isProd ? '' : 'prog1234');
     const progEmail = process.env.PROGRAMMER_EMAIL || 'programmer@aljannah.id';
 
+    let privPem = this.loadPrivateKeyFromEnv() || '';
+    if (!privPem && !isProd) {
+      const pair = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+      privPem = pair.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+    }
+    const pubHex = privPem ? PortalStore.derivePublicKeyHex(privPem) : '';
+
     return {
-      tokenSecret: process.env.JWT_SECRET || crypto.randomBytes(32).toString('hex'),
-      licenseSecret: process.env.LICENSE_SECRET_KEY || 'JWS-ALJANNAH-2026-HMAC-SECRET',
+      tokenSecret: process.env.JWT_SECRET || (isProd ? '' : crypto.randomBytes(32).toString('hex')),
+      licensePrivateKeyPem: privPem,
+      licensePublicKeyHex: pubHex,
+      otaEncSecret:
+        process.env.OTA_ENC_SECRET || (isProd ? '' : crypto.randomBytes(32).toString('hex')),
+      deviceSyncKey:
+        process.env.DEVICE_SYNC_KEY || (isProd ? '' : crypto.randomBytes(32).toString('hex')),
+      wifiApSecret: process.env.WIFI_AP_SECRET || 'JWS-ALJANNAH-WIFI-AP-PROV-2026',
       cfApiToken: '',
       users: [
         this.createUserRecord({
           id: 'usr-super-admin',
           name: 'Super Admin JWS',
           email: adminEmail,
-          password: adminPass,
+          password: adminPass || crypto.randomBytes(24).toString('hex'),
           role: 'SUPER_ADMIN',
           licenseQuota: 9999,
         }),
@@ -139,7 +182,7 @@ export class PortalStore {
           id: 'usr-programmer',
           name: 'Firmware Programmer',
           email: progEmail,
-          password: progPass,
+          password: progPass || crypto.randomBytes(24).toString('hex'),
           role: 'PROGRAMMER',
           licenseQuota: 10,
         }),
@@ -155,10 +198,25 @@ export class PortalStore {
     };
   }
 
+  private ensureProductionSecretsReady(hadExistingDb: boolean): void {
+    if (process.env.NODE_ENV !== 'production') return;
+    if (!this.db.licensePrivateKeyPem || !this.db.otaEncSecret || !this.db.deviceSyncKey || !this.db.tokenSecret) {
+      throw new Error(
+        'Konfigurasi produksi tidak lengkap: wajib atur LICENSE_PRIVATE_KEY(_FILE), OTA_ENC_SECRET, DEVICE_SYNC_KEY, dan JWT_SECRET.',
+      );
+    }
+    if (!hadExistingDb && (!process.env.ADMIN_INITIAL_PASSWORD || !process.env.PROGRAMMER_INITIAL_PASSWORD)) {
+      throw new Error(
+        'Inisialisasi DB produksi wajib menyertakan ADMIN_INITIAL_PASSWORD dan PROGRAMMER_INITIAL_PASSWORD di .env.',
+      );
+    }
+  }
+
   async init(): Promise<void> {
     await fsp.mkdir(this.firmwareDir, { recursive: true });
     await fsp.mkdir(this.apkDir, { recursive: true });
-    if (fs.existsSync(this.dbPath)) {
+    const hadDb = fs.existsSync(this.dbPath);
+    if (hadDb) {
       try {
         const raw = await fsp.readFile(this.dbPath, 'utf8');
         const parsed = JSON.parse(raw) as Partial<PortalDb> & {
@@ -192,10 +250,19 @@ export class PortalStore {
           uploadedBy: f.uploadedBy || 'admin@aljannah.id',
         }));
 
+        const envPriv = this.loadPrivateKeyFromEnv();
+        const activePriv = envPriv || parsed.licensePrivateKeyPem || fresh.licensePrivateKeyPem;
+        const activePub = activePriv ? PortalStore.derivePublicKeyHex(activePriv) : '';
+
         this.db = {
           ...fresh,
           ...parsed,
-          licenseSecret: process.env.LICENSE_SECRET_KEY || parsed.licenseSecret || fresh.licenseSecret,
+          tokenSecret: process.env.JWT_SECRET || parsed.tokenSecret || fresh.tokenSecret,
+          licensePrivateKeyPem: activePriv,
+          licensePublicKeyHex: activePub,
+          otaEncSecret: process.env.OTA_ENC_SECRET || parsed.otaEncSecret || fresh.otaEncSecret,
+          deviceSyncKey: process.env.DEVICE_SYNC_KEY || parsed.deviceSyncKey || fresh.deviceSyncKey,
+          wifiApSecret: process.env.WIFI_AP_SECRET || parsed.wifiApSecret || fresh.wifiApSecret,
           users,
           licenses: Array.isArray(parsed.licenses) ? parsed.licenses : [],
           firmwares,
@@ -203,10 +270,13 @@ export class PortalStore {
           packages: parsed.packages?.length ? parsed.packages : fresh.packages,
           modules: parsed.modules?.length ? parsed.modules : fresh.modules,
         };
-      } catch {
+        this.ensureProductionSecretsReady(true);
+      } catch (err) {
+        if (process.env.NODE_ENV === 'production') throw err;
         await this.save();
       }
     } else {
+      this.ensureProductionSecretsReady(false);
       await this.save();
     }
   }
@@ -277,7 +347,8 @@ export class PortalStore {
       email,
       password,
       role: 'CUSTOMER',
-      licenseQuota: 3,
+      // Kuota bawaan 0: lisensi wajib melalui persetujuan / pemberian kuota Super Admin
+      licenseQuota: 0,
     });
     this.db.users.push(user);
     await this.save();
@@ -312,25 +383,43 @@ export class PortalStore {
 
   generateActivationCode(deviceId: string, tier: LicenseTier): string {
     const normalizedId = deviceId.trim().toUpperCase();
-    const rawHex = crypto
-      .createHmac('sha256', this.db.licenseSecret)
-      .update(`${normalizedId}:${tier}`)
-      .digest('hex')
-      .toUpperCase()
-      .slice(0, 16);
-    return `${rawHex.slice(0, 4)}-${rawHex.slice(4, 8)}-${rawHex.slice(8, 12)}-${rawHex.slice(12, 16)}`;
+    const payload = Buffer.from(`JWS-LIC1:${normalizedId}:${tier}`, 'utf8');
+    const sig64 = crypto.sign('sha256', payload, {
+      key: this.db.licensePrivateKeyPem,
+      dsaEncoding: 'ieee-p1363',
+    });
+    const tierTag = tier === 'PRO' ? 'P' : 'S';
+    return `JWS1.${tierTag}.${sig64.toString('base64url')}`;
   }
 
-  /** Turunkan sandi WiFi AP standar unik per chip menggunakan HMAC-SHA256. */
+  /** Turunkan sandi WiFi AP standar unik per chip memakai kunci WiFi pabrik terpisah. */
   generateDefaultApPassword(deviceId: string): string {
     const normalizedId = deviceId.trim().toUpperCase() || 'JWS-000000-0000';
     const hex8 = crypto
-      .createHmac('sha256', this.db.licenseSecret)
+      .createHmac('sha256', this.db.wifiApSecret)
       .update(`wifi-ap:${normalizedId}`)
       .digest('hex')
       .toUpperCase()
       .slice(0, 8);
     return `JWS@${hex8}`;
+  }
+
+  /** Menghitung bukti autentikasi perangkat ESP32 (24 hex) untuk endpoint STA resmi. */
+  computeDeviceSyncProof(deviceId: string): string {
+    const normalizedId = deviceId.trim().toUpperCase();
+    return crypto
+      .createHmac('sha256', this.db.deviceSyncKey)
+      .update(`sync:${normalizedId}`)
+      .digest('hex')
+      .slice(0, 24);
+  }
+
+  verifyDeviceSyncProof(deviceId: string, proof: string): boolean {
+    if (!deviceId || !proof) return false;
+    const expected = this.computeDeviceSyncProof(deviceId);
+    const clean = proof.trim().toLowerCase();
+    if (clean.length !== expected.length) return false;
+    return crypto.timingSafeEqual(Buffer.from(clean), Buffer.from(expected));
   }
 
   withWifiDefaults(lic: DeviceLicense): DeviceLicense {
@@ -343,7 +432,7 @@ export class PortalStore {
 
   signDeviceDownload(deviceId: string, firmwareId: string): string {
     return crypto
-      .createHmac('sha256', this.db.licenseSecret)
+      .createHmac('sha256', this.db.deviceSyncKey)
       .update(`dl:${deviceId.trim().toUpperCase()}:${firmwareId}`)
       .digest('hex')
       .slice(0, 24);
@@ -355,7 +444,7 @@ export class PortalStore {
     return crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected));
   }
 
-  /// Membungkus gambar firmware ESP32 (.bin) menjadi kapsul terenkripsi JWSPKG01 (AES-256-CTR + HMAC-SHA256).
+  /// Membungkus biner ESP32 (.bin) menjadi kapsul terenkripsi JWSPKG02 (AES-256-CTR + SHA-256 + ECDSA P-256).
   packageFirmwareCapsule(
     rawBin: Buffer,
     meta: { version: string; versionCode: number; pcbType: string },
@@ -365,7 +454,7 @@ export class PortalStore {
     }
 
     const header = Buffer.alloc(64);
-    header.write('JWSPKG01', 0, 8, 'ascii');
+    header.write('JWSPKG02', 0, 8, 'ascii');
     header.writeUInt32LE((meta.versionCode >>> 0), 8);
     const pcbNum = Number.parseInt(meta.pcbType || '0', 10);
     const pcbMask = pcbNum >= 1 && pcbNum <= 4 ? pcbNum : 0;
@@ -378,20 +467,19 @@ export class PortalStore {
 
     const encKey = crypto
       .createHash('sha256')
-      .update(`JWS-OTA-ENC:${this.db.licenseSecret}`)
+      .update(`JWS-OTA2:${this.db.otaEncSecret}`)
       .digest();
     const cipher = crypto.createCipheriv('aes-256-ctr', encKey, iv);
     const encPayload = Buffer.concat([cipher.update(rawBin), cipher.final()]);
 
     const plainSha256 = crypto.createHash('sha256').update(rawBin).digest();
-    const hmacSha256 = crypto
-      .createHmac('sha256', this.db.licenseSecret)
-      .update(header)
-      .update(encPayload)
-      .update(plainSha256)
-      .digest();
+    const bodyToSign = Buffer.concat([header, encPayload, plainSha256]);
+    const ecdsaSig = crypto.sign('sha256', bodyToSign, {
+      key: this.db.licensePrivateKeyPem,
+      dsaEncoding: 'ieee-p1363',
+    });
 
-    const capsule = Buffer.concat([header, encPayload, plainSha256, hmacSha256]);
+    const capsule = Buffer.concat([header, encPayload, plainSha256, ecdsaSig]);
     const sha256 = crypto.createHash('sha256').update(capsule).digest('hex');
     return {
       capsule,

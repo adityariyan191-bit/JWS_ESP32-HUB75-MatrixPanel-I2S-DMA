@@ -154,7 +154,8 @@ static bool parsePinsJson(
     JsonObjectConst obj, const pin_config_t &base, pin_config_t &out, String &errOut) {
   out = base;
   for (const auto &it : kPinMap) {
-    if (obj.containsKey(it.key)) out.*(it.ptr) = obj[it.key].as<int>();
+    JsonVariantConst pv = obj[it.key];
+    if (!pv.isNull()) out.*(it.ptr) = pv.as<int>();
   }
   if (out.SWITCH_PIN == -1) out.SWITCH_PIN = MODE_SWITCH_PIN;
   return validasiPinoutJws(out, true, errOut);
@@ -461,21 +462,27 @@ void applyAudioJson(JsonObjectConst obj) {
   for (int i = 0; i < 5; i++) {
     for (const auto &c : kPrayerAudioCols) {
       snprintf(k, sizeof(k), "%c%d_trk", c.pfx, i);
-      if (obj.containsKey(k)) PrmAudio.prayers[i].*(c.trk) = obj[k];
+      JsonVariantConst vt = obj[k];
+      if (!vt.isNull()) PrmAudio.prayers[i].*(c.trk) = vt;
       snprintf(k, sizeof(k), "%c%d_en", c.pfx, i);
-      if (obj.containsKey(k)) PrmAudio.prayers[i].*(c.en) = (uint8_t)obj[k];
+      JsonVariantConst ve = obj[k];
+      if (!ve.isNull()) PrmAudio.prayers[i].*(c.en) = (uint8_t)ve;
     }
     snprintf(k, sizeof(k), "q%d_lead", i);
-    if (obj.containsKey(k)) PrmAudioExt.q_lead[i] = (uint8_t)constrain(obj[k].as<int>(), 0, 60);
+    JsonVariantConst vq = obj[k];
+    if (!vq.isNull()) PrmAudioExt.q_lead[i] = (uint8_t)constrain(vq.as<int>(), 0, 60);
     snprintf(k, sizeof(k), "t%d_lead", i);
-    if (obj.containsKey(k)) PrmAudioExt.t_lead[i] = (uint8_t)constrain(obj[k].as<int>(), 0, 30);
+    JsonVariantConst vl = obj[k];
+    if (!vl.isNull()) PrmAudioExt.t_lead[i] = (uint8_t)constrain(vl.as<int>(), 0, 30);
   }
   for (const auto &f : kAudioScalars) {
-    if (obj.containsKey(f.key)) PrmAudio.*(f.ptr) = obj[f.key];
+    JsonVariantConst vs = obj[f.key];
+    if (!vs.isNull()) PrmAudio.*(f.ptr) = vs;
   }
   for (const auto &ef : kExtAudioFields) {
-    if (obj.containsKey(ef.key)) {
-      PrmAudioExt.*(ef.ptr) = (uint8_t)constrain(obj[ef.key].as<int>(), (int)ef.minVal, (int)ef.maxVal);
+    JsonVariantConst vef = obj[ef.key];
+    if (!vef.isNull()) {
+      PrmAudioExt.*(ef.ptr) = (uint8_t)constrain(vef.as<int>(), (int)ef.minVal, (int)ef.maxVal);
     }
   }
 }
@@ -536,25 +543,7 @@ static String bersihkanNamaSsid(const String &raw) {
 String bacaNamaMasjidAktif() {
   String s = bacaEEPROMString(550, 69);
   s.trim();
-  if (s.length() > 0) return s;
-
-  if (gLittleFsMounted && LittleFS.exists(JWS_CONFIG_PATH)) {
-    File f = LittleFS.open(JWS_CONFIG_PATH, FILE_READ);
-    if (f) {
-      // Pakai kembali instantiansi DynamicJsonDocument yang sudah ada demi hemat Flash
-      DynamicJsonDocument doc(6144);
-      if (deserializeJson(doc, f) == DeserializationError::Ok) {
-        String j = doc["n_masjid"] | "";
-        j.trim();
-        if (j.length() > 0) {
-          f.close();
-          return j;
-        }
-      }
-      f.close();
-    }
-  }
-  return String(DEFAULT_MASJID_NAME);
+  return (s.length() > 0) ? s : String(DEFAULT_MASJID_NAME);
 }
 
 String bangunSsidDefaultJws(const String &namaMasjid, const String &deviceId) {
@@ -1004,14 +993,106 @@ bool saveJwsConfigToLittleFs() {
   return LittleFS.rename(JWS_CONFIG_TMP_PATH, JWS_CONFIG_PATH);
 }
 
+void terapkanPatchWifiCreds(
+    JsonObjectConst doc,
+    WifiCreds &wc,
+    const String &targetMasjid,
+    bool ssidAsSta,
+    bool &outChanged,
+    bool &outApRestart) {
+  const String devId = licenseManager.getDeviceId();
+  const String autoSsid = bangunSsidDefaultJws(targetMasjid, devId);
+  const String autoPw = LicenseManager::computeDefaultApPassword(devId);
+  auto isFlagTrue = [](JsonVariantConst v) -> bool {
+    return (v.as<int>() == 1) || (v.is<bool>() && v.as<bool>());
+  };
+
+  JsonVariantConst vStaSsid = !doc["sta_ssid"].isNull() ? doc["sta_ssid"] : (ssidAsSta ? doc["ssid"] : JsonVariantConst());
+  if (!vStaSsid.isNull()) {
+    wc.staSsid = vStaSsid.as<String>();
+    wc.staSsid.trim();
+    wc.hasStaCreds = wc.staSsid.length() > 0;
+    wc.staModeEnabled = wc.hasStaCreds;
+    wc.staVerifiedOk = false;
+    outChanged = true;
+  }
+  JsonVariantConst vStaPw = !doc["sta_pw"].isNull() ? doc["sta_pw"] : (ssidAsSta ? doc["password"] : JsonVariantConst());
+  if (!vStaPw.isNull()) {
+    wc.staPassword = vStaPw.as<String>();
+    wc.staVerifiedOk = false;
+    outChanged = true;
+  }
+  JsonVariantConst vStaMode = doc["sta_mode"];
+  if (!vStaMode.isNull()) {
+    wc.staModeEnabled = isFlagTrue(vStaMode) && wc.hasStaCreds;
+    outChanged = true;
+  }
+
+  JsonVariantConst vAutoSsid = doc["ap_ssid_auto"];
+  JsonVariantConst vAutoPw = doc["ap_pw_auto"];
+  const bool mintaAuto = !vAutoSsid.isNull() && isFlagTrue(vAutoSsid);
+  const bool mintaPwAuto = !vAutoPw.isNull() && isFlagTrue(vAutoPw);
+
+  JsonVariantConst vApSsid = !doc["ap_ssid"].isNull() ? doc["ap_ssid"] : (!ssidAsSta ? doc["ssid"] : JsonVariantConst());
+  if (mintaAuto) {
+    wc.apCustom = false;
+    if (autoSsid != wc.apSsid) {
+      wc.apSsid = autoSsid;
+      outApRestart = true;
+    }
+    outChanged = true;
+  } else if (!vApSsid.isNull()) {
+    String s = vApSsid.as<String>();
+    s.trim();
+    wc.apCustom = s.length() > 0 && (s != autoSsid && s != DEFAULT_AP_SSID);
+    const String nextAp = (s.length() == 0) ? autoSsid : s;
+    if (nextAp != wc.apSsid) {
+      wc.apSsid = nextAp;
+      outApRestart = true;
+    }
+    outChanged = true;
+  }
+
+  JsonVariantConst vApPw = !doc["ap_pw"].isNull() ? doc["ap_pw"] : (!ssidAsSta ? doc["password"] : JsonVariantConst());
+  if (mintaPwAuto) {
+    wc.apPwCustom = false;
+    if (autoPw != wc.apPassword) {
+      wc.apPassword = autoPw;
+      outApRestart = true;
+    }
+    outChanged = true;
+  } else if (!vApPw.isNull()) {
+    String p = vApPw.as<String>();
+    if (p.length() == 0 || p.length() >= 8) {
+      const String nextPw = (p.length() == 0) ? autoPw : p;
+      wc.apPwCustom = (p.length() > 0) && (p != autoPw && p != DEFAULT_AP_PW);
+      if (nextPw != wc.apPassword) {
+        wc.apPassword = nextPw;
+        outApRestart = true;
+      }
+      outChanged = true;
+    }
+  }
+
+  JsonVariantConst vHide = doc["hide_ssid"];
+  if (!vHide.isNull()) {
+    const bool nh = isFlagTrue(vHide);
+    if (nh != wc.hideSsid) {
+      wc.hideSsid = nh;
+      outApRestart = true;
+    }
+    outChanged = true;
+  }
+}
+
 bool applyJsonSettingsPatch(
-    JsonVariantConst doc,
+    JsonObjectConst doc,
     bool allowSystemFields,
     bool persist,
     bool &outShouldRestart,
     String *errOut) {
   outShouldRestart = false;
-  if (!doc.is<JsonObjectConst>()) {
+  if (doc.isNull()) {
     if (errOut) *errOut = "Format JSON tidak valid";
     return false;
   }
@@ -1022,30 +1103,33 @@ bool applyJsonSettingsPatch(
   bool hwChanged = false;
   bool useDefaultPcb = false;
   if (allowSystemFields) {
-    if (doc.containsKey("pcb_config")) {
-      int reqPcb = doc["pcb_config"].as<int>();
+    JsonVariantConst vPcb = doc["pcb_config"];
+    if (!vPcb.isNull()) {
+      int reqPcb = vPcb.as<int>();
       if (reqPcb < 1 || reqPcb > 5) {
         if (errOut) *errOut = "pcb_config harus bernilai 1..5";
         return false;
       }
       nextPcb = (uint8_t)reqPcb;
       nextPins = (nextPcb <= 4) ? presetPinUntukPcb(nextPcb) : ACTIVE_PIN;
-      useDefaultPcb = doc.containsKey("use_default") && doc["use_default"].as<uint8_t>() == 1;
+      JsonVariantConst vUseDef = doc["use_default"];
+      useDefaultPcb = !vUseDef.isNull() && vUseDef.as<uint8_t>() == 1;
       hwChanged = true;
       outShouldRestart = true;
     }
-    if (doc["pins"].is<JsonObjectConst>()) {
+    JsonObjectConst objPins = doc["pins"];
+    if (!objPins.isNull()) {
       String pinErr;
-      if (!parsePinsJson(doc["pins"].as<JsonObjectConst>(), nextPins, nextPins, pinErr)) {
+      if (!parsePinsJson(objPins, nextPins, nextPins, pinErr)) {
         if (errOut) *errOut = pinErr;
         return false;
       }
-      if (!doc.containsKey("pcb_config")) {
+      if (doc["pcb_config"].isNull()) {
         nextPcb = 5;
       }
       hwChanged = true;
       outShouldRestart = true;
-    } else if (nextPcb == 5 && doc.containsKey("pcb_config")) {
+    } else if (nextPcb == 5 && !doc["pcb_config"].isNull()) {
       String pinErr;
       if (!validasiPinoutJws(nextPins, true, pinErr)) {
         if (errOut) *errOut = pinErr;
@@ -1055,43 +1139,49 @@ bool applyJsonSettingsPatch(
   }
 
   for (const auto &f : kFloatFields) {
-    if (doc.containsKey(f.key) && !doc[f.key].isNull()) {
-      float v = doc[f.key].as<float>();
+    JsonVariantConst vf = doc[f.key];
+    if (!vf.isNull()) {
+      float v = vf.as<float>();
       if (isfinite(v) && v >= f.minVal && v <= f.maxVal) {
         *(f.dst) = v;
         EEPROMWritefloat(f.eepromAddr, v);
       }
     }
   }
-  if (doc.containsKey("ihyati") && !doc["ihyati"].isNull()) {
-    Prm.ihyati = (uint8_t)constrain(doc["ihyati"].as<int>(), 0, 15);
+  JsonVariantConst vIh = doc["ihyati"];
+  if (!vIh.isNull()) {
+    Prm.ihyati = (uint8_t)constrain(vIh.as<int>(), 0, 15);
     EEPROM.put(18, Prm.ihyati);
   }
-  if (doc.containsKey("display_mode")) {
-    uint8_t mode = (uint8_t)constrain(doc["display_mode"].as<int>(), 0, 9);
+  JsonVariantConst vDm = doc["display_mode"];
+  if (!vDm.isNull()) {
+    uint8_t mode = (uint8_t)constrain(vDm.as<int>(), 0, 9);
     EEPROM.put(966, mode);
     setDisplayMode(mode);
   }
-  if (doc.containsKey("auto_mode_sec") && !doc["auto_mode_sec"].isNull()) {
-    uint32_t autoSec = (uint32_t)constrain(doc["auto_mode_sec"].as<long>(), 3L, 86400L);
+  JsonVariantConst vAm = doc["auto_mode_sec"];
+  if (!vAm.isNull()) {
+    uint32_t autoSec = (uint32_t)constrain(vAm.as<long>(), 3L, 86400L);
     EEPROM.put(976, autoSec);
     EEPROM.write(980, 0xA6);
     setAutoModeCycleSeconds(autoSec);
   }
-  if (doc.containsKey("night_en") || doc.containsKey("night_sh") ||
-      doc.containsKey("night_sm") || doc.containsKey("night_eh") ||
-      doc.containsKey("night_em")) {
+  JsonVariantConst vNe = doc["night_en"];
+  JsonVariantConst vNsh = doc["night_sh"];
+  JsonVariantConst vNsm = doc["night_sm"];
+  JsonVariantConst vNeh = doc["night_eh"];
+  JsonVariantConst vNem = doc["night_em"];
+  if (!vNe.isNull() || !vNsh.isNull() || !vNsm.isNull() || !vNeh.isNull() || !vNem.isNull()) {
     bool nEn = false;
     uint8_t nSh = 22, nSm = 0, nEh = 4, nEm = 0;
     getNightModeSchedule(nEn, nSh, nSm, nEh, nEm);
-    if (doc.containsKey("night_en")) {
-      nEn = (doc["night_en"].as<int>() == 1) ||
-            (doc["night_en"].is<bool>() && doc["night_en"].as<bool>());
+    if (!vNe.isNull()) {
+      nEn = (vNe.as<int>() == 1) || (vNe.is<bool>() && vNe.as<bool>());
     }
-    if (doc.containsKey("night_sh")) nSh = (uint8_t)constrain(doc["night_sh"].as<int>(), 0, 23);
-    if (doc.containsKey("night_sm")) nSm = (uint8_t)constrain(doc["night_sm"].as<int>(), 0, 59);
-    if (doc.containsKey("night_eh")) nEh = (uint8_t)constrain(doc["night_eh"].as<int>(), 0, 23);
-    if (doc.containsKey("night_em")) nEm = (uint8_t)constrain(doc["night_em"].as<int>(), 0, 59);
+    if (!vNsh.isNull()) nSh = (uint8_t)constrain(vNsh.as<int>(), 0, 23);
+    if (!vNsm.isNull()) nSm = (uint8_t)constrain(vNsm.as<int>(), 0, 59);
+    if (!vNeh.isNull()) nEh = (uint8_t)constrain(vNeh.as<int>(), 0, 23);
+    if (!vNem.isNull()) nEm = (uint8_t)constrain(vNem.as<int>(), 0, 59);
     setNightModeSchedule(nEn, nSh, nSm, nEh, nEm);
     EEPROM.write(970, nEn ? 1 : 0);
     EEPROM.write(971, nSh);
@@ -1101,8 +1191,9 @@ bool applyJsonSettingsPatch(
     EEPROM.write(975, 0xA5);
   }
   for (const auto &f : kUintFields) {
-    if (doc.containsKey(f.key) && !doc[f.key].isNull()) {
-      *(f.dst) = doc[f.key].as<uint8_t>();
+    JsonVariantConst vu = doc[f.key];
+    if (!vu.isNull()) {
+      *(f.dst) = vu.as<uint8_t>();
       EEPROM.put(f.addr, *(f.dst));
     }
   }
@@ -1110,9 +1201,10 @@ bool applyJsonSettingsPatch(
   auto writeMsgStyle = [&doc](int addr, const char *prefix) {
     char k[14];
     snprintf(k, sizeof(k), "%s_clr", prefix);
-    if (!doc.containsKey(k)) return;
+    JsonVariantConst vClr = doc[k];
+    if (vClr.isNull()) return;
     MessageStyle s;
-    s.color = doc[k].as<uint16_t>();
+    s.color = vClr.as<uint16_t>();
     snprintf(k, sizeof(k), "%s_fnt", prefix); s.font = doc[k] | 1;
     snprintf(k, sizeof(k), "%s_eff", prefix); s.effect = doc[k] | 0;
     snprintf(k, sizeof(k), "%s_spd", prefix); s.speed = doc[k] | 50;
@@ -1125,8 +1217,9 @@ bool applyJsonSettingsPatch(
   bool masjidBerubah = false;
   String masjidBaru;
   for (const auto &slot : kMsgSlotCfg) {
-    if (!doc.containsKey(slot.key)) continue;
-    String val = doc[slot.key].as<String>();
+    JsonVariantConst vSlot = doc[slot.key];
+    if (vSlot.isNull()) continue;
+    String val = vSlot.as<String>();
     if (slot.txtAddr == 550) {
       val.trim();
       masjidBaru = val;
@@ -1137,8 +1230,9 @@ bool applyJsonSettingsPatch(
   }
   bool jumatPasaranBerubah = false;
   for (uint8_t i = 0; i < 5; i++) {
-    if (!doc.containsKey(kJumatPasaranKeys[i])) continue;
-    String val = doc[kJumatPasaranKeys[i]].as<String>();
+    JsonVariantConst vJp = doc[kJumatPasaranKeys[i]];
+    if (vJp.isNull()) continue;
+    String val = vJp.as<String>();
     val.trim();
     snprintf(gJumatPasaran[i], sizeof(gJumatPasaran[i]), "%s", val.c_str());
     jumatPasaranBerubah = true;
@@ -1147,22 +1241,25 @@ bool applyJsonSettingsPatch(
     sinkronJumatNvs(true);
   }
 
-  if (doc["audio"].is<JsonObjectConst>()) {
-    applyAudioJson(doc["audio"].as<JsonObjectConst>());
+  JsonObjectConst objAudio = doc["audio"];
+  if (!objAudio.isNull()) {
+    applyAudioJson(objAudio);
     EEPROM.put(1100, PrmAudio);
     saveAudioExtToEeprom(false);
     sholatCal();
   }
-  if (doc["tema_warna"].is<JsonObjectConst>()) {
-    applyTemaWarnaJson(doc["tema_warna"].as<JsonObjectConst>());
+  JsonObjectConst objTema = doc["tema_warna"];
+  if (!objTema.isNull()) {
+    applyTemaWarnaJson(objTema);
     saveTemaWarnaToEeprom(false);
   }
 
   bool apSsidDiubahEksplisit = false;
   if (allowSystemFields) {
     for (const auto &p : kPanelFields) {
-      if (doc.containsKey(p.key)) {
-        *(p.dst) = (uint8_t)constrain(doc[p.key].as<int>(), p.minVal, p.maxVal);
+      JsonVariantConst vp = doc[p.key];
+      if (!vp.isNull()) {
+        *(p.dst) = (uint8_t)constrain(vp.as<int>(), p.minVal, p.maxVal);
         hwChanged = true;
         outShouldRestart = true;
       }
@@ -1178,105 +1275,28 @@ bool applyJsonSettingsPatch(
     }
 
     // Dukung pembaruan WiFi & Cloud dalam 1 transaksi Setup Awal / File Config
-    if (doc.containsKey("sta_ssid") || doc.containsKey("sta_pw") ||
-        doc.containsKey("sta_mode") ||
-        doc.containsKey("ap_ssid") || doc.containsKey("ap_pw") ||
-        doc.containsKey("ssid") || doc.containsKey("password") ||
-        doc.containsKey("hide_ssid") || doc.containsKey("ap_ssid_auto") ||
-        doc.containsKey("ap_pw_auto")) {
-      WifiCreds wc;
-      loadWifiCreds(wc);
-      const String devId = licenseManager.getDeviceId();
-      const String targetMasjid =
-          (masjidBerubah && masjidBaru.length() > 0) ? masjidBaru : bacaNamaMasjidAktif();
-      const String autoSsid = bangunSsidDefaultJws(targetMasjid, devId);
-      const String autoPw = LicenseManager::computeDefaultApPassword(devId);
-      const bool mintaAuto =
-          doc.containsKey("ap_ssid_auto") &&
-          ((doc["ap_ssid_auto"].as<int>() == 1) || (doc["ap_ssid_auto"].as<bool>() == true));
-      const bool mintaPwAuto =
-          doc.containsKey("ap_pw_auto") &&
-          ((doc["ap_pw_auto"].as<int>() == 1) || (doc["ap_pw_auto"].as<bool>() == true));
-
-      if (doc.containsKey("sta_ssid")) {
-        wc.staSsid = doc["sta_ssid"].as<String>();
-        wc.staSsid.trim();
-        wc.hasStaCreds = wc.staSsid.length() > 0;
-        wc.staModeEnabled = wc.hasStaCreds;
-        wc.staVerifiedOk = false;
-      }
-      if (doc.containsKey("sta_pw")) {
-        wc.staPassword = doc["sta_pw"].as<String>();
-        wc.staVerifiedOk = false;
-      }
-      if (doc.containsKey("sta_mode")) {
-        bool wantSta = (doc["sta_mode"].as<int>() == 1) || (doc["sta_mode"].as<bool>() == true);
-        wc.staModeEnabled = wantSta && wc.hasStaCreds;
-      }
-      if (mintaAuto) {
-        wc.apCustom = false;
-        if (autoSsid != wc.apSsid) {
-          wc.apSsid = autoSsid;
-          outShouldRestart = true;
-        }
+    WifiCreds wc;
+    loadWifiCreds(wc);
+    const String targetMasjid =
+        (masjidBerubah && masjidBaru.length() > 0) ? masjidBaru : bacaNamaMasjidAktif();
+    bool wifiChanged = false;
+    bool wifiRestart = false;
+    terapkanPatchWifiCreds(doc, wc, targetMasjid, false, wifiChanged, wifiRestart);
+    if (wifiChanged) {
+      if (wifiRestart) outShouldRestart = true;
+      if (!doc["ap_ssid_auto"].isNull() || !doc["ap_ssid"].isNull() || !doc["ssid"].isNull()) {
         apSsidDiubahEksplisit = true;
-      } else if (doc.containsKey("ap_ssid") || doc.containsKey("ssid")) {
-        String s = (doc["ap_ssid"] | doc["ssid"]).as<String>();
-        s.trim();
-        if (s.length() == 0) {
-          wc.apCustom = false;
-          if (autoSsid != wc.apSsid) {
-            wc.apSsid = autoSsid;
-            outShouldRestart = true;
-          }
-          apSsidDiubahEksplisit = true;
-        } else {
-          wc.apCustom = (s != autoSsid && s != DEFAULT_AP_SSID);
-          if (s != wc.apSsid) {
-            wc.apSsid = s;
-            outShouldRestart = true;
-          }
-          apSsidDiubahEksplisit = true;
-        }
-      }
-      if (mintaPwAuto) {
-        wc.apPwCustom = false;
-        if (autoPw != wc.apPassword) {
-          wc.apPassword = autoPw;
-          outShouldRestart = true;
-        }
-      } else if (doc.containsKey("ap_pw") || doc.containsKey("password")) {
-        String p = (doc["ap_pw"] | doc["password"]).as<String>();
-        if (p.length() == 0) {
-          wc.apPwCustom = false;
-          if (autoPw != wc.apPassword) {
-            wc.apPassword = autoPw;
-            outShouldRestart = true;
-          }
-        } else if (p.length() >= 8) {
-          wc.apPwCustom = (p != autoPw && p != DEFAULT_AP_PW);
-          if (p != wc.apPassword) {
-            wc.apPassword = p;
-            outShouldRestart = true;
-          }
-        }
-      }
-      if (doc.containsKey("hide_ssid")) {
-        bool nh = (doc["hide_ssid"].as<int>() == 1) || (doc["hide_ssid"].as<bool>() == true);
-        if (nh != wc.hideSsid) {
-          wc.hideSsid = nh;
-          outShouldRestart = true;
-        }
       }
       saveWifiCreds(wc, true);
     }
 
-    if (doc.containsKey("cloud_url") || doc.containsKey("auto_ota")) {
-      String cUrl = doc["cloud_url"] | "";
-      bool hasUrl = doc.containsKey("cloud_url");
-      bool hasAuto = doc.containsKey("auto_ota");
-      bool aOta = doc["auto_ota"] | false;
-      if (!aOta && doc["auto_ota"].as<int>() == 1) aOta = true;
+    JsonVariantConst vUrl = doc["cloud_url"];
+    JsonVariantConst vAuto = doc["auto_ota"];
+    if (!vUrl.isNull() || !vAuto.isNull()) {
+      const bool hasUrl = !vUrl.isNull();
+      const bool hasAuto = !vAuto.isNull();
+      String cUrl = hasUrl ? vUrl.as<String>() : String("");
+      bool aOta = hasAuto && ((vAuto.as<int>() == 1) || (vAuto.is<bool>() && vAuto.as<bool>()));
       saveCloudConfig(cUrl, aOta, hasUrl, hasAuto);
     }
   }
@@ -1388,7 +1408,7 @@ bool loadJwsConfig() {
 
   loadTemaWarnaFromEeprom();
   bool ignored = false;
-  applyJsonSettingsPatch(doc.as<JsonVariantConst>(), false, false, ignored);
+  applyJsonSettingsPatch(doc.as<JsonObjectConst>(), false, false, ignored);
   // Tandai header EEPROM terinisialisasi agar SavePrm() tidak menimpa data /jws_config.json setelah NVS dihapus
   EEPROM.write(0, 99);
   EEPROM.commit();
@@ -1419,7 +1439,7 @@ bool loadJwsConfig() {
   const int jIkh = doc["ihyati"] | 2;
   if (!isfinite(jLat) || !isfinite(jLon) || jIkh < 0 || jIkh > 15 ||
       (fabsf(jLat) < 0.0001f && fabsf(jLon) < 0.0001f) ||
-      !doc.containsKey("tema_warna")) {
+      doc["tema_warna"].isNull()) {
     perluSimpanLittleFs = true;
   }
   if (perluSimpanLittleFs) {

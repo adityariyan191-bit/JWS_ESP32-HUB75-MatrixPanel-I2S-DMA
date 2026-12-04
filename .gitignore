@@ -9,3 +9,15 @@ graphify-out/.graphify_*
 .vscode/c_cpp_properties.json
 .vscode/launch.json
 .vscode/ipch
+
+# Rahasia lokal, kunci kriptografi, keystore rilis, dan database Portal lokal (WAJIB tidak di-commit)
+*.pem
+*.jks
+*.keystore
+key.properties
+secrets.local.h
+.env
+.env.*
+!.env.example
+web_app/data/
+Android_app/build/

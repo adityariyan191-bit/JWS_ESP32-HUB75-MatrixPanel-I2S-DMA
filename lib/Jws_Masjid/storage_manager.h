@@ -53,8 +53,15 @@ void loadDefaultConfig();
 bool loadJwsConfig();
 bool saveJwsConfigToLittleFs();
 void populateJwsConfigJson(DynamicJsonDocument &doc, bool includeNetwork = true);
+void terapkanPatchWifiCreds(
+    JsonObjectConst doc,
+    WifiCreds &wc,
+    const String &targetMasjid,
+    bool ssidAsSta,
+    bool &outChanged,
+    bool &outApRestart);
 bool applyJsonSettingsPatch(
-    JsonVariantConst doc,
+    JsonObjectConst doc,
     bool allowSystemFields,
     bool persist,
     bool &outShouldRestart,

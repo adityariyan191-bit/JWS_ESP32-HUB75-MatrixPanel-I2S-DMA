@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../services/jws_protocol.dart';
 import '../state/jws_controller.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
@@ -47,9 +48,13 @@ class _AktivasiPageState extends State<AktivasiPage> {
   }
 
   Future<void> _aktifkan() async {
-    final kode = _codeCtrl.text.trim().toUpperCase();
+    final kode = JwsProtocol.normalizeLicenseCode(_codeCtrl.text);
     if (kode.isEmpty) {
-      showAppSnackBar(context, 'Masukkan Kode Aktivasi terlebih dahulu', isError: true);
+      showAppSnackBar(
+        context,
+        'Masukkan Kode Aktivasi resmi (format JWS1.P.... / JWS1.S....)',
+        isError: true,
+      );
       return;
     }
     setState(() => _submitting = true);
@@ -141,10 +146,12 @@ class _AktivasiPageState extends State<AktivasiPage> {
                   TextField(
                     controller: _codeCtrl,
                     enabled: !_submitting && !widget.jws.isBusy,
-                    textCapitalization: TextCapitalization.characters,
+                    textCapitalization: TextCapitalization.none,
+                    autocorrect: false,
+                    enableSuggestions: false,
                     decoration: const InputDecoration(
-                      labelText: 'Kode Aktivasi (XXXX-XXXX-XXXX-XXXX)',
-                      hintText: '9F3A-8C12-7E4B-D091',
+                      labelText: 'Kode Aktivasi Resmi (JWS1.P / JWS1.S)',
+                      hintText: 'JWS1.P....',
                       prefixIcon: Icon(Icons.vpn_key_rounded),
                     ),
                   ),

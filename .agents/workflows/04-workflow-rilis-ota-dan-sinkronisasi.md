@@ -28,7 +28,7 @@ Gunakan workflow ini setiap kali:
    - Android: naikkan `version: X.Y.Z+BUILD` di `Android_app/pubspec.yaml` dan fallback default di `platform_bridge.dart` / `jws_controller.dart` bila perlu.
 2. **Bangun Biner Rilis**:
    - ESP32: `pio run` -> hasil `.pio/build/esp32doit-devkit-v1/firmware.bin`.
-   - Android: `flutter analyze --no-pub && flutter test --no-pub` lalu dengan Java 21 JBR jalankan `flutter build apk --release` -> hasil `Android_app/build/app/outputs/flutter-apk/app-release.apk`.
+   - Android: `flutter analyze --no-pub && flutter test --no-pub` lalu dengan Java 21 JBR jalankan `flutter build apk --release --obfuscate --split-debug-info=build/app/outputs/symbols` -> hasil `Android_app/build/app/outputs/flutter-apk/app-release.apk`.
    - Portal Web: `cd web_app && npm run build && npm test && npm run check:sync && npm run bundle`.
 3. **Terbitkan Langsung ke Portal Web & OTA (Wajib Segera Setelah Build APK/Firmware Lulus)**:
    - **Portal Aktif Lokal / Disk Otomatis**:
@@ -46,4 +46,4 @@ Gunakan workflow ini setiap kali:
    - Cek `GET /api/health` -> `latestFirmware` & `latestApp` sesuai versi terbaru.
    - Cek `GET /api/public/manifest` -> `downloadUrl` & `sha256` tersedia.
    - Cek `HEAD /api/public/download/app/latest.apk` -> HTTP `200 OK`, `content-length` identik byte `.apk` hasil build, dan `x-checksum-sha256` valid.
-   - Pastikan **Update Firmware JWS** di Android mengunduh kapsul `.jwspkg` ke brankas privat `fw_vault` saat HP online, memverifikasi `HMAC-SHA256`, lalu mengirimkannya secara offline ke ESP32 setelah WiFi AP tersambung & lisensi aktif.
+   - Pastikan **Update Firmware JWS** di Android mengunduh kapsul `.jwspkg` ke brankas privat `fw_vault` saat HP online, memverifikasi kapsul terenkripsi `JWSPKG02` (AES-256-CTR + tanda tangan `ECDSA P-256`), lalu mengirimkannya secara luring ke ESP32 setelah WiFi AP tersambung & lisensi aktif.

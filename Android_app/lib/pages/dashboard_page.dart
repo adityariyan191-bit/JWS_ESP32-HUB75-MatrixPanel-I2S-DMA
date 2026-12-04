@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../models/jws_models.dart';
+import '../services/jws_protocol.dart';
 import '../state/jws_controller.dart';
 import '../theme/app_theme.dart';
 import '../utils/prayer_calculator.dart';
@@ -139,10 +140,12 @@ class _DashboardPageState extends State<DashboardPage> {
                         children: [
                           TextField(
                             controller: _licenseCtrl,
-                            textCapitalization: TextCapitalization.characters,
+                            textCapitalization: TextCapitalization.none,
+                            autocorrect: false,
+                            enableSuggestions: false,
                             decoration: const InputDecoration(
-                              labelText: 'Kode Aktivasi (XXXX-XXXX-XXXX-XXXX)',
-                              hintText: '9F3A-8C12-7E4B-D091',
+                              labelText: 'Kode Aktivasi Resmi (JWS1.P / JWS1.S)',
+                              hintText: 'JWS1.P....',
                             ),
                           ),
                           const SizedBox(height: 10),
@@ -151,7 +154,9 @@ class _DashboardPageState extends State<DashboardPage> {
                                 ? null
                                 : () async {
                                     try {
-                                      await widget.jws.activateDeviceLicense(_licenseCtrl.text);
+                                      await widget.jws.activateDeviceLicense(
+                                        JwsProtocol.normalizeLicenseCode(_licenseCtrl.text),
+                                      );
                                       if (context.mounted) {
                                         _licenseCtrl.clear();
                                         showAppSnackBar(

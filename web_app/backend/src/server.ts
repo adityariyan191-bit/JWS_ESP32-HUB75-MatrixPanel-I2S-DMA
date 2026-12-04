@@ -6,6 +6,31 @@ import { PortalStore } from './store.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+function muatBerkasEnv(candidates: string[]): void {
+  for (const p of candidates) {
+    if (!fs.existsSync(p)) continue;
+    const lines = fs.readFileSync(p, 'utf8').split(/\r?\n/);
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith('#')) continue;
+      const eq = line.indexOf('=');
+      if (eq <= 0) continue;
+      const key = line.slice(0, eq).trim();
+      let val = line.slice(eq + 1).trim();
+      if (
+        (val.startsWith('"') && val.endsWith('"')) ||
+        (val.startsWith("'") && val.endsWith("'"))
+      ) {
+        val = val.slice(1, -1);
+      }
+      if (process.env[key] === undefined) {
+        process.env[key] = val.replace(/\\n/g, '\n');
+      }
+    }
+    break;
+  }
+}
+
 function resolveFrontendDist(): string | undefined {
   const candidates = [
     process.env.FRONTEND_DIST,
@@ -17,6 +42,11 @@ function resolveFrontendDist(): string | undefined {
 }
 
 async function main() {
+  muatBerkasEnv([
+    path.resolve(process.cwd(), '.env'),
+    path.resolve(__dirname, '../../.env'),
+    path.resolve(__dirname, '../.env'),
+  ]);
   const dataDir = process.env.DATA_DIR || path.resolve(process.cwd(), 'data');
   const port = Number.parseInt(process.env.PORT || '4000', 10) || 4000;
   const host = process.env.HOST || '0.0.0.0';

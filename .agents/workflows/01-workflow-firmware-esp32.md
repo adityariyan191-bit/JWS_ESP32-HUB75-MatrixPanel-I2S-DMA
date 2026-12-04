@@ -6,12 +6,12 @@ Dokumen ini menjadi panduan langkah demi langkah bagi agen AI saat menyunting fi
 
 ## 1. Peta Berkas & Batas Tanggung Jawab
 - `src/main.cpp`: Inisialisasi awal sistem, preset pinout `PCB_A..PCB_D`, loop utama non-blokir, manajemen kecerahan malam (`23:00–03:30` diredupkan ke `10`), pembacaan RTC `DS3231` tiap `200 ms`, dan pantauan tombol darurat `BOOT` (`GPIO 0`).
-- `lib/Jws_Masjid/config.h`: `FIRMWARE_VERSION` (`v1.6.1`), `FIRMWARE_VERSION_CODE` (`161`), **`DEFAULT_PCB` (`2` = PCB Hijau / `PCB_B`)**, pin warisan `MODE_SWITCH_PIN` (`34`), jalur `/jws_config.json`, serta interval sinkronisasi STA.
-- `lib/Jws_Masjid/secrets.h`: Master secret `JWS_LICENSE_SECRET` (harus identik dengan `LICENSE_SECRET_KEY` di backend Portal Web).
+- `lib/Jws_Masjid/config.h`: `FIRMWARE_VERSION` (`v1.7.23`), `FIRMWARE_VERSION_CODE` (`193`), **`DEFAULT_PCB` (`2` = PCB Hijau / `PCB_B`)**, pin warisan `MODE_SWITCH_PIN` (`34`), jalur `/jws_config.json`, serta interval sinkronisasi STA.
+- `lib/Jws_Masjid/secrets.h` & `cloud_ca.h`: Public Key ECDSA P-256 `kJwsAuthPubKey`, secret terpisah (`JWS_OTA_SECRET`, `JWS_DEVICE_SYNC_KEY`, `JWS_WIFI_AP_SECRET` via `secrets.local.h`), serta Root CA pinning HTTPS Cloud OTA (`ISRG Root X1` & `GTS Root R4`).
 - `lib/Jws_Masjid/Definition.h` & `Common.h`: Struct `pin_config_t` (termasuk `SWITCH_PIN`), `struct_prm`, `AudioConfig`, dan `MessageStyle`.
 - `lib/Jws_Masjid/gpio_switch.*`: Manajemen mode boot Single-Mode (`AP` saat awal menyala / belum dikonfigurasi WiFi, `STA` setelah kredensial STA disimpan dan direstart) + deteksi tombol `BOOT` (`GPIO 0`, tahan `>= 3 detik` saat STA) untuk reset darurat ke Mode AP.
 - `lib/Jws_Masjid/storage_manager.*`: Persistensi **NVS (`Preferences`)** (`wifi_creds`, `sys_state`, `nvs_license`, `cloud_cfg`, `hw_cfg`), validasi pinout `validasiPinoutJws()`, **LittleFS `/jws_config.json`** (`DynamicJsonDocument(6144)` + tulis atomik `.tmp`), serta cermin EEPROM `2048 B`.
-- `lib/Jws_Masjid/license_manager.*` & `jws_display.*`: `Device_ID` dari eFuse MAC, aktivasi/pencabutan `HMAC-SHA256`, dan layar status/kunci panel LED.
+- `lib/Jws_Masjid/license_manager.*`, `ota_capsule.*`, & `jws_display.*`: `Device_ID` dari eFuse MAC, aktivasi/pencabutan asimetris `ECDSA P-256`, dekripsi kapsul OTA `JWSPKG02` (AES-256-CTR + `ECDSA P-256`), bukti sinkronisasi HMAC `X-JWS-Proof`, serta layar status/kunci panel LED.
 - `lib/Jws_Masjid/wifi_portal.*` & `web_sync.*`: Manajemen Single-Mode (`WIFI_AP` atau `WIFI_STA`, DILARANG `WIFI_AP_STA`), klien HTTPS `setReuse(true)`, Cloud Sync `/api/public/device/sync`, Cloud OTA SHA-256, dan penerapan `pendingConfig` memakai `uint64_t cfg_ver`.
 - `lib/Jws_Masjid/WebHandler.cpp` & `WebPage.h`: Server HTTP port `80` serta portal cadangan HTML terkompresi Gzip (`WEB_PAGE_HTML_GZ`).
 - `lib/Jws_Masjid/Tampilan.*`, `PRayer.*`, `Bagian_Remot_Wifi.*`: Renderer panel HUB75 dengan cache RAM 6 slot pesan (`gCachePesan`), hisab sholat/Hijriah/Jawa, serta parser TCP port `137`.
@@ -25,7 +25,7 @@ Di dalam `setup()` (`src/main.cpp`):
 3. `loadSystemConfig()` -> panggil `loadHardwareConfig(pcb, ACTIVE_PIN)` (**NVS `hw_cfg` -> factory `/jws_config.json` jika eksplisit -> fallback EEPROM `940..964` memakai `DEFAULT_PCB = 2` PCB Hijau**). Pastikan `ACTIVE_PIN` dan dimensi panel sudah benar **sebelum** menyentuh GPIO atau `Disp->begin()`.
 4. Muat `wifiCreds` dari NVS `wifi_creds` -> awal nyala selalu `JWS_MODE_AP`, masuk `JWS_MODE_STA` hanya saat `hasStaCreds && staSsid.length() > 0 && staModeEnabled`, lalu panggil `gpioSwitch.beginMode(...)` untuk pantau tombol `BOOT` (`GPIO 0`).
 5. `loadJwsConfig()` -> muat seluruh parameter sholat, iqomah, pesan RGB565, dan audio dari `/jws_config.json` lalu segarkan cache tampilan (`segarkanCacheTampilan()`).
-6. `licenseManager.begin()` -> muat status lisensi HMAC dari NVS `nvs_license`.
+6. `licenseManager.begin()` -> muat status lisensi `ECDSA P-256` dari NVS `nvs_license`.
 7. Inisialisasi `MatrixPanel_I2S_DMA` (`ACTIVE_PIN.*`), baru WiFi Mode Tunggal (`initWifiApMode` atau `initWifiStaMode`), RTC (`Wire.begin(ACTIVE_PIN.SDA, ACTIVE_PIN.SCL)`), dan DFPlayer Mini.
 
 ---

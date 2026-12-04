@@ -253,7 +253,12 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
       return;
     }
     const baseUrl = `${req.protocol}://${req.get('host')}`;
-    const signedUrl = lic
+    const actor = resolveActor(req);
+    const proof = req.header('X-JWS-Proof') || '';
+    const verifiedCaller =
+      Boolean(lic) &&
+      (actor?.role === 'SUPER_ADMIN' || store.verifyDeviceSyncProof(devId, proof));
+    const signedUrl = lic && verifiedCaller
       ? `${baseUrl}/api/public/download/firmware/${fw.id}?device_id=${encodeURIComponent(lic.deviceId)}&sig=${store.signDeviceDownload(lic.deviceId, fw.id)}`
       : null;
     res.json({
@@ -285,13 +290,19 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
       });
       return;
     }
+    const actor = resolveActor(req);
+    const proof = req.header('X-JWS-Proof') || '';
+    const bolehLihatKode =
+      actor?.role === 'SUPER_ADMIN' ||
+      actor?.userId === 'ci-runner' ||
+      store.verifyDeviceSyncProof(id, proof);
     res.json({
       deviceId: lic.deviceId,
       registered: true,
       licensed: !lic.revoked,
       revoked: lic.revoked,
       tier: lic.tier,
-      activationCode: lic.revoked ? null : lic.activationCode,
+      activationCode: !lic.revoked && bolehLihatKode ? lic.activationCode : null,
     });
   });
 
@@ -305,6 +316,16 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
       : undefined;
     if (!lic || lic.revoked) {
       res.status(403).json({ error: 'Device Not Licensed' });
+      return;
+    }
+    const actor = resolveActor(req);
+    const proof = req.header('X-JWS-Proof') || '';
+    if (
+      actor?.role !== 'SUPER_ADMIN' &&
+      actor?.userId !== 'ci-runner' &&
+      !store.verifyDeviceSyncProof(devId, proof)
+    ) {
+      res.status(403).json({ error: 'Device Sync Proof invalid' });
       return;
     }
     const devTierRank = tierRank(lic.tier);
@@ -423,6 +444,14 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
       res.status(400).json({ error: 'deviceId wajib diisi' });
       return;
     }
+    const actor = resolveActor(req);
+    const proof = req.header('X-JWS-Proof') || '';
+    const validProof = store.verifyDeviceSyncProof(deviceId, proof);
+    if (body.updatedBy === 'esp32' && !validProof) {
+      res.status(403).json({ error: 'Device Sync Proof tidak valid' });
+      return;
+    }
+    const bolehLihatKode = validProof || actor?.role === 'SUPER_ADMIN';
 
     const db = store.snapshot;
     const idx = db.devices.findIndex((d) => d.deviceId.toUpperCase() === deviceId);
@@ -501,7 +530,7 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
             licensed: !lic.revoked,
             revoked: lic.revoked,
             tier: lic.tier,
-            activationCode: lic.revoked ? null : lic.activationCode,
+            activationCode: !lic.revoked && bolehLihatKode ? lic.activationCode : null,
           }
         : {
             registered: false,

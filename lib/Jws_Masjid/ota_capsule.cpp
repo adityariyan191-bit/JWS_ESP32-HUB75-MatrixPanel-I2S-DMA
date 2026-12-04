@@ -1,4 +1,5 @@
 #include "ota_capsule.h"
+#include "license_manager.h"
 #include "secrets.h"
 #include <Update.h>
 
@@ -24,7 +25,7 @@ bool OtaCapsuleDecoder::constTimeEq32(const uint8_t *a, const uint8_t *b) {
 void OtaCapsuleDecoder::freeContexts() {
   if (!contextsActive_) return;
   mbedtls_aes_free(&aesCtx_);
-  mbedtls_md_free(&hmacCtx_);
+  mbedtls_md_free(&pkgShaCtx_);
   mbedtls_md_free(&plainShaCtx_);
   contextsActive_ = false;
 }
@@ -73,8 +74,8 @@ bool OtaCapsuleDecoder::begin(uint8_t activePcbType, String &errOut) {
 }
 
 bool OtaCapsuleDecoder::parseHeaderAndInitUpdate(String &errOut) {
-  if (memcmp(headerBuf_, "JWSPKG01", 8) != 0) {
-    return failWith("Format paket OTA tidak sah (wajib kapsul JWSPKG01 terenkripsi)", errOut);
+  if (memcmp(headerBuf_, "JWSPKG02", 8) != 0) {
+    return failWith("Format paket OTA tidak sah (wajib kapsul JWSPKG02 bertanda tangan resmi)", errOut);
   }
   versionCode_ = readLe32(headerBuf_ + 8);
   pcbMask_ = headerBuf_[12];
@@ -93,9 +94,9 @@ bool OtaCapsuleDecoder::parseHeaderAndInitUpdate(String &errOut) {
     return failWith("Paket firmware tidak cocok untuk tipe PCB perangkat ini", errOut);
   }
 
-  // Turunkan kunci AES-256-CTR dari SHA-256("JWS-OTA-ENC:" + JWS_LICENSE_SECRET)
+  // Turunkan kunci AES-256-CTR dari SHA-256("JWS-OTA2:" + JWS_OTA_SECRET)
   uint8_t encKey[32];
-  const String keySeed = String("JWS-OTA-ENC:") + JWS_LICENSE_SECRET;
+  const String keySeed = String("JWS-OTA2:") + JWS_OTA_SECRET;
   mbedtls_md(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256),
              (const uint8_t *)keySeed.c_str(),
              keySeed.length(),
@@ -108,12 +109,10 @@ bool OtaCapsuleDecoder::parseHeaderAndInitUpdate(String &errOut) {
   memset(streamBlock_, 0, sizeof(streamBlock_));
 
   const mbedtls_md_info_t *shaInfo = mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
-  mbedtls_md_init(&hmacCtx_);
-  mbedtls_md_setup(&hmacCtx_, shaInfo, 1);
-  mbedtls_md_hmac_starts(&hmacCtx_,
-                         (const uint8_t *)JWS_LICENSE_SECRET,
-                         strlen(JWS_LICENSE_SECRET));
-  mbedtls_md_hmac_update(&hmacCtx_, headerBuf_, sizeof(headerBuf_));
+  mbedtls_md_init(&pkgShaCtx_);
+  mbedtls_md_setup(&pkgShaCtx_, shaInfo, 0);
+  mbedtls_md_starts(&pkgShaCtx_);
+  mbedtls_md_update(&pkgShaCtx_, headerBuf_, sizeof(headerBuf_));
 
   mbedtls_md_init(&plainShaCtx_);
   mbedtls_md_setup(&plainShaCtx_, shaInfo, 0);
@@ -151,7 +150,7 @@ bool OtaCapsuleDecoder::write(const uint8_t *data, size_t len, String &errOut) {
         stage_ = CAP_TRAILER;
         continue;
       }
-      mbedtls_md_hmac_update(&hmacCtx_, data + off, step);
+      mbedtls_md_update(&pkgShaCtx_, data + off, step);
       uint8_t plainBuf[256];
       if (mbedtls_aes_crypt_ctr(&aesCtx_,
                                 step,
@@ -199,19 +198,19 @@ bool OtaCapsuleDecoder::finalize(String &errOut) {
   }
 
   const uint8_t *expectedPlainSha = trailerBuf_;
-  const uint8_t *expectedHmac = trailerBuf_ + 32;
+  const uint8_t *expectedEcdsaSig = trailerBuf_ + 32;
 
-  // HMAC menandatangani [header 64B || encryptedPayload || expectedPlainSha 32B]
-  mbedtls_md_hmac_update(&hmacCtx_, expectedPlainSha, 32);
-  uint8_t computedHmac[32];
-  mbedtls_md_hmac_finish(&hmacCtx_, computedHmac);
+  // Tanda tangan ECDSA P-256 menandatangani SHA-256([header 64B || encryptedPayload || expectedPlainSha 32B])
+  mbedtls_md_update(&pkgShaCtx_, expectedPlainSha, 32);
+  uint8_t pkgHash[32];
+  mbedtls_md_finish(&pkgShaCtx_, pkgHash);
 
   uint8_t computedPlainSha[32];
   mbedtls_md_finish(&plainShaCtx_, computedPlainSha);
   freeContexts();
 
-  if (!constTimeEq32(computedHmac, expectedHmac)) {
-    return failWith("Tanda tangan HMAC kapsul OTA tidak valid (ditolak)", errOut);
+  if (!LicenseManager::verifyEcdsaP256(pkgHash, expectedEcdsaSig)) {
+    return failWith("Tanda tangan ECDSA kapsul OTA tidak sah (ditolak)", errOut);
   }
   if (!constTimeEq32(computedPlainSha, expectedPlainSha)) {
     return failWith("Checksum SHA-256 biner hasil dekripsi tidak cocok", errOut);

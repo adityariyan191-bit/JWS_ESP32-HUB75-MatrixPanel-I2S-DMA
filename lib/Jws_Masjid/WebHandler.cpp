@@ -81,84 +81,9 @@ void handlePostWifiConfig() {
   WifiCreds creds;
   loadWifiCreds(creds);
   bool changed = false;
-
-  // Mendukung format Blueprint POST /api/wifi ({ssid, password}) dan /api/wifi/config ({sta_ssid, sta_pw, ap_ssid, ap_pw})
-  if (doc.containsKey("ssid")) {
-    creds.staSsid = doc["ssid"].as<String>();
-    creds.staSsid.trim();
-    creds.hasStaCreds = creds.staSsid.length() > 0;
-    creds.staModeEnabled = creds.hasStaCreds;
-    creds.staVerifiedOk = false;
-    changed = true;
-  }
-  if (doc.containsKey("password")) {
-    creds.staPassword = doc["password"].as<String>();
-    creds.staVerifiedOk = false;
-    changed = true;
-  }
-  if (doc.containsKey("sta_ssid")) {
-    creds.staSsid = doc["sta_ssid"].as<String>();
-    creds.staSsid.trim();
-    creds.hasStaCreds = creds.staSsid.length() > 0;
-    creds.staModeEnabled = creds.hasStaCreds;
-    creds.staVerifiedOk = false;
-    changed = true;
-  }
-  if (doc.containsKey("sta_pw")) {
-    creds.staPassword = doc["sta_pw"].as<String>();
-    creds.staVerifiedOk = false;
-    changed = true;
-  }
-  if (doc.containsKey("sta_mode")) {
-    bool wantSta = (doc["sta_mode"].as<int>() == 1) || (doc["sta_mode"].as<bool>() == true);
-    creds.staModeEnabled = wantSta && creds.hasStaCreds;
-    changed = true;
-  }
-  const String devId = licenseManager.getDeviceId();
-  const String autoSsid = bangunSsidDefaultJws(bacaNamaMasjidAktif(), devId);
-  const String autoPw = LicenseManager::computeDefaultApPassword(devId);
-  const bool mintaAuto =
-      doc.containsKey("ap_ssid_auto") &&
-      ((doc["ap_ssid_auto"].as<int>() == 1) || (doc["ap_ssid_auto"].as<bool>() == true));
-  const bool mintaPwAuto =
-      doc.containsKey("ap_pw_auto") &&
-      ((doc["ap_pw_auto"].as<int>() == 1) || (doc["ap_pw_auto"].as<bool>() == true));
-  if (mintaAuto) {
-    creds.apSsid = autoSsid;
-    creds.apCustom = false;
-    changed = true;
-  } else if (doc.containsKey("ap_ssid")) {
-    String s = doc["ap_ssid"].as<String>();
-    s.trim();
-    if (s.length() == 0) {
-      creds.apSsid = autoSsid;
-      creds.apCustom = false;
-    } else {
-      creds.apSsid = s;
-      creds.apCustom = (s != autoSsid && s != DEFAULT_AP_SSID);
-    }
-    changed = true;
-  }
-  if (mintaPwAuto) {
-    creds.apPassword = autoPw;
-    creds.apPwCustom = false;
-    changed = true;
-  } else if (doc.containsKey("ap_pw")) {
-    String p = doc["ap_pw"].as<String>();
-    if (p.length() == 0) {
-      creds.apPassword = autoPw;
-      creds.apPwCustom = false;
-      changed = true;
-    } else if (p.length() >= 8) {
-      creds.apPassword = p;
-      creds.apPwCustom = (p != autoPw && p != DEFAULT_AP_PW);
-      changed = true;
-    }
-  }
-  if (doc.containsKey("hide_ssid")) {
-    creds.hideSsid = (doc["hide_ssid"].as<int>() == 1) || (doc["hide_ssid"].as<bool>() == true);
-    changed = true;
-  }
+  bool dummyRestart = false;
+  terapkanPatchWifiCreds(
+      doc.as<JsonObjectConst>(), creds, bacaNamaMasjidAktif(), true, changed, dummyRestart);
 
   const bool restartNow = (doc["restart_now"].as<int>() == 1) || (doc["restart_now"].as<bool>() == true);
   if (changed) {
@@ -208,9 +133,8 @@ void handlePostWifiMode() {
   }
 
   saveStaModeFlags(wantSta, creds.staVerifiedOk, true, false);
-  const bool doRestart = !doc.containsKey("restart") ||
-                         (doc["restart"].as<int>() == 1) ||
-                         (doc["restart"].as<bool>() == true);
+  JsonVariantConst vRst = doc["restart"];
+  const bool doRestart = vRst.isNull() || (vRst.as<int>() == 1) || (vRst.is<bool>() && vRst.as<bool>());
   beepFeedback(100);
 
   DynamicJsonDocument resp(256);
@@ -227,7 +151,7 @@ void handlePostWifiMode() {
 }
 
 void handleActivateDevice() {
-  DynamicJsonDocument doc(256);
+  DynamicJsonDocument doc(512);
   if (!bacaBodyJsonDoc(doc)) return;
 
   String code = doc["code"] | doc["activation_code"] | "";
@@ -257,58 +181,52 @@ void handlePostSettings() {
   if (!bacaBodyJsonDoc(doc)) return;
 
   bool ignoredRestart = false;
-  applyJsonSettingsPatch(doc.as<JsonVariantConst>(), false, true, ignoredRestart);
+  applyJsonSettingsPatch(doc.as<JsonObjectConst>(), false, true, ignoredRestart);
   beepFeedback();
   serverHTTP.send(200, "application/json", "{\"status\":\"success\"}");
 }
 
-void handlePostConfigImport() {
+static void jalankanPatchSistem(
+    size_t docSize,
+    bool updateVol,
+    const char *errCadangan,
+    const char *okNoRestart,
+    const char *okRestart) {
   if (!requireActivatedDevice()) return;
-  DynamicJsonDocument doc(6144);
+  DynamicJsonDocument doc(docSize);
   if (!bacaBodyJsonDoc(doc)) return;
 
   bool shouldRestart = false;
   String errMsg;
-  if (!applyJsonSettingsPatch(doc.as<JsonVariantConst>(), true, true, shouldRestart, &errMsg)) {
-    kirimJsonError(400, errMsg, "Konfigurasi gagal diterapkan");
+  if (!applyJsonSettingsPatch(doc.as<JsonObjectConst>(), true, true, shouldRestart, &errMsg)) {
+    kirimJsonError(400, errMsg, errCadangan);
     return;
   }
-
-  myDFPlayer.volume(PrmAudio.vol);
+  if (updateVol) myDFPlayer.volume(PrmAudio.vol);
   if (shouldRestart) {
     saveLastModeBeforeRestart(gpioSwitch.initialMode());
     beepFeedback(200);
-    serverHTTP.send(200, "application/json", "{\"status\":\"imported\",\"restart\":true}");
+    serverHTTP.send(200, "application/json", okRestart);
     delay(600);
     ESP.restart();
   } else {
-    beepFeedback(120);
-    serverHTTP.send(200, "application/json", "{\"status\":\"imported\",\"restart\":false}");
+    beepFeedback(updateVol ? 120 : 100);
+    serverHTTP.send(200, "application/json", okNoRestart);
   }
 }
 
+void handlePostConfigImport() {
+  jalankanPatchSistem(
+      6144, true, "Konfigurasi gagal diterapkan",
+      "{\"status\":\"imported\",\"restart\":false}",
+      "{\"status\":\"imported\",\"restart\":true}");
+}
+
 void handlePostSystem() {
-  if (!requireActivatedDevice()) return;
-  DynamicJsonDocument doc(2048);
-  if (!bacaBodyJsonDoc(doc)) return;
-
-  bool shouldRestart = false;
-  String errMsg;
-  if (!applyJsonSettingsPatch(doc.as<JsonVariantConst>(), true, true, shouldRestart, &errMsg)) {
-    kirimJsonError(400, errMsg, "Validasi sistem/pinout gagal");
-    return;
-  }
-
-  if (shouldRestart) {
-    saveLastModeBeforeRestart(gpioSwitch.initialMode());
-    beepFeedback(200);
-    serverHTTP.send(200, "application/json", "{\"status\":\"restarting\"}");
-    delay(600);
-    ESP.restart();
-  } else {
-    beepFeedback();
-    serverHTTP.send(200, "application/json", "{\"status\":\"success\"}");
-  }
+  jalankanPatchSistem(
+      2048, false, "Validasi sistem/pinout gagal",
+      "{\"status\":\"success\"}",
+      "{\"status\":\"restarting\"}");
 }
 
 void handleGetInfo() {
@@ -510,11 +428,13 @@ void handleGetCloudConfig() {
 void handlePostCloudConfig() {
   DynamicJsonDocument doc(384);
   if (!bacaBodyJsonDoc(doc, true)) return;
-  const bool hasUrl = doc.containsKey("cloud_url");
-  const bool hasAuto = doc.containsKey("auto_ota");
+  JsonVariantConst vUrl = doc["cloud_url"];
+  JsonVariantConst vAuto = doc["auto_ota"];
+  const bool hasUrl = !vUrl.isNull();
+  const bool hasAuto = !vAuto.isNull();
   saveCloudConfig(
-      hasUrl ? doc["cloud_url"].as<String>() : "",
-      hasAuto ? (doc["auto_ota"].as<uint8_t>() == 1) : false,
+      hasUrl ? vUrl.as<String>() : "",
+      hasAuto ? (vAuto.as<uint8_t>() == 1) : false,
       hasUrl,
       hasAuto);
   beepFeedback();

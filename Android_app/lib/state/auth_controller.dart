@@ -214,8 +214,20 @@ class AuthController extends ChangeNotifier {
   }
 
   static String hashPassword(String password, String salt) {
-    final bytes = utf8.encode('$salt:$password');
-    return sha256.convert(bytes).toString();
+    final hmac = Hmac(sha256, utf8.encode(password));
+    List<int> state = utf8.encode('$salt:v2');
+    for (var i = 0; i < 10000; i++) {
+      state = hmac.convert(state).bytes;
+    }
+    return 'v2:${base64UrlEncode(state)}';
+  }
+
+  static bool _verifyPasswordHash(String password, UserAccount user) {
+    if (user.passwordHash.startsWith('v2:')) {
+      return hashPassword(password, user.salt) == user.passwordHash;
+    }
+    final legacy = sha256.convert(utf8.encode('${user.salt}:$password')).toString();
+    return legacy == user.passwordHash;
   }
 
   /// Masuk menggunakan akun lokal atau fallback verifikasi Portal Web saat daring.
@@ -234,7 +246,7 @@ class AuthController extends ChangeNotifier {
           (u) => u?.email.toLowerCase() == cleanEmail.toLowerCase(),
           orElse: () => null,
         );
-    if (user != null && hashPassword(password, user.salt) == user.passwordHash) {
+    if (user != null && _verifyPasswordHash(password, user)) {
       _currentUser = user;
       await _prefs.setString(_sessionKey, user.id);
       if (saveHistory) {
@@ -295,7 +307,7 @@ class AuthController extends ChangeNotifier {
     }
 
     if (user == null) {
-      return 'Akun tidak ditemukan. Pakai Super@admin (sandi: admin1234) untuk mode luring.';
+      return 'Akun tidak ditemukan di perangkat ini. Masuk via Portal Web saat daring atau gunakan akun lokal resmi.';
     }
     return 'Password salah';
   }

@@ -166,7 +166,7 @@ async function terbitkanKeHttp({
       fwForm.append('channel', 'Stable');
       fwForm.append(
         'changelog',
-        `Rilis resmi firmware ${meta.fwVersion} (Kapsul OTA Terenkripsi JWSPKG01)`,
+        `Rilis resmi firmware ${meta.fwVersion} (Kapsul OTA Terenkripsi & ECDSA JWSPKG02)`,
       );
       fwForm.append(
         'file',
@@ -224,6 +224,19 @@ async function terbitkanKeHttp({
 }
 
 async function terbitkanLokal({ dataDir, meta, apkPath, fwPath, apkOnly, fwOnly, force }) {
+  // Muat .env Portal lokal agar kunci ECDSA & OTA cocok dengan firmware ESP32
+  const envPath = path.join(webRoot, '.env');
+  if (fs.existsSync(envPath)) {
+    for (const rawLine of fs.readFileSync(envPath, 'utf8').split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith('#')) continue;
+      const eq = line.indexOf('=');
+      if (eq <= 0) continue;
+      const k = line.slice(0, eq).trim();
+      const v = line.slice(eq + 1).trim();
+      if (process.env[k] === undefined) process.env[k] = v.replace(/\\n/g, '\n');
+    }
+  }
   const { PortalStore } = await import('../backend/dist/store.js');
   const store = new PortalStore(dataDir);
   await store.init();
@@ -254,7 +267,7 @@ async function terbitkanLokal({ dataDir, meta, apkPath, fwPath, apkOnly, fwOnly,
         channel: 'Stable',
         status: 'PUBLISHED',
         uploadedBy: 'rilis-lokal@aljannah.id',
-        changelog: `Rilis resmi firmware ${meta.fwVersion} (Kapsul OTA Terenkripsi JWSPKG01)`,
+        changelog: `Rilis resmi firmware ${meta.fwVersion} (Kapsul OTA Terenkripsi & ECDSA JWSPKG02)`,
         fileName: `JWS_Al-JANNAH_FW_${meta.fwVersion}.jwspkg`,
         storedName,
         sizeBytes: packed.sizeBytes,

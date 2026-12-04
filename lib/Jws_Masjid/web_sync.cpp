@@ -3,6 +3,7 @@
 #include "Definition.h"
 #include "Tampilan.h"
 #include "WebHandler.h"
+#include "cloud_ca.h"
 #include "config.h"
 #include "jws_display.h"
 #include "license_manager.h"
@@ -38,7 +39,7 @@ static bool beginHttpWithUrl(HTTPClient &http, const String &url, uint16_t timeo
   http.setReuse(true);
   http.setTimeout(timeoutMs);
   if (url.startsWith("https://")) {
-    gTlsClient.setInsecure();
+    gTlsClient.setCACert(kJwsCloudRootCa);
     return http.begin(gTlsClient, url);
   }
   return http.begin(gPlainClient, url);
@@ -134,10 +135,12 @@ bool performCloudOta(String &statusOut) {
 
   HTTPClient http;
   int code = -1;
-  StaticJsonDocument<768> doc;
+  DynamicJsonDocument doc(768);
   DeserializationError err = DeserializationError::EmptyInput;
 
+  const String devProof = LicenseManager::computeDeviceSyncProof(devId);
   if (beginHttpWithUrl(http, checkUrl, 10000)) {
+    http.addHeader("X-JWS-Proof", devProof);
     code = http.GET();
     if (code == 200) {
       err = parseHttpJson(http, doc);
@@ -152,6 +155,7 @@ bool performCloudOta(String &statusOut) {
       statusOut = "Gagal koneksi ke URL portal";
       return false;
     }
+    http.addHeader("X-JWS-Proof", devProof);
     code = http.GET();
     if (code != 200) {
       statusOut = "Gagal cek versi (HTTP " + String(code) + ")";
@@ -223,12 +227,14 @@ static void checkZeroTouchLicense(const String &cloudUrl) {
   if (WiFi.status() != WL_CONNECTED || cloudUrl.length() == 0) return;
 
   HTTPClient http;
-  const String url = cloudUrl + "/api/device/status?id=" + licenseManager.getDeviceId();
+  const String devId = licenseManager.getDeviceId();
+  const String url = cloudUrl + "/api/device/status?id=" + devId;
   if (!beginHttpWithUrl(http, url, 5000)) return;
+  http.addHeader("X-JWS-Proof", LicenseManager::computeDeviceSyncProof(devId));
 
   int code = http.GET();
   if (code == 200) {
-    StaticJsonDocument<512> doc;
+    DynamicJsonDocument doc(768);
     if (!parseHttpJson(http, doc)) {
       terapkanStatusLisensiJson(doc.as<JsonObjectConst>());
     }
@@ -265,6 +271,7 @@ bool syncWithCloudPortal(String &statusOut) {
     return false;
   }
   http.addHeader("Content-Type", "application/json");
+  http.addHeader("X-JWS-Proof", LicenseManager::computeDeviceSyncProof(licenseManager.getDeviceId()));
 
   int code = -1;
   {
@@ -322,14 +329,15 @@ bool syncWithCloudPortal(String &statusOut) {
   }
 
   // Perbarui status aktivasi/pencabutan lisensi sekaligus dari respons sync tunggal
-  if (resp.containsKey("license") && resp["license"].is<JsonObject>()) {
-    terapkanStatusLisensiJson(resp["license"].as<JsonObjectConst>());
+  JsonObjectConst licObj = resp["license"];
+  if (!licObj.isNull()) {
+    terapkanStatusLisensiJson(licObj);
   }
 
   // Terapkan konfigurasi dari Web Server (termasuk hardware/panel/pinout bila ada & valid)
   bool hwRestartPending = false;
-  if (resp.containsKey("pendingConfig") && resp["pendingConfig"].is<JsonObject>()) {
-    JsonObjectConst pending = resp["pendingConfig"].as<JsonObjectConst>();
+  JsonObjectConst pending = resp["pendingConfig"];
+  if (!pending.isNull()) {
     uint64_t incomingVer = pending["configVersion"].as<uint64_t>();
     if (pending.size() > 0 && (incomingVer == 0 || incomingVer != gAppliedConfigVer)) {
       if (applyJsonSettingsPatch(pending, true, true, hwRestartPending)) {

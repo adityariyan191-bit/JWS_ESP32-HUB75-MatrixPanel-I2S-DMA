@@ -140,8 +140,8 @@ class JwsController extends ChangeNotifier {
     client.port = _port;
 
     final appInfo = await platform.getAppVersionInfo();
-    _appVersion = appInfo['versionName']?.toString() ?? '1.3.18';
-    _appVersionCode = (appInfo['versionCode'] as num?)?.toInt() ?? 23;
+    _appVersion = appInfo['versionName']?.toString() ?? '1.3.19';
+    _appVersionCode = (appInfo['versionCode'] as num?)?.toInt() ?? 24;
 
     final rawWifi = _prefs.getString(_wifiPwKey);
     if (rawWifi != null && rawWifi.isNotEmpty) {
@@ -1322,7 +1322,7 @@ class JwsController extends ChangeNotifier {
               ? _settings.messages['n_masjid']
               : 'JWS Al-JANNAH',
           'firmwareVersion': _deviceInfo.version,
-          'appVersion': '1.1.0+2',
+          'appVersion': '$_appVersion+$_appVersionCode',
           'pcbType': _settings.pcbConfig,
           'ipAddress': _ipAddress,
           'updatedBy': 'android',

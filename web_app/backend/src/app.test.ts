@@ -45,9 +45,10 @@ test('API backend mendukung RBAC 3 peran, lisensi HMAC, alur DRAFT->PUBLISHED, d
     assert.equal(custReg.status, 201);
     const { token: custToken, user: custUser } = (await custReg.json()) as {
       token: string;
-      user: { role: string };
+      user: { id: string; role: string; licenseQuota: number };
     };
     assert.equal(custUser.role, 'CUSTOMER');
+    assert.equal(custUser.licenseQuota, 0);
 
     // Customer ditolak upload firmware dan akses daftar user admin
     const custForbidden = await fetch(`${baseUrl}/api/admin/users`, {
@@ -129,7 +130,21 @@ test('API backend mendukung RBAC 3 peran, lisensi HMAC, alur DRAFT->PUBLISHED, d
     assert.equal(pubFw.status, 'PUBLISHED');
     assert.ok(pubFw.publishedAt && Date.parse(pubFw.publishedAt) > 0);
 
-    // 4. Pelanggan daftar Device_ID -> activationCode HMAC-SHA256 -> status STA otomatis (Zero-Touch)
+    // 4. Pelanggan kuota 0 DILARANG terbit lisensi sendiri; baru diizinkan setelah Admin memberi kuota
+    const devRegDenied = await fetch(`${baseUrl}/api/customer/devices`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${custToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ deviceId: 'JWS-A4CF12-89B0', deviceName: 'Masjid Al-Jannah', tier: 'PRO' }),
+    });
+    assert.equal(devRegDenied.status, 403);
+
+    const quotaRes = await fetch(`${baseUrl}/api/admin/users/${custUser.id}`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ licenseQuota: 1 }),
+    });
+    assert.equal(quotaRes.status, 200);
+
     const devReg = await fetch(`${baseUrl}/api/customer/devices`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${custToken}`, 'Content-Type': 'application/json' },
@@ -139,20 +154,36 @@ test('API backend mendukung RBAC 3 peran, lisensi HMAC, alur DRAFT->PUBLISHED, d
     const { license } = (await devReg.json()) as {
       license: { activationCode: string; defaultApSsid?: string; defaultApPassword?: string };
     };
-    assert.match(license.activationCode, /^[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$/);
+    assert.match(license.activationCode, /^JWS1\.P\.[A-Za-z0-9_-]{86}$/);
     assert.equal(license.defaultApSsid, 'Msj Al-Jannah_JWS-A4CF12-89B0');
     assert.match(license.defaultApPassword || '', /^JWS@[0-9A-F]{8}$/);
 
-    // Verifikasi HMAC deterministik cocok dengan rumus bersama
-    const expectedHmac = crypto
-      .createHmac('sha256', store.snapshot.licenseSecret)
-      .update('JWS-A4CF12-89B0:PRO')
-      .digest('hex')
-      .toUpperCase()
-      .slice(0, 16);
-    assert.equal(license.activationCode.replace(/-/g, ''), expectedHmac);
+    // Verifikasi tanda tangan ECDSA P-256 kode lisensi hanya bermodal Public Key
+    const pubKeyObj = crypto.createPublicKey(store.snapshot.licensePrivateKeyPem);
+    const sigBytes = Buffer.from(license.activationCode.split('.')[2], 'base64url');
+    assert.equal(sigBytes.length, 64);
+    assert.equal(
+      crypto.verify(
+        'sha256',
+        Buffer.from('JWS-LIC1:JWS-A4CF12-89B0:PRO'),
+        { key: pubKeyObj, dsaEncoding: 'ieee-p1363' },
+        sigBytes,
+      ),
+      true,
+    );
 
-    const statusRes = await fetch(`${baseUrl}/api/device/status?id=JWS-A4CF12-89B0`);
+    // Query anonim ke /api/device/status TIDAK membocorkan activationCode; wajib X-JWS-Proof
+    const anonStatus = (await (await fetch(`${baseUrl}/api/device/status?id=JWS-A4CF12-89B0`)).json()) as {
+      licensed: boolean;
+      activationCode: string | null;
+    };
+    assert.equal(anonStatus.licensed, true);
+    assert.equal(anonStatus.activationCode, null);
+
+    const devProof = store.computeDeviceSyncProof('JWS-A4CF12-89B0');
+    const statusRes = await fetch(`${baseUrl}/api/device/status?id=JWS-A4CF12-89B0`, {
+      headers: { 'X-JWS-Proof': devProof },
+    });
     const statusJson = (await statusRes.json()) as { licensed: boolean; activationCode: string };
     assert.equal(statusJson.licensed, true);
     assert.equal(statusJson.activationCode, license.activationCode);
@@ -161,47 +192,53 @@ test('API backend mendukung RBAC 3 peran, lisensi HMAC, alur DRAFT->PUBLISHED, d
     const anonDl = await fetch(`${baseUrl}/api/public/download/firmware/${draftFw.id}`);
     assert.equal(anonDl.status, 401);
 
-    // Perangkat tak berlisensi ditolak 403 di /api/firmware/check
+    // Perangkat tak berlisensi atau tanpa proof ditolak 403 di /api/firmware/check
     const unregCheck = await fetch(`${baseUrl}/api/firmware/check?device_id=JWS-UNKNOWN-0001`);
     assert.equal(unregCheck.status, 403);
+    const noProofCheck = await fetch(`${baseUrl}/api/firmware/check?device_id=JWS-A4CF12-89B0&current_version=140`);
+    assert.equal(noProofCheck.status, 403);
 
-    // Perangkat berlisensi aktif mendapat URL OTA bertanda tangan & mengunduh kapsul JWSPKG01 terenkripsi
-    const licCheck = await fetch(`${baseUrl}/api/firmware/check?device_id=JWS-A4CF12-89B0&current_version=140`);
+    // Perangkat berlisensi aktif + proof sah mendapat URL OTA & kapsul JWSPKG02 bertanda tangan ECDSA P-256
+    const licCheck = await fetch(`${baseUrl}/api/firmware/check?device_id=JWS-A4CF12-89B0&current_version=140`, {
+      headers: { 'X-JWS-Proof': devProof },
+    });
     assert.equal(licCheck.status, 200);
     const licCheckJson = (await licCheck.json()) as { updateAvailable: boolean; url: string };
     assert.equal(licCheckJson.updateAvailable, true);
     const signedDl = await fetch(licCheckJson.url);
     assert.equal(signedDl.status, 200);
     const capsuleBuf = Buffer.from(await signedDl.arrayBuffer());
-    assert.equal(capsuleBuf.subarray(0, 8).toString('ascii'), 'JWSPKG01');
+    assert.equal(capsuleBuf.subarray(0, 8).toString('ascii'), 'JWSPKG02');
     assert.equal(capsuleBuf.includes(Buffer.from('ESP32-VALID-FIRMWARE')), false);
-    assert.equal(capsuleBuf.length, 64 + draftFwBytes.length + 64);
+    assert.equal(capsuleBuf.length, 64 + draftFwBytes.length + 96);
 
-    // Verifikasi HMAC, plaintext SHA-256, dan dekripsi AES-256-CTR identik dengan ESP32
+    // Verifikasi ECDSA P-256, plaintext SHA-256, dan dekripsi AES-256-CTR identik dengan ESP32
     const verCode = capsuleBuf.readUInt32LE(8);
     const pcbMask = capsuleBuf.readUInt8(12);
     const pSize = capsuleBuf.readUInt32LE(16);
     const iv = capsuleBuf.subarray(20, 36);
     const encPayload = capsuleBuf.subarray(64, 64 + pSize);
     const plainSha = capsuleBuf.subarray(64 + pSize, 64 + pSize + 32);
-    const hmacTag = capsuleBuf.subarray(64 + pSize + 32, 64 + pSize + 64);
+    const ecdsaSig = capsuleBuf.subarray(64 + pSize + 32, 64 + pSize + 96);
     assert.equal(verCode, 150);
     assert.equal(pcbMask, 2);
     assert.equal(pSize, draftFwBytes.length);
-    const expectedTag = crypto
-      .createHmac('sha256', store.snapshot.licenseSecret)
-      .update(capsuleBuf.subarray(0, 64))
-      .update(encPayload)
-      .update(plainSha)
-      .digest();
-    assert.equal(Buffer.compare(hmacTag, expectedTag), 0);
-    const encKey = crypto.createHash('sha256').update(`JWS-OTA-ENC:${store.snapshot.licenseSecret}`).digest();
+    assert.equal(
+      crypto.verify(
+        'sha256',
+        capsuleBuf.subarray(0, 64 + pSize + 32),
+        { key: pubKeyObj, dsaEncoding: 'ieee-p1363' },
+        ecdsaSig,
+      ),
+      true,
+    );
+    const encKey = crypto.createHash('sha256').update(`JWS-OTA2:${store.snapshot.otaEncSecret}`).digest();
     const decipher = crypto.createDecipheriv('aes-256-ctr', encKey, iv);
     const decryptedBin = Buffer.concat([decipher.update(encPayload), decipher.final()]);
     assert.equal(Buffer.compare(decryptedBin, draftFwBytes), 0);
     assert.equal(Buffer.compare(crypto.createHash('sha256').update(decryptedBin).digest(), plainSha), 0);
 
-    // Endpoint customer juga mengembalikan kapsul JWSPKG01 identik untuk Aplikasi Android
+    // Endpoint customer juga mengembalikan kapsul JWSPKG02 identik untuk Aplikasi Android
     const dlBin = await fetch(
       `${baseUrl}/api/customer/firmware/${draftFw.id}/download?deviceId=JWS-A4CF12-89B0`,
       { headers: { Authorization: `Bearer ${custToken}` } },
@@ -216,7 +253,11 @@ test('API backend mendukung RBAC 3 peran, lisensi HMAC, alur DRAFT->PUBLISHED, d
       body: JSON.stringify({ revoked: true }),
     });
     assert.equal(revRes.status, 200);
-    const revStatus = await (await fetch(`${baseUrl}/api/device/status?id=JWS-A4CF12-89B0`)).json() as {
+    const revStatus = await (
+      await fetch(`${baseUrl}/api/device/status?id=JWS-A4CF12-89B0`, {
+        headers: { 'X-JWS-Proof': devProof },
+      })
+    ).json() as {
       licensed: boolean;
       activationCode: string | null;
     };
@@ -252,10 +293,17 @@ test('API backend mendukung RBAC 3 peran, lisensi HMAC, alur DRAFT->PUBLISHED, d
     });
     assert.equal(cfgPush.status, 200);
 
-    const espSync1 = await fetch(`${baseUrl}/api/public/device/sync`, {
+    const espSyncSpoof = await fetch(`${baseUrl}/api/public/device/sync`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ deviceId: 'JWS-A4CF12-89B0', firmwareVersion: 'v1.6.0', mode: 'STA' }),
+      body: JSON.stringify({ deviceId: 'JWS-A4CF12-89B0', updatedBy: 'esp32', mode: 'STA' }),
+    });
+    assert.equal(espSyncSpoof.status, 403);
+
+    const espSync1 = await fetch(`${baseUrl}/api/public/device/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-JWS-Proof': devProof },
+      body: JSON.stringify({ deviceId: 'JWS-A4CF12-89B0', firmwareVersion: 'v1.6.0', mode: 'STA', updatedBy: 'esp32' }),
     });
     const syncBody1 = (await espSync1.json()) as {
       pendingConfig: { n_masjid: string; display_mode?: number; pcb_config?: number; configVersion: number } | null;

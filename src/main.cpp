@@ -361,9 +361,11 @@ void setup() {
   EEPROM.begin(2048);
   Serial.begin(115200);
 
-  // 1. Muat konfigurasi pinout PCB, panel & NVS/LittleFS sebelum inisialisasi HUB75 dan WiFi
+  // 1. Muat konfigurasi sistem, NVS/LittleFS, dan status lisensi ECDSA sebelum HUB75 & WiFi
   beginStorage();
   loadSystemConfig();
+  licenseManager.begin();
+  loadJwsConfig();
 
   // 2. Muat konfigurasi WiFi NVS: awal nyala selalu Mode AP; jadi Mode STA setelah dikonfigurasi WiFi + restart
   WifiCreds wifiCreds;
@@ -378,9 +380,6 @@ void setup() {
           : JWS_MODE_AP;
   gpioSwitch.beginMode(runMode, !pinZeroDipakai(ACTIVE_PIN), 0);
 
-  // 3. Muat parameter sholat, pesan, audio dari /jws_config.json serta status lisensi HMAC
-  loadJwsConfig();
-  licenseManager.begin();
   const uint32_t bootNum = recordBootMode(runMode);
   Serial.printf("%s|%s|lic=%d|boot=%lu\n",
                 runMode == JWS_MODE_STA ? "STA" : "AP",

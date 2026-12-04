@@ -3,7 +3,7 @@
 #include <mbedtls/aes.h>
 #include <mbedtls/md.h>
 
-/// Dekoder streaming paket OTA terenkripsi format `JWSPKG01` (AES-256-CTR + HMAC-SHA256 + SHA-256).
+/// Dekoder streaming paket OTA terenkripsi format `JWSPKG02` (AES-256-CTR + SHA-256 + ECDSA P-256).
 class OtaCapsuleDecoder {
  public:
   OtaCapsuleDecoder() = default;
@@ -51,13 +51,14 @@ class OtaCapsuleDecoder {
   uint32_t payloadWritten_ = 0;
   String versionStr_;
 
-  uint8_t trailerBuf_[64] = {0};
+  // Trailer 96 byte: plainSha256 (32B) + tanda tangan ECDSA P-256 raw r||s (64B)
+  uint8_t trailerBuf_[96] = {0};
   size_t trailerPos_ = 0;
 
   mbedtls_aes_context aesCtx_{};
   size_t ncOff_ = 0;
   uint8_t nonceCounter_[16] = {0};
   uint8_t streamBlock_[16] = {0};
-  mbedtls_md_context_t hmacCtx_{};
+  mbedtls_md_context_t pkgShaCtx_{};
   mbedtls_md_context_t plainShaCtx_{};
 };
