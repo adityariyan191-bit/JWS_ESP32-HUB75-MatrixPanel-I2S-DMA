@@ -1268,6 +1268,10 @@ static void gambarModeJamBesarInfoTop(uint16_t W, uint16_t H) {
     Disp->getTextBounds(gabung, 0, 0, &x1, &y1, &tw, &th);
     bool pakaiFont5x7 = false;
     if ((int16_t)tw > rw) {
+      Disp->setFont(&SansSerif_bold_10);
+      Disp->getTextBounds(gabung, 0, 0, &x1, &y1, &tw, &th);
+    }
+    if ((int16_t)tw > rw) {
       Disp->setFont(&Font5x78pt7b);
       Disp->getTextBounds(gabung, 0, 0, &x1, &y1, &tw, &th);
       pakaiFont5x7 = true;
@@ -1451,8 +1455,8 @@ __attribute__((noinline)) static void gambarAtasStrip16(int16_t sx, int16_t sw, 
   }
   char namaS[10], jamS[8], sisaS[12], barisAtas[20];
   int32_t sisaDet = 0;
-  cariJadwalBerikutnya(namaS, sizeof(namaS), jamS, sizeof(jamS), sisaS, sizeof(sisaS), &sisaDet);
-  snprintf(barisAtas, sizeof(barisAtas), "%s %s", namaS, jamS);
+  uint8_t nextIdx = cariJadwalBerikutnya(namaS, sizeof(namaS), jamS, sizeof(jamS), sisaS, sizeof(sisaS), &sisaDet);
+  snprintf(barisAtas, sizeof(barisAtas), "%s %s", labelJadwalUntukLebar(nextIdx, (sw < 74) ? 28 : sw), jamS);
   cetakTeksTengahAtauMarquee(
       sx, 7, sw, barisAtas,
       (sisaDet < 900L) ? resolveWarnaElemen(WARNA_SOROT, KUNING) : resolveWarnaElemen(WARNA_LABEL, HIJAU),
