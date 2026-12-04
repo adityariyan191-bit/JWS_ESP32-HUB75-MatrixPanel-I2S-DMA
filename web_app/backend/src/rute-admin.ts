@@ -155,10 +155,20 @@ export function daftarRuteAdmin(
       res.status(404).json({ error: 'User tidak ditemukan' });
       return;
     }
-    const { role, licenseQuota } = (req.body ?? {}) as {
+    const { role, licenseQuota, disabled } = (req.body ?? {}) as {
       role?: PortalRole;
       licenseQuota?: number;
+      disabled?: boolean;
     };
+    if (typeof disabled === 'boolean') {
+      if (disabled && (user.id === 'usr-super-admin' || user.id === req.actor!.userId)) {
+        res.status(400).json({
+          error: 'Akun Super Admin utama maupun akun yang sedang aktif tidak dapat dinonaktifkan',
+        });
+        return;
+      }
+      user.disabled = disabled;
+    }
     if (role === 'CUSTOMER' || role === 'PROGRAMMER' || role === 'SUPER_ADMIN') {
       if (user.id !== 'usr-super-admin') user.role = role;
     }

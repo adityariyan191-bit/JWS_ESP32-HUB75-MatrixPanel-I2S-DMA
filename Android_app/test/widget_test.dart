@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
@@ -15,6 +16,7 @@ import 'package:jws_al_barokah/theme/app_theme.dart';
 import 'package:jws_al_barokah/utils/prayer_calculator.dart';
 import 'package:jws_al_barokah/pages/app_update_page.dart';
 import 'package:jws_al_barokah/pages/audio_page.dart';
+import 'package:jws_al_barokah/pages/auth_pages.dart';
 import 'package:jws_al_barokah/pages/dashboard_page.dart';
 import 'package:jws_al_barokah/pages/firmware_page.dart';
 import 'package:jws_al_barokah/pages/pesan_page.dart';
@@ -429,6 +431,110 @@ void main() {
       expect(auth.canManageSystem, true);
       expect(auth.canUploadFirmware, false);
     });
+
+    test('Super Admin dapat mematikan dan mengaktifkan user sehingga user nonaktif ditolak login', () async {
+      final prefs = await SharedPreferences.getInstance();
+      final auth = AuthController(prefs);
+      await auth.init();
+
+      await auth.register(
+        username: 'Operator Masjid',
+        email: 'op@masjid.id',
+        password: 'password123',
+        role: UserRole.operator,
+      );
+      final opId = auth.users.firstWhere((u) => u.email == 'op@masjid.id').id;
+
+      // Bukan Super Admin (mis. Operator/Manager) ditolak mematikan akun
+      expect(await auth.login('op@masjid.id', 'password123'), isNull);
+      expect(auth.isSuperAdmin, false);
+      expect(await auth.setUserDisabled(opId, disabled: true), isNotNull);
+
+      // Login sebagai Super@admin -> bisa mematikan & mengaktifkan user lain, tetapi Super@admin dilindungi
+      await auth.logout();
+      expect(await auth.login(AuthController.superAdminEmail, 'admin1234'), isNull);
+      expect(auth.isSuperAdmin, true);
+      expect(await auth.setUserDisabled(auth.currentUser!.id, disabled: true), isNotNull);
+      expect(await auth.setUserDisabled(opId, disabled: true), isNull);
+
+      // User nonaktif gagal login
+      await auth.logout();
+      expect(await auth.login('op@masjid.id', 'password123'), isNotNull);
+
+      // Diaktifkan kembali oleh Super Admin -> login normal lagi
+      await auth.login(AuthController.superAdminEmail, 'admin1234');
+      expect(await auth.setUserDisabled(opId, disabled: false), isNull);
+      await auth.logout();
+      expect(await auth.login('op@masjid.id', 'password123'), isNull);
+
+      // Akun Portal yang sempat ter-cache ikut ditolak & ditandai nonaktif saat Portal mengembalikan 403
+      await auth.logout();
+      expect(
+        await auth.login(
+          'cust-portal@masjid.id',
+          'rahasia12',
+          portalLogin: (email, _) async => {
+            'token': 'tok',
+            'user': {'id': 'u-99', 'name': 'Cust Portal', 'email': email, 'role': 'CUSTOMER'},
+          },
+        ),
+        isNull,
+      );
+      await auth.logout();
+      final errPortalDisabled = await auth.login(
+        'cust-portal@masjid.id',
+        'rahasia12',
+        portalLogin: (_, _) async {
+          throw const HttpException('Akun dinonaktifkan oleh Super Admin. Tidak dapat login.');
+        },
+      );
+      expect(errPortalDisabled, contains('nonaktif'));
+      // Setelah ditandai nonaktif dari Portal, mode luring juga ikut memblokir
+      expect(await auth.login('cust-portal@masjid.id', 'rahasia12'), isNotNull);
+    });
+  });
+
+  testWidgets('AccountManagerPage menampilkan Matikan User hanya untuk Super Admin bebas overflow', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    late AuthController auth;
+    await tester.runAsync(() async {
+      final prefs = await SharedPreferences.getInstance();
+      auth = AuthController(prefs);
+      await auth.init();
+      await auth.login(
+        'admin-cabang@masjid.id',
+        'rahasia12',
+        portalLogin: (email, _) async => {
+          'token': 'tok-prog',
+          'user': {'id': 'prog-1', 'name': 'Admin Biasa', 'email': email, 'role': 'PROGRAMMER'},
+        },
+      );
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(body: AccountManagerPage(auth: auth)),
+      ),
+    );
+    expect(find.text('Matikan User'), findsNothing);
+
+    await tester.runAsync(() async {
+      await auth.logout();
+      await auth.login(AuthController.superAdminEmail, 'admin1234');
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(body: AccountManagerPage(auth: auth)),
+      ),
+    );
+    expect(find.text('Matikan User'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('mengunci menu sebelum aktivasi lalu membuka RBAC sesudah aktivasi', (tester) async {

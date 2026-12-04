@@ -79,28 +79,42 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
   app.use(express.json({ limit: '4mb' }));
   const limiterAuth = buatPembatasLaju(25, 60_000);
 
-  const resolveActor = (req: Request): AuthActor | null => {
+  const resolveTokenState = (req: Request): { actor: AuthActor | null; disabled: boolean } => {
     const ciToken = req.header('X-CI-Token');
     const configuredCi = process.env.CI_PUBLISH_TOKEN;
     if (configuredCi && ciToken && ciToken === configuredCi) {
-      return { userId: 'ci-runner', email: 'ci@github-actions', role: 'SUPER_ADMIN' };
+      return {
+        actor: { userId: 'ci-runner', email: 'ci@github-actions', role: 'SUPER_ADMIN' },
+        disabled: false,
+      };
     }
     const authHeader = req.header('Authorization') || '';
     const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-    if (!token) return null;
+    if (!token) return { actor: null, disabled: false };
     const claims: TokenClaims | null = store.verifyToken(token);
-    if (!claims) return null;
+    if (!claims) return { actor: null, disabled: false };
     const user: StoredPortalUser | undefined = store.findUserById(claims.userId);
+    if (!user) return { actor: null, disabled: false };
+    if (user.disabled) return { actor: null, disabled: true };
     return {
-      userId: claims.userId,
-      email: user?.email ?? claims.email,
-      role: user?.role ?? claims.role,
+      actor: {
+        userId: user.id,
+        email: user.email,
+        role: user.role,
+      },
+      disabled: false,
     };
   };
 
+  const resolveActor = (req: Request): AuthActor | null => resolveTokenState(req).actor;
+
   const requireAuth = (allowedRoles?: PortalRole[]) => {
     return (req: Request, res: Response, next: NextFunction) => {
-      const actor = resolveActor(req);
+      const { actor, disabled } = resolveTokenState(req);
+      if (disabled) {
+        res.status(403).json({ error: 'Akun dinonaktifkan oleh Super Admin. Hubungi administrator.' });
+        return;
+      }
       if (!actor) {
         res.status(401).json({ error: 'Autentikasi diperlukan. Silakan login terlebih dahulu.' });
         return;
@@ -629,6 +643,10 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
     const user = store.verifyUserCredentials(email, password);
     if (!user) {
       res.status(401).json({ error: 'Email atau password salah' });
+      return;
+    }
+    if (user.disabled) {
+      res.status(403).json({ error: 'Akun dinonaktifkan oleh Super Admin. Tidak dapat login.' });
       return;
     }
     res.json({

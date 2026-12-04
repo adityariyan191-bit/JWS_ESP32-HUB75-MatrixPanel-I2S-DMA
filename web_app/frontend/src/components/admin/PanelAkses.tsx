@@ -1,18 +1,19 @@
 // Panel manajemen akun pengguna, kuota lisensi, serta override/pencabutan lisensi HMAC
 import { useState } from 'react';
 import type { DeviceLicense, LicenseTier, PortalRole, PortalUser } from '@jws/shared';
-import { KeyRound, Plus } from 'lucide-react';
+import { KeyRound, Plus, UserCheck, UserX } from 'lucide-react';
 import { portalApi } from '../../api';
 
 interface Props {
   token: string;
+  currentUserId?: string;
   users: PortalUser[];
   licenses: DeviceLicense[];
   onReload: () => Promise<void>;
   onToast: (pesan: string) => void;
 }
 
-export function PanelAkses({ token, users, licenses, onReload, onToast }: Props) {
+export function PanelAkses({ token, currentUserId, users, licenses, onReload, onToast }: Props) {
   const [newUserName, setNewUserName] = useState('');
   const [newUserEmail, setNewUserEmail] = useState('');
   const [newUserPw, setNewUserPw] = useState('');
@@ -108,51 +109,92 @@ export function PanelAkses({ token, users, licenses, onReload, onToast }: Props)
         </form>
         <hr style={{ borderColor: 'var(--border)', width: '100%' }} />
         <div className="stack">
-          {users.map((u) => (
-            <div key={u.id} className="stat-chip stack" style={{ gap: 8 }}>
-              <div className="row between">
-                <div>
-                  <strong>{u.name}</strong>
-                  <div className="muted mono" style={{ fontSize: '0.8rem' }}>
-                    {u.email}
+          {users.map((u) => {
+            const isProtected = u.id === 'usr-super-admin' || u.id === currentUserId;
+            const isDisabled = Boolean(u.disabled);
+            return (
+              <div
+                key={u.id}
+                className="stat-chip stack"
+                style={{ gap: 8, opacity: isDisabled ? 0.78 : 1 }}
+              >
+                <div className="row between">
+                  <div>
+                    <strong>{u.name}</strong>
+                    <div className="muted mono" style={{ fontSize: '0.8rem' }}>
+                      {u.email}
+                    </div>
+                  </div>
+                  <div className="row" style={{ gap: 6 }}>
+                    <span className="pill pill-info">{u.role}</span>
+                    <span className={`pill ${isDisabled ? 'pill-danger' : 'pill-success'}`}>
+                      {isDisabled ? 'NONAKTIF' : 'AKTIF'}
+                    </span>
                   </div>
                 </div>
-                <span className="pill pill-info">{u.role}</span>
-              </div>
-              <div className="row between">
-                <span className="muted" style={{ fontSize: '0.82rem' }}>
-                  Kuota Lisensi: <strong>{u.licenseQuota}</strong>
-                </span>
-                <div className="row">
-                  <button
-                    type="button"
-                    className="btn"
-                    disabled={u.licenseQuota <= 0}
-                    onClick={async () => {
-                      await portalApi.updateUser(token, u.id, {
-                        licenseQuota: Math.max(0, u.licenseQuota - 1),
-                      });
-                      await onReload();
-                    }}
-                  >
-                    -1 Kuota
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    onClick={async () => {
-                      await portalApi.updateUser(token, u.id, {
-                        licenseQuota: u.licenseQuota + 1,
-                      });
-                      await onReload();
-                    }}
-                  >
-                    +1 Kuota
-                  </button>
+                <div className="row between">
+                  <span className="muted" style={{ fontSize: '0.82rem' }}>
+                    Kuota Lisensi: <strong>{u.licenseQuota}</strong>
+                  </span>
+                  <div className="row">
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={u.licenseQuota <= 0}
+                      onClick={async () => {
+                        await portalApi.updateUser(token, u.id, {
+                          licenseQuota: Math.max(0, u.licenseQuota - 1),
+                        });
+                        await onReload();
+                      }}
+                    >
+                      -1 Kuota
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={async () => {
+                        await portalApi.updateUser(token, u.id, {
+                          licenseQuota: u.licenseQuota + 1,
+                        });
+                        await onReload();
+                      }}
+                    >
+                      +1 Kuota
+                    </button>
+                    <button
+                      type="button"
+                      className={`btn ${isDisabled ? 'btn-primary' : 'btn-danger'}`}
+                      disabled={isProtected}
+                      title={
+                        isProtected
+                          ? 'Akun Super Admin utama / sedang login tidak dapat dimatikan'
+                          : isDisabled
+                            ? 'Aktifkan kembali akun user'
+                            : 'Matikan user agar tidak dapat login'
+                      }
+                      onClick={async () => {
+                        try {
+                          await portalApi.updateUser(token, u.id, { disabled: !isDisabled });
+                          onToast(
+                            isDisabled
+                              ? `Akun ${u.email} diaktifkan kembali`
+                              : `Akun ${u.email} dinonaktifkan`,
+                          );
+                          await onReload();
+                        } catch (err) {
+                          onToast(err instanceof Error ? err.message : 'Gagal mengubah status akun');
+                        }
+                      }}
+                    >
+                      {isDisabled ? <UserCheck size={15} /> : <UserX size={15} />}
+                      {isDisabled ? 'Aktifkan User' : 'Matikan User'}
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 

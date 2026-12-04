@@ -351,6 +351,61 @@ test('API backend mendukung RBAC 3 peran, lisensi HMAC, alur DRAFT->PUBLISHED, d
     assert.equal(latestApkRes.status, 200);
     assert.ok(latestApkRes.headers.get('x-checksum-sha256'));
     assert.equal(Buffer.from(await latestApkRes.arrayBuffer()).toString(), 'FAKE-APK-ZIP');
+
+    // 7. Super Admin mematikan user -> login & token aktif langsung ditolak 403; role lain dilarang
+    const nonSuperDisable = await fetch(`${baseUrl}/api/admin/users/${custUser.id}`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${progToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ disabled: true }),
+    });
+    assert.equal(nonSuperDisable.status, 403);
+
+    const disableSelf = await fetch(`${baseUrl}/api/admin/users/usr-super-admin`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ disabled: true }),
+    });
+    assert.equal(disableSelf.status, 400);
+
+    const disableCust = await fetch(`${baseUrl}/api/admin/users/${custUser.id}`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ disabled: true }),
+    });
+    assert.equal(disableCust.status, 200);
+    const disableCustJson = (await disableCust.json()) as { user: { disabled?: boolean } };
+    assert.equal(disableCustJson.user.disabled, true);
+
+    const custMeBlocked = await fetch(`${baseUrl}/api/auth/me`, {
+      headers: { Authorization: `Bearer ${custToken}` },
+    });
+    assert.equal(custMeBlocked.status, 403);
+
+    const custDevBlocked = await fetch(`${baseUrl}/api/customer/devices`, {
+      headers: { Authorization: `Bearer ${custToken}` },
+    });
+    assert.equal(custDevBlocked.status, 403);
+
+    const custLoginBlocked = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'takmir@masjid.id', password: 'secret123' }),
+    });
+    assert.equal(custLoginBlocked.status, 403);
+
+    // Aktifkan kembali -> bisa login normal
+    const enableCust = await fetch(`${baseUrl}/api/admin/users/${custUser.id}`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ disabled: false }),
+    });
+    assert.equal(enableCust.status, 200);
+    const custLoginRestored = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'takmir@masjid.id', password: 'secret123' }),
+    });
+    assert.equal(custLoginRestored.status, 200);
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await fsp.rm(tmpDir, { recursive: true, force: true });

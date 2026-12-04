@@ -298,7 +298,11 @@ export const portalApi = {
       body: JSON.stringify(payload),
     }).then((r) => parseJson<{ user: PortalUser }>(r)),
 
-  updateUser: (token: string, id: string, payload: { role?: PortalRole; licenseQuota?: number }) =>
+  updateUser: (
+    token: string,
+    id: string,
+    payload: { role?: PortalRole; licenseQuota?: number; disabled?: boolean },
+  ) =>
     fetch(`/api/admin/users/${encodeURIComponent(id)}`, {
       method: 'PUT',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },

@@ -57,6 +57,10 @@ class AuthController extends ChangeNotifier {
   UserAccount? get currentUser => _currentUser;
   bool get isLoggedIn => _currentUser != null;
   bool get isAdmin => _currentUser?.role.isAdmin ?? false;
+  bool get isSuperAdmin =>
+      _currentUser != null &&
+      (_currentUser!.email.toLowerCase() == superAdminEmail.toLowerCase() ||
+          _currentUser!.isSuperAdminPortal);
   bool get canManageSystem => _currentUser?.role.canManageSystem ?? false;
   bool get canManageAccounts => _currentUser?.role.canManageAccounts ?? false;
   bool get canUploadFirmware => _currentUser?.role.canUploadFirmware ?? false;
@@ -201,10 +205,16 @@ class AuthController extends ChangeNotifier {
       _currentUser = null;
       return;
     }
-    _currentUser = _users.cast<UserAccount?>().firstWhere(
+    final restored = _users.cast<UserAccount?>().firstWhere(
           (u) => u?.id == uid,
           orElse: () => null,
         );
+    if (restored != null && restored.disabled) {
+      _currentUser = null;
+      _prefs.remove(_sessionKey);
+      return;
+    }
+    _currentUser = restored;
   }
 
   static String _generateSalt() {
@@ -246,7 +256,12 @@ class AuthController extends ChangeNotifier {
           (u) => u?.email.toLowerCase() == cleanEmail.toLowerCase(),
           orElse: () => null,
         );
-    if (user != null && _verifyPasswordHash(password, user)) {
+
+    final isPortalCached = user != null && user.id.startsWith('portal-');
+    if (user != null && !isPortalCached && _verifyPasswordHash(password, user)) {
+      if (user.disabled) {
+        return 'Akun dinonaktifkan oleh Super Admin. Tidak dapat login.';
+      }
       _currentUser = user;
       await _prefs.setString(_sessionKey, user.id);
       if (saveHistory) {
@@ -256,9 +271,8 @@ class AuthController extends ChangeNotifier {
       return null;
     }
 
-    // Jika akun Super@admin salah sandi atau mode hanya lokal, langsung tolak.
-    final bisaPortalFallback = portalLogin != null &&
-        (user == null || user.id.startsWith('portal-'));
+    // Akun Portal Web diverifikasi daring lebih dulu bila tersedia agar status nonaktif server langsung berlaku.
+    final bisaPortalFallback = portalLogin != null && (user == null || isPortalCached);
     if (bisaPortalFallback) {
       try {
         final res = await portalLogin(cleanEmail, password);
@@ -267,6 +281,10 @@ class AuthController extends ChangeNotifier {
             (portalUser['email'] ?? res['email'] ?? cleanEmail).toString().trim();
         final portalName = (portalUser['name'] ?? portalEmail).toString().trim();
         final portalRole = (portalUser['role'] ?? 'CUSTOMER').toString().toUpperCase();
+        final portalDisabled = portalUser['disabled'] == true;
+        if (portalDisabled) {
+          return 'Akun dinonaktifkan oleh Super Admin. Tidak dapat login.';
+        }
         final mappedRole =
             (portalRole == 'SUPER_ADMIN' || portalRole == 'PROGRAMMER')
                 ? UserRole.admin
@@ -280,6 +298,8 @@ class AuthController extends ChangeNotifier {
           passwordHash: hashPassword(password, salt),
           salt: salt,
           role: mappedRole,
+          disabled: false,
+          isSuperAdminPortal: portalRole == 'SUPER_ADMIN',
         );
         final idx = _users.indexWhere(
           (u) => u.email.toLowerCase() == portalEmail.toLowerCase(),
@@ -298,12 +318,42 @@ class AuthController extends ChangeNotifier {
         notifyListeners();
         return null;
       } on HttpException catch (e) {
+        if (user != null && e.message.toLowerCase().contains('nonaktif')) {
+          final idx = _users.indexWhere((u) => u.id == user.id);
+          if (idx >= 0 && !_users[idx].disabled) {
+            _users[idx] = _users[idx].copyWith(disabled: true);
+            await _saveUsers();
+          }
+        }
         return e.message;
       } catch (_) {
+        if (user != null && _verifyPasswordHash(password, user)) {
+          if (user.disabled) {
+            return 'Akun dinonaktifkan oleh Super Admin. Tidak dapat login.';
+          }
+          _currentUser = user;
+          await _prefs.setString(_sessionKey, user.id);
+          if (saveHistory) {
+            await _recordLoginHistory(user);
+          }
+          notifyListeners();
+          return null;
+        }
         if (user == null) {
           return 'Akun lokal tidak ditemukan. Pakai Super@admin (luring) atau pastikan HP online untuk akun Portal Web.';
         }
       }
+    } else if (isPortalCached && _verifyPasswordHash(password, user)) {
+      if (user.disabled) {
+        return 'Akun dinonaktifkan oleh Super Admin. Tidak dapat login.';
+      }
+      _currentUser = user;
+      await _prefs.setString(_sessionKey, user.id);
+      if (saveHistory) {
+        await _recordLoginHistory(user);
+      }
+      notifyListeners();
+      return null;
     }
 
     if (user == null) {
@@ -420,6 +470,26 @@ class AuthController extends ChangeNotifier {
     }
 
     _users.removeWhere((u) => u.id == id);
+    await _saveUsers();
+    notifyListeners();
+    return null;
+  }
+
+  /// Mematikan atau mengaktifkan kembali user lokal; hanya boleh oleh Super Admin.
+  Future<String?> setUserDisabled(String id, {required bool disabled}) async {
+    if (!isSuperAdmin) {
+      return 'Akses ditolak: fitur ini khusus Super Admin';
+    }
+    final idx = _users.indexWhere((u) => u.id == id);
+    if (idx < 0) return 'Akun tidak ditemukan';
+    final target = _users[idx];
+    if (disabled &&
+        (target.email.toLowerCase() == superAdminEmail.toLowerCase() ||
+            target.id == 'portal-usr-super-admin' ||
+            target.id == _currentUser?.id)) {
+      return 'Akun Super Admin utama atau akun yang sedang login tidak dapat dimatikan';
+    }
+    _users[idx] = target.copyWith(disabled: disabled);
     await _saveUsers();
     notifyListeners();
     return null;

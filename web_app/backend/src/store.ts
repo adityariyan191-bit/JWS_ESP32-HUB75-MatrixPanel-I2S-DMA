@@ -67,6 +67,7 @@ export function toPublicUser(user: StoredPortalUser): PortalUser {
     email: user.email,
     role: user.role,
     licenseQuota: user.licenseQuota,
+    disabled: Boolean(user.disabled),
     createdAt: user.createdAt,
   };
 }
@@ -113,6 +114,7 @@ export class PortalStore {
       email: params.email.trim().toLowerCase(),
       role: params.role,
       licenseQuota: params.licenseQuota,
+      disabled: false,
       salt,
       passwordHash: hashPasswordScrypt(params.password, salt),
       hashAlgo: 'scrypt',

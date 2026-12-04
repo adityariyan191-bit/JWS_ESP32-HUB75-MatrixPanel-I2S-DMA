@@ -11,6 +11,8 @@ export interface PortalUser {
   email: string;
   role: PortalRole;
   licenseQuota: number;
+  // Penanda akun dimatikan Super Admin agar tidak dapat login/memakai token aktif
+  disabled?: boolean;
   createdAt: string;
 }
 

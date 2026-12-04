@@ -429,7 +429,9 @@ class AccountManagerPage extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             ...users.map((u) {
-              final isSuper = u.email.toLowerCase() == AuthController.superAdminEmail.toLowerCase();
+              final isSuper =
+                  u.email.toLowerCase() == AuthController.superAdminEmail.toLowerCase() ||
+                  u.id == 'portal-usr-super-admin';
               final isSelf = u.id == auth.currentUser?.id;
               final roleColor = switch (u.role) {
                 UserRole.admin => context.statusColors.danger,
@@ -440,83 +442,133 @@ class AccountManagerPage extends StatelessWidget {
               return Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: Card(
-                  child: ListTile(
-                    leading: CircleAvatar(
-                      backgroundColor: roleColor.withValues(alpha: 0.16),
-                      child: Text(
-                        u.username.isNotEmpty ? u.username[0].toUpperCase() : '?',
-                        style: TextStyle(color: roleColor, fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                    title: Row(
-                      children: [
-                        Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ListTile(
+                        leading: CircleAvatar(
+                          backgroundColor: roleColor.withValues(alpha: 0.16),
                           child: Text(
-                            u.username,
-                            style: const TextStyle(fontWeight: FontWeight.w700),
+                            u.username.isNotEmpty ? u.username[0].toUpperCase() : '?',
+                            style: TextStyle(color: roleColor, fontWeight: FontWeight.w700),
                           ),
                         ),
-                        StatusPill(label: u.role.label, color: roleColor),
-                      ],
-                    ),
-                    subtitle: Text(
-                      '${u.email}${isSelf ? ' • (Sedang Aktif)' : ''}',
-                    ),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          tooltip: 'Edit Akun',
-                          icon: const Icon(Icons.edit_outlined),
-                          onPressed: () => _showEditDialog(context, u, isSuper),
-                        ),
-                        IconButton(
-                          tooltip: 'Hapus Akun',
-                          icon: Icon(
-                            Icons.delete_outline_rounded,
-                            color: (isSuper || isSelf)
-                                ? context.statusColors.textMuted
-                                : context.statusColors.danger,
-                          ),
-                          onPressed: () async {
-                            if (isSuper || isSelf) {
-                              final err = await auth.deleteUser(u.id);
-                              if (context.mounted && err != null) {
-                                showAppSnackBar(context, err, isError: true);
-                              }
-                              return;
-                            }
-                            final ok = await showDialog<bool>(
-                              context: context,
-                              builder: (ctx) => AlertDialog(
-                                title: const Text('Hapus Akun'),
-                                content: Text('Hapus akun "${u.username}" (${u.email})?'),
-                                actions: [
-                                  TextButton(
-                                    onPressed: () => Navigator.pop(ctx, false),
-                                    child: const Text('Batal'),
-                                  ),
-                                  FilledButton(
-                                    onPressed: () => Navigator.pop(ctx, true),
-                                    child: const Text('Hapus'),
-                                  ),
-                                ],
+                        title: Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              u.username,
+                              style: const TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                            StatusPill(label: u.role.label, color: roleColor),
+                            if (u.disabled)
+                              StatusPill(
+                                label: 'Nonaktif',
+                                color: context.statusColors.danger,
                               ),
-                            );
-                            if (ok == true) {
-                              final err = await auth.deleteUser(u.id);
-                              if (context.mounted) {
-                                if (err != null) {
-                                  showAppSnackBar(context, err, isError: true);
-                                } else {
-                                  showAppSnackBar(context, 'Akun dihapus', isSuccess: true);
-                                }
-                              }
-                            }
-                          },
+                          ],
                         ),
-                      ],
-                    ),
+                        subtitle: Text(
+                          '${u.email}${isSelf ? ' • (Sedang Aktif)' : ''}${u.disabled ? ' • Login Dimatikan' : ''}',
+                        ),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: 'Edit Akun',
+                              icon: const Icon(Icons.edit_outlined),
+                              onPressed: () => _showEditDialog(context, u, isSuper),
+                            ),
+                            IconButton(
+                              tooltip: 'Hapus Akun',
+                              icon: Icon(
+                                Icons.delete_outline_rounded,
+                                color: (isSuper || isSelf)
+                                    ? context.statusColors.textMuted
+                                    : context.statusColors.danger,
+                              ),
+                              onPressed: () async {
+                                if (isSuper || isSelf) {
+                                  final err = await auth.deleteUser(u.id);
+                                  if (context.mounted && err != null) {
+                                    showAppSnackBar(context, err, isError: true);
+                                  }
+                                  return;
+                                }
+                                final ok = await showDialog<bool>(
+                                  context: context,
+                                  builder: (ctx) => AlertDialog(
+                                    title: const Text('Hapus Akun'),
+                                    content: Text('Hapus akun "${u.username}" (${u.email})?'),
+                                    actions: [
+                                      TextButton(
+                                        onPressed: () => Navigator.pop(ctx, false),
+                                        child: const Text('Batal'),
+                                      ),
+                                      FilledButton(
+                                        onPressed: () => Navigator.pop(ctx, true),
+                                        child: const Text('Hapus'),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                                if (ok == true) {
+                                  final err = await auth.deleteUser(u.id);
+                                  if (context.mounted) {
+                                    if (err != null) {
+                                      showAppSnackBar(context, err, isError: true);
+                                    } else {
+                                      showAppSnackBar(context, 'Akun dihapus', isSuccess: true);
+                                    }
+                                  }
+                                }
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (auth.isSuperAdmin && !isSuper && !isSelf)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                          child: Wrap(
+                            alignment: WrapAlignment.end,
+                            children: [
+                              OutlinedButton.icon(
+                                onPressed: () async {
+                                  final err = await auth.setUserDisabled(
+                                    u.id,
+                                    disabled: !u.disabled,
+                                  );
+                                  if (!context.mounted) return;
+                                  if (err != null) {
+                                    showAppSnackBar(context, err, isError: true);
+                                  } else {
+                                    showAppSnackBar(
+                                      context,
+                                      u.disabled
+                                          ? 'Akun ${u.username} diaktifkan kembali'
+                                          : 'Akun ${u.username} dinonaktifkan',
+                                      isSuccess: true,
+                                    );
+                                  }
+                                },
+                                icon: Icon(
+                                  u.disabled
+                                      ? Icons.how_to_reg_outlined
+                                      : Icons.person_off_outlined,
+                                  size: 18,
+                                  color: u.disabled
+                                      ? context.statusColors.success
+                                      : context.statusColors.danger,
+                                ),
+                                label: Text(u.disabled ? 'Aktifkan User' : 'Matikan User'),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               );

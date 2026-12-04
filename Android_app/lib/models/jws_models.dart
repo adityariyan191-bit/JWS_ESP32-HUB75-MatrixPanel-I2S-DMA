@@ -28,6 +28,8 @@ class UserAccount {
   final String passwordHash;
   final String salt;
   final UserRole role;
+  final bool disabled;
+  final bool isSuperAdminPortal;
 
   const UserAccount({
     required this.id,
@@ -36,6 +38,8 @@ class UserAccount {
     required this.passwordHash,
     required this.salt,
     required this.role,
+    this.disabled = false,
+    this.isSuperAdminPortal = false,
   });
 
   UserAccount copyWith({
@@ -44,6 +48,8 @@ class UserAccount {
     String? passwordHash,
     String? salt,
     UserRole? role,
+    bool? disabled,
+    bool? isSuperAdminPortal,
   }) {
     return UserAccount(
       id: id,
@@ -52,6 +58,8 @@ class UserAccount {
       passwordHash: passwordHash ?? this.passwordHash,
       salt: salt ?? this.salt,
       role: role ?? this.role,
+      disabled: disabled ?? this.disabled,
+      isSuperAdminPortal: isSuperAdminPortal ?? this.isSuperAdminPortal,
     );
   }
 
@@ -62,6 +70,8 @@ class UserAccount {
         'passwordHash': passwordHash,
         'salt': salt,
         'role': role.label,
+        'disabled': disabled,
+        'isSuperAdminPortal': isSuperAdminPortal,
       };
 
   factory UserAccount.fromJson(Map<String, dynamic> json) => UserAccount(
@@ -71,6 +81,8 @@ class UserAccount {
         passwordHash: json['passwordHash']?.toString() ?? '',
         salt: json['salt']?.toString() ?? '',
         role: UserRole.fromString(json['role']?.toString() ?? 'Operator'),
+        disabled: json['disabled'] == true,
+        isSuperAdminPortal: json['isSuperAdminPortal'] == true,
       );
 }
 

@@ -446,6 +446,7 @@ export function AdminTab({
       {section === 'access' && (
         <PanelAkses
           token={token}
+          currentUserId={user?.id}
           users={users}
           licenses={licenses}
           onReload={loadAdminData}
