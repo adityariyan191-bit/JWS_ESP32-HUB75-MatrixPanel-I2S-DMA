@@ -388,20 +388,16 @@ __attribute__((noinline)) static void gambarTeksJam16(
   }
 }
 
-__attribute__((noinline)) static void gambarJamTumpuk5x7(
+// Jam 29x16: Jam HH (6x16) + 2 titik dua diamond + Menit 5x7 (atas) & Detik 5x7 (bawah) sesuai referensi 08:52/31
+__attribute__((noinline)) static void gambarJamTumpuk16(
     int16_t xLeft, uint8_t hh, uint8_t mm, uint8_t ss, uint16_t clrJam, uint16_t clrColon) {
-  const uint8_t dTop[4] = {(uint8_t)((hh / 10) % 10), (uint8_t)(hh % 10),
-                           (uint8_t)((mm / 10) % 10), (uint8_t)(mm % 10)};
-  const int16_t xTop[4] = {xLeft, (int16_t)(xLeft + 6), (int16_t)(xLeft + 15), (int16_t)(xLeft + 21)};
-  for (int i = 0; i < 4; i++) {
-    Disp->drawBitmap(xTop[i], 0, kBmpDigit5x7[dTop[i]], 8, 7, clrJam);
-  }
-  Disp->fillRect(xLeft + 12, 1, 2, 2, clrColon);
-  Disp->fillRect(xLeft + 12, 4, 2, 2, clrColon);
-  Disp->fillRect(xLeft + 12, 10, 2, 2, clrColon);
-  Disp->fillRect(xLeft + 12, 13, 2, 2, clrColon);
-  Disp->drawBitmap(xLeft + 15, 9, kBmpDigit5x7[(ss / 10) % 10], 8, 7, clrJam);
-  Disp->drawBitmap(xLeft + 21, 9, kBmpDigit5x7[ss % 10], 8, 7, clrJam);
+  Disp->drawBitmap(xLeft, 0, kBmpDigit16Rapat[(hh / 10) % 10], 8, 16, clrJam);
+  Disp->drawBitmap(xLeft + 7, 0, kBmpDigit16Rapat[hh % 10], 8, 16, clrJam);
+  gambarTitikDuaBitmap(xLeft + 15, 4, 11, false, clrColon);
+  Disp->drawBitmap(xLeft + 18, 0, kBmpDigit5x7[(mm / 10) % 10], 8, 7, clrJam);
+  Disp->drawBitmap(xLeft + 24, 0, kBmpDigit5x7[mm % 10], 8, 7, clrJam);
+  Disp->drawBitmap(xLeft + 18, 9, kBmpDigit5x7[(ss / 10) % 10], 8, 7, clrJam);
+  Disp->drawBitmap(xLeft + 24, 9, kBmpDigit5x7[ss % 10], 8, 7, clrJam);
 }
 
 static void gambarJamMerah(
@@ -1114,9 +1110,14 @@ static void gambarModeMinimalisMalam(uint16_t W, uint16_t H) {
               ? clrSorotMalam
               : resolveWarnaElemen(WARNA_JADWAL, hijauRedup));
     }
-    // Masker area kiri sebelum menggambar jam merah agar teks geser panjang tidak masuk ke jam
+    // Masker area kiri sebelum menggambar jam besar+menit/detik agar teks geser tidak menabrak
     Disp->fillRect(0, 0, sx - 1, yGaris, HITAM);
-    gambarJamMerah(1, now.Hour(), now.Minute(), true, true);
+    const uint16_t clrJamMalam = resolveWarnaElemen(WARNA_JAM, MERAH);
+    const uint16_t clrTitikMalam = (now.Second() % 2 == 0)
+        ? HITAM
+        : ((gTemaWarna.el[WARNA_SOROT].mode != 0) ? resolveWarnaElemen(WARNA_SOROT, clrJamMalam, 64U)
+                                                  : clrJamMalam);
+    gambarJamTumpuk16(1, now.Hour(), now.Minute(), now.Second(), clrJamMalam, clrTitikMalam);
 
     Disp->drawFastHLine(margin, yGaris, cw, resolveWarnaElemen(WARNA_TANGGAL, Disp->color565(0, 38, 65)));
     Disp->fillRect(
@@ -1470,7 +1471,7 @@ __attribute__((noinline)) static void gambarJamStrip16(int16_t maskW, uint16_t H
       (gTemaWarna.el[WARNA_SOROT].mode != 0) ? resolveWarnaElemen(WARNA_SOROT, clrJam, 64U) : clrJam;
   const uint16_t warnaTitik = (now.Second() % 2 == 0) ? HITAM : clrTitikNyala;
   if (modeEfektif == 2 || modeEfektif == 4 || modeEfektif == 8) {
-    gambarJamTumpuk5x7(1, now.Hour(), now.Minute(), now.Second(), clrJam, warnaTitik);
+    gambarJamTumpuk16(1, now.Hour(), now.Minute(), now.Second(), clrJam, warnaTitik);
   } else {
     char jamBuf[6];
     snprintf(jamBuf, sizeof(jamBuf), "%02u:%02u", now.Hour() % 100, now.Minute() % 100);
@@ -1563,7 +1564,7 @@ void informasi(int address, int style_addr, int DrawAdd) {
   const int16_t cwTengah = (int16_t)(areaRight - areaLeft);
   if (strip16) {
     if (modeEfektif == 2 || modeEfektif == 4 || modeEfektif == 8) {
-      areaLeft = 30;
+      areaLeft = 31;
     } else {
       char jamBuf[6];
       snprintf(jamBuf, sizeof(jamBuf), "%02u:%02u", now.Hour() % 100, now.Minute() % 100);
