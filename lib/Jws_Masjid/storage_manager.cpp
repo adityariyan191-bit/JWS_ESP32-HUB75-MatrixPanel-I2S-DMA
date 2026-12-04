@@ -245,9 +245,10 @@ void loadHardwareConfig(uint8_t &pcbOut, pin_config_t &pinsOut) {
   if (gLittleFsMounted && LittleFS.exists(JWS_CONFIG_PATH)) {
     File f = LittleFS.open(JWS_CONFIG_PATH, FILE_READ);
     if (f) {
+      String raw = f.readString();
+      f.close();
       DynamicJsonDocument doc(6144);
-      if (deserializeJson(doc, f) == DeserializationError::Ok) {
-        f.close();
+      if (deserializeJson(doc, raw) == DeserializationError::Ok) {
         bool punyaPinEksplisit = doc["pins"].is<JsonObjectConst>();
         int jsonPcb = doc["pcb_config"] | 0;
         bool adaSettingEksplisit =
@@ -261,8 +262,6 @@ void loadHardwareConfig(uint8_t &pcbOut, pin_config_t &pinsOut) {
           saveHardwareConfig(pcbOut, pinsOut, false);
           return;
         }
-      } else {
-        f.close();
       }
     }
   }

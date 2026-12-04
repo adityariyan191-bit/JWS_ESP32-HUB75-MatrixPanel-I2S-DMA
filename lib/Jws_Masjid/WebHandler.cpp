@@ -24,9 +24,13 @@ static void beepFeedback(int ms = 100) {
   picuBeepBuzzer(1, (uint16_t)ms);
 }
 
+__attribute__((noinline)) static void kirimJsonStr(int code, const char *json) {
+  serverHTTP.send(code, "application/json", json);
+}
+
 static bool requireActivatedDevice() {
   if (licenseManager.isActivated()) return true;
-  serverHTTP.send(403, "application/json", "{\"error\":\"Device Not Licensed\"}");
+  kirimJsonStr(403, "{\"error\":\"Device Not Licensed\"}");
   return false;
 }
 
@@ -34,7 +38,7 @@ static bool requireActivatedDevice() {
 static void kirimJsonDoc(int code, DynamicJsonDocument &doc) {
   String out;
   serializeJson(doc, out);
-  serverHTTP.send(code, "application/json", out);
+  kirimJsonStr(code, out.c_str());
 }
 
 static void kirimJsonError(int code, const String &msg, const char *cadangan) {
@@ -183,7 +187,7 @@ void handlePostSettings() {
   bool ignoredRestart = false;
   applyJsonSettingsPatch(doc.as<JsonObjectConst>(), false, true, ignoredRestart);
   beepFeedback();
-  serverHTTP.send(200, "application/json", "{\"status\":\"success\"}");
+  kirimJsonStr(200, "{\"status\":\"success\"}");
 }
 
 static void jalankanPatchSistem(
@@ -332,7 +336,7 @@ void handleOTAUpdate() {
 void handleOTADone() {
   if (gHttpOtaRejectedLicense) {
     gHttpOtaDecoder.abort();
-    serverHTTP.send(403, "application/json", "{\"error\":\"Device Not Licensed\"}");
+    kirimJsonStr(403, "{\"error\":\"Device Not Licensed\"}");
     return;
   }
   if (gHttpOtaDecoder.hasFailed() || gHttpOtaErr.length() > 0) {
@@ -376,7 +380,7 @@ void handlePostAudio() {
   saveJwsConfigToLittleFs();
   myDFPlayer.volume(PrmAudio.vol);
   beepFeedback();
-  serverHTTP.send(200, "application/json", "{\"status\":\"ok\"}");
+  kirimJsonStr(200, "{\"status\":\"ok\"}");
 }
 
 void handleManualPlay() {
@@ -386,13 +390,13 @@ void handleManualPlay() {
     deserializeJson(doc, serverHTTP.arg("plain"));
     int trk = doc["track"] | 1;
     audioMulaiTrack((uint8_t)constrain(trk, 1, 99), AUDIO_MANUAL);
-    serverHTTP.send(200, "application/json", "{\"status\":\"playing\"}");
+    kirimJsonStr(200, "{\"status\":\"playing\"}");
   }
 }
 
 void handleManualStop() {
   audioHentikan(true);
-  serverHTTP.send(200, "application/json", "{\"status\":\"stopped\"}");
+  kirimJsonStr(200, "{\"status\":\"stopped\"}");
 }
 
 void handleSetVolume() {
@@ -405,7 +409,7 @@ void handleSetVolume() {
     myDFPlayer.volume(PrmAudio.vol);
     EEPROM.put(1100, PrmAudio);
     EEPROM.commit();
-    serverHTTP.send(200, "application/json", "{\"status\":\"ok\"}");
+    kirimJsonStr(200, "{\"status\":\"ok\"}");
   }
 }
 
@@ -438,7 +442,7 @@ void handlePostCloudConfig() {
       hasUrl,
       hasAuto);
   beepFeedback();
-  serverHTTP.send(200, "application/json", "{\"status\":\"ok\"}");
+  kirimJsonStr(200, "{\"status\":\"ok\"}");
 }
 
 void handleCloudOtaTrigger() {
