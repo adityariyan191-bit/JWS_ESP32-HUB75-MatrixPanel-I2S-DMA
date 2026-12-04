@@ -76,6 +76,7 @@ flowchart LR
 | `1100..1159` | `AudioConfig PrmAudio` | Konfigurasi `q/t/a/i` 5 sholat, alarm (`al_*`), jadwal (`sc_*`), volume (`vol`) |
 | `1200..1303` | `sta_ssid` (1200) & `sta_pw` (1240) | Kredensial router WiFi Bridge/STA |
 | `1350..1512` | `cloud_url` (1350, 128 B), `device_id` (1480, 32 B), `auto_ota` (1512, 1 B) | Konfigurasi Cloud OTA & Device Sync |
+| `1700..1760` | `TemaWarnaPanel` (`magic 0xB7` + `el[10]`) | Tema warna elemen teks/jam/jadwal & ikon bitmap (mode Bawaan/Statik/Auto RGB + `delayMs`) |
 
 ---
 

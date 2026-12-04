@@ -253,7 +253,7 @@ void handleGetSettings() {
 
 void handlePostSettings() {
   if (!requireActivatedDevice()) return;
-  DynamicJsonDocument doc(4096);
+  DynamicJsonDocument doc(6144);
   if (!bacaBodyJsonDoc(doc)) return;
 
   bool ignoredRestart = false;

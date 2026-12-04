@@ -385,6 +385,55 @@ void loadAudioExtFromEeprom() {
   }
 }
 
+static const char *const kTemaWarnaKeys[JUMLAH_WARNA_TEMA] = {
+    "jam", "lbl", "jdw", "tgl", "srt", "tks", "b_kiri", "b_knan", "b_frm", "b_ikn"};
+
+void saveTemaWarnaToEeprom(bool commitNow) {
+  gTemaWarna.magic = 0xB7;
+  EEPROM.put(1700, gTemaWarna);
+  if (commitNow) EEPROM.commit();
+}
+
+void loadTemaWarnaFromEeprom() {
+  TemaWarnaPanel baca;
+  EEPROM.get(1700, baca);
+  if (baca.magic != 0xB7) {
+    setDefaultTemaWarna();
+    saveTemaWarnaToEeprom(true);
+    return;
+  }
+  for (uint8_t i = 0; i < JUMLAH_WARNA_TEMA; i++) {
+    if (baca.el[i].mode > 2) baca.el[i].mode = 0;
+    if (baca.el[i].delayMs < 10 || baca.el[i].delayMs > 10000) baca.el[i].delayMs = 40;
+    baca.el[i].res = 0;
+  }
+  gTemaWarna = baca;
+}
+
+void populateTemaWarnaJson(JsonObject obj) {
+  for (uint8_t i = 0; i < JUMLAH_WARNA_TEMA; i++) {
+    JsonObject el = obj.createNestedObject(kTemaWarnaKeys[i]);
+    el["m"] = gTemaWarna.el[i].mode;
+    el["c"] = gTemaWarna.el[i].color;
+    el["d"] = gTemaWarna.el[i].delayMs;
+  }
+}
+
+void applyTemaWarnaJson(JsonObjectConst obj) {
+  for (uint8_t i = 0; i < JUMLAH_WARNA_TEMA; i++) {
+    JsonObjectConst el = obj[kTemaWarnaKeys[i]];
+    if (el.isNull()) continue;
+    const int m = el["m"] | -1;
+    if (m >= 0 && m <= 2) gTemaWarna.el[i].mode = (uint8_t)m;
+    const long c = el["c"] | -1L;
+    if (c >= 0L) gTemaWarna.el[i].color = (uint16_t)c;
+    const int d = el["d"] | -1;
+    if (d >= 0) gTemaWarna.el[i].delayMs = (uint16_t)constrain(d, 10, 10000);
+    gTemaWarna.el[i].res = 0;
+  }
+  gTemaWarna.magic = 0xB7;
+}
+
 void populateAudioJson(JsonObject obj) {
   char k[12];
   for (int i = 0; i < 5; i++) {
@@ -931,6 +980,7 @@ void populateJwsConfigJson(DynamicJsonDocument &doc, bool includeNetwork) {
   }
   pinsKeJson(ACTIVE_PIN, doc.createNestedObject("pins"));
   populateAudioJson(doc.createNestedObject("audio"));
+  populateTemaWarnaJson(doc.createNestedObject("tema_warna"));
 }
 
 bool saveJwsConfigToLittleFs() {
@@ -942,7 +992,7 @@ bool saveJwsConfigToLittleFs() {
   if (!f) return false;
   // Serialisasi lewat String tunggal agar template Writer<fs::File> tidak terduplikasi di Flash
   String out;
-  out.reserve(2800);
+  out.reserve(3500);
   serializeJson(doc, out);
   size_t written = (out.length() > 0) ? f.print(out) : 0;
   f.close();
@@ -1102,6 +1152,10 @@ bool applyJsonSettingsPatch(
     EEPROM.put(1100, PrmAudio);
     saveAudioExtToEeprom(false);
     sholatCal();
+  }
+  if (doc["tema_warna"].is<JsonObjectConst>()) {
+    applyTemaWarnaJson(doc["tema_warna"].as<JsonObjectConst>());
+    saveTemaWarnaToEeprom(false);
   }
 
   bool apSsidDiubahEksplisit = false;
@@ -1279,6 +1333,8 @@ void loadDefaultConfig() {
   EEPROM.write(975, 0xA5);
   setDefaultAudioExt();
   saveAudioExtToEeprom(false);
+  setDefaultTemaWarna();
+  saveTemaWarnaToEeprom(false);
   EEPROM.commit();
   SavePrm();
   WifiCreds wc;
@@ -1310,6 +1366,7 @@ bool loadJwsConfig() {
       setAutoModeCycleSeconds(autoSec);
     }
     loadAudioExtFromEeprom();
+    loadTemaWarnaFromEeprom();
     return saveJwsConfigToLittleFs();
   }
 
@@ -1329,6 +1386,7 @@ bool loadJwsConfig() {
     return false;
   }
 
+  loadTemaWarnaFromEeprom();
   bool ignored = false;
   applyJsonSettingsPatch(doc.as<JsonVariantConst>(), false, false, ignored);
   // Tandai header EEPROM terinisialisasi agar SavePrm() tidak menimpa data /jws_config.json setelah NVS dihapus
@@ -1360,7 +1418,8 @@ bool loadJwsConfig() {
   const float jLon = doc["longitude"] | NAN;
   const int jIkh = doc["ihyati"] | 2;
   if (!isfinite(jLat) || !isfinite(jLon) || jIkh < 0 || jIkh > 15 ||
-      (fabsf(jLat) < 0.0001f && fabsf(jLon) < 0.0001f)) {
+      (fabsf(jLat) < 0.0001f && fabsf(jLon) < 0.0001f) ||
+      !doc.containsKey("tema_warna")) {
     perluSimpanLittleFs = true;
   }
   if (perluSimpanLittleFs) {

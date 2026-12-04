@@ -161,6 +161,17 @@ class JwsProtocol {
     required int endMinute,
   }) =>
       'YNM|${enabled ? 1 : 0}|${startHour.clamp(0, 23)}|${startMinute.clamp(0, 59)}|${endHour.clamp(0, 23)}|${endMinute.clamp(0, 59)}';
+
+  /// Mengatur tema warna panel: idx `0..9` (`'ALL'` semua, `'ICN'` khusus bitmap).
+  static String setTemaWarnaElement({
+    required String target,
+    required int mode,
+    required int color565,
+    required int delayMs,
+  }) =>
+      'YTW|$target|${mode.clamp(0, 2)}|${color565.clamp(0, 0xFFFF)}|${delayMs.clamp(10, 10000)}';
+
+  static const String resetTemaWarna = 'YTW|RST';
   static String setBuzzer(bool enabled) => 'YBZ${enabled ? 1 : 0}';
   static String beepTest([int count = 1]) => 'ZBB${count.clamp(1, 9)}';
   static const String togglePower = 'ZPO';

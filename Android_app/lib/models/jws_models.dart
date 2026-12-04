@@ -942,6 +942,237 @@ class JwsDisplayModeOption {
   ];
 }
 
+class ElemenWarnaDef {
+  final int id;
+  final String key;
+  final String label;
+  final String subtitle;
+  final int defaultColor565;
+  final bool isBitmap;
+
+  const ElemenWarnaDef({
+    required this.id,
+    required this.key,
+    required this.label,
+    required this.subtitle,
+    required this.defaultColor565,
+    required this.isBitmap,
+  });
+
+  ElemenWarnaConfig get defaultConfig => ElemenWarnaConfig(
+        mode: 0,
+        color565: defaultColor565,
+        delayMs: 40,
+      );
+}
+
+class ElemenWarnaConfig {
+  /// 0 = Bawaan Mode, 1 = Statik RGB565, 2 = Auto RGB berdasar delayMs.
+  final int mode;
+  final int color565;
+  final int delayMs;
+
+  const ElemenWarnaConfig({
+    this.mode = 0,
+    this.color565 = 0xFFE0,
+    this.delayMs = 40,
+  });
+
+  Color get color => MessageStyle.rgb565ToColor(color565);
+
+  String get modeLabel {
+    switch (mode) {
+      case 1:
+        return 'Statik';
+      case 2:
+        return 'Auto RGB';
+      default:
+        return 'Bawaan Mode';
+    }
+  }
+
+  ElemenWarnaConfig copyWith({
+    int? mode,
+    int? color565,
+    int? delayMs,
+  }) {
+    return ElemenWarnaConfig(
+      mode: (mode ?? this.mode).clamp(0, 2),
+      color565: (color565 ?? this.color565) & 0xFFFF,
+      delayMs: (delayMs ?? this.delayMs).clamp(10, 10000),
+    );
+  }
+
+  factory ElemenWarnaConfig.fromJson(
+    Map<String, dynamic>? json, {
+    required int fallbackColor565,
+  }) {
+    if (json == null) {
+      return ElemenWarnaConfig(color565: fallbackColor565);
+    }
+    return ElemenWarnaConfig(
+      mode: ((json['m'] as num?)?.toInt() ?? 0).clamp(0, 2),
+      color565: ((json['c'] as num?)?.toInt() ?? fallbackColor565) & 0xFFFF,
+      delayMs: ((json['d'] as num?)?.toInt() ?? 40).clamp(10, 10000),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'm': mode.clamp(0, 2),
+        'c': color565 & 0xFFFF,
+        'd': delayMs.clamp(10, 10000),
+      };
+}
+
+class TemaWarnaPanel {
+  final Map<String, ElemenWarnaConfig> items;
+
+  const TemaWarnaPanel({this.items = const {}});
+
+  static const List<ElemenWarnaDef> presets = [
+    ElemenWarnaDef(
+      id: 0,
+      key: 'jam',
+      label: 'Jam Utama',
+      subtitle: 'Angka jam besar, titik dua berkedip & detik',
+      defaultColor565: 0xF800,
+      isBitmap: false,
+    ),
+    ElemenWarnaDef(
+      id: 1,
+      key: 'lbl',
+      label: 'Label Sholat & Judul',
+      subtitle: 'Nama waktu sholat (Subuh..Isya) & judul daftar',
+      defaultColor565: 0x07FF,
+      isBitmap: false,
+    ),
+    ElemenWarnaDef(
+      id: 2,
+      key: 'jdw',
+      label: 'Jam Sholat & Daftar',
+      subtitle: 'Angka jadwal 5 waktu & isi laporan masjid',
+      defaultColor565: 0xFFFF,
+      isBitmap: false,
+    ),
+    ElemenWarnaDef(
+      id: 3,
+      key: 'tgl',
+      label: 'Tanggal & Garis Progres',
+      subtitle: 'Tanggal Masehi/Hijriah, Pasaran Jawa & progres waktu',
+      defaultColor565: 0x07E0,
+      isBitmap: false,
+    ),
+    ElemenWarnaDef(
+      id: 4,
+      key: 'srt',
+      label: 'Penanda & Sorot Aktif',
+      subtitle: 'Waktu sholat berikutnya, hitungan mundur & aksen aktif',
+      defaultColor565: 0xFFE0,
+      isBitmap: false,
+    ),
+    ElemenWarnaDef(
+      id: 5,
+      key: 'tks',
+      label: 'Teks Berjalan & Pengumuman',
+      subtitle: 'Running text, teks sholat/Jum\'at & efek Pelangi',
+      defaultColor565: 0xFFE0,
+      isBitmap: false,
+    ),
+    ElemenWarnaDef(
+      id: 6,
+      key: 'b_kiri',
+      label: 'Ikon Kaligrafi Kiri',
+      subtitle: 'Bitmap Muhammad SAW (Organik, Kufi Emas & Kufi Murabba)',
+      defaultColor565: 0x07E0,
+      isBitmap: true,
+    ),
+    ElemenWarnaDef(
+      id: 7,
+      key: 'b_knan',
+      label: 'Ikon Kaligrafi Kanan',
+      subtitle: 'Bitmap Lafadz Allah (Organik, Kufi Emas & Kufi Murabba)',
+      defaultColor565: 0x07E0,
+      isBitmap: true,
+    ),
+    ElemenWarnaDef(
+      id: 8,
+      key: 'b_frm',
+      label: 'Ornamen Bingkai Bitmap',
+      subtitle: 'Bingkai sisi kaligrafi & bingkai Mode 7',
+      defaultColor565: 0x07FF,
+      isBitmap: true,
+    ),
+    ElemenWarnaDef(
+      id: 9,
+      key: 'b_ikn',
+      label: 'Ikon Bitmap Muadzin',
+      subtitle: 'Ikon Muadzin 32x32 saat tampil layar Adzan, Iqomah & Imsak',
+      defaultColor565: 0x07E0,
+      isBitmap: true,
+    ),
+  ];
+
+  static ElemenWarnaDef presetForKey(String key) => presets.firstWhere(
+        (p) => p.key == key,
+        orElse: () => presets.first,
+      );
+
+  ElemenWarnaConfig element(String key) =>
+      items[key] ?? presetForKey(key).defaultConfig;
+
+  bool get hasAutoRgb => presets.any((p) => element(p.key).mode == 2);
+  bool get hasCustomColor => presets.any((p) => element(p.key).mode != 0);
+
+  TemaWarnaPanel copyWithElement(String key, ElemenWarnaConfig config) {
+    final next = <String, ElemenWarnaConfig>{
+      for (final p in presets) p.key: element(p.key),
+    };
+    next[key] = config;
+    return TemaWarnaPanel(items: Map.unmodifiable(next));
+  }
+
+  TemaWarnaPanel applyBatch({
+    required bool bitmapOnly,
+    required int mode,
+    int? color565,
+    int? delayMs,
+  }) {
+    final next = <String, ElemenWarnaConfig>{};
+    for (final p in presets) {
+      final cur = element(p.key);
+      if (bitmapOnly && !p.isBitmap) {
+        next[p.key] = cur;
+      } else {
+        next[p.key] = cur.copyWith(
+          mode: mode,
+          color565: color565 ?? cur.color565,
+          delayMs: delayMs ?? cur.delayMs,
+        );
+      }
+    }
+    return TemaWarnaPanel(items: Map.unmodifiable(next));
+  }
+
+  TemaWarnaPanel resetDefaults() => const TemaWarnaPanel();
+
+  factory TemaWarnaPanel.fromJson(Map<String, dynamic>? json) {
+    if (json == null || json.isEmpty) return const TemaWarnaPanel();
+    final map = <String, ElemenWarnaConfig>{};
+    for (final p in presets) {
+      final raw = json[p.key];
+      map[p.key] = ElemenWarnaConfig.fromJson(
+        raw is Map ? raw.cast<String, dynamic>() : null,
+        fallbackColor565: p.defaultColor565,
+      );
+    }
+    return TemaWarnaPanel(items: Map.unmodifiable(map));
+  }
+
+  Map<String, dynamic> toJson() => {
+        for (final p in presets) p.key: element(p.key).toJson(),
+      };
+}
+
 class JwsSettings {
   final double latitude;
   final double longitude;
@@ -985,6 +1216,7 @@ class JwsSettings {
   final int panelCount;
   final int panelScan; // 0..3
   final int panelDriver; // 0..3
+  final TemaWarnaPanel temaWarna;
 
   const JwsSettings({
     this.latitude = -6.1751,
@@ -1029,6 +1261,7 @@ class JwsSettings {
     this.panelCount = 2,
     this.panelScan = 0,
     this.panelDriver = 0,
+    this.temaWarna = const TemaWarnaPanel(),
   });
 
   JwsSettings copyWith({
@@ -1074,6 +1307,7 @@ class JwsSettings {
     int? panelCount,
     int? panelScan,
     int? panelDriver,
+    TemaWarnaPanel? temaWarna,
   }) {
     return JwsSettings(
       latitude: latitude ?? this.latitude,
@@ -1118,6 +1352,7 @@ class JwsSettings {
       panelCount: panelCount ?? this.panelCount,
       panelScan: panelScan ?? this.panelScan,
       panelDriver: panelDriver ?? this.panelDriver,
+      temaWarna: temaWarna ?? this.temaWarna,
     );
   }
 
@@ -1190,6 +1425,9 @@ class JwsSettings {
       panelCount: ((json['panel_count'] as num?)?.toInt() ?? 2).clamp(1, 16),
       panelScan: ((json['panel_scan'] as num?)?.toInt() ?? 0).clamp(0, 3),
       panelDriver: ((json['panel_driver'] as num?)?.toInt() ?? 0).clamp(0, 3),
+      temaWarna: TemaWarnaPanel.fromJson(
+        (json['tema_warna'] as Map?)?.cast<String, dynamic>(),
+      ),
     );
   }
 
@@ -1248,6 +1486,7 @@ class JwsSettings {
     for (final jSlot in JumatPasaranSlot.presets) {
       map[jSlot.key] = jumatPasaranSchedules[jSlot.key] ?? '';
     }
+    map['tema_warna'] = temaWarna.toJson();
     if (audio != null) map['audio'] = audio.toJson();
     if (staSsid != null && staSsid.trim().isNotEmpty) {
       map['sta_ssid'] = staSsid.trim();

@@ -35,10 +35,10 @@ void SerialWifi() {
 
   bool solved = false;
 
-  // 1. Tangani Perintah Deskriptif (SAVE_*, VOL, PLAY, STOP, YNM, YAD, YJQ)
+  // 1. Tangani Perintah Deskriptif (SAVE_*, VOL, PLAY, STOP, YNM, YAD, YJQ, YTW)
   if (cmd.startsWith("SAVE_") || cmd.startsWith("VOL") || cmd.startsWith("PLAY") ||
       cmd.startsWith("STOP") || cmd.startsWith("YNM") || cmd.startsWith("YAD") ||
-      cmd.startsWith("YJQ")) {
+      cmd.startsWith("YJQ") || cmd.startsWith("YTW")) {
     solved = true;
     
     // Pemecah token sederhana
@@ -178,6 +178,32 @@ void SerialWifi() {
             PrmAudioExt.jf_loop = (uint8_t)(tokens[10].toInt() == 1 ? 1 : 0);
             saveAudioExtToEeprom(false);
             resetJumatManualStop();
+        }
+    }
+    else if (action == "YTW") {
+        // Format: YTW|RST | YTW|ALL|<mode>|<clr565>|<delayMs> | YTW|ICN|<...> | YTW|<idx>|<...>
+        if (tokenCount >= 2 && tokens[1] == "RST") {
+            setDefaultTemaWarna();
+            saveTemaWarnaToEeprom(false);
+        } else if (tokenCount >= 5) {
+            int sIdx = -1, eIdx = -1;
+            if (tokens[1] == "ALL") {
+                sIdx = 0; eIdx = JUMLAH_WARNA_TEMA - 1;
+            } else if (tokens[1] == "ICN") {
+                sIdx = WARNA_BMP_KIRI; eIdx = JUMLAH_WARNA_TEMA - 1;
+            } else {
+                const int idx = tokens[1].toInt();
+                if (idx >= 0 && idx < JUMLAH_WARNA_TEMA) sIdx = eIdx = idx;
+            }
+            if (sIdx >= 0) {
+                const uint8_t m = (uint8_t)constrain((int)tokens[2].toInt(), 0, 2);
+                const uint16_t c = (uint16_t)tokens[3].toInt();
+                const uint16_t d = (uint16_t)constrain((int)tokens[4].toInt(), 10, 10000);
+                for (int k = sIdx; k <= eIdx; k++) {
+                    gTemaWarna.el[k] = {m, c, d, 0};
+                }
+                saveTemaWarnaToEeprom(false);
+            }
         }
     }
 

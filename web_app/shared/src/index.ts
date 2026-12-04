@@ -70,6 +70,7 @@ export interface PendingJwsConfig {
   cloud_url?: string;
   auto_ota?: number;
   audio?: Record<string, number>;
+  tema_warna?: Record<string, { m: number; c: number; d: number }>;
   configVersion: number;
   updatedAt: string;
 }

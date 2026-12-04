@@ -44,6 +44,10 @@ void loadAudioExtFromEeprom();
 void saveAudioExtToEeprom(bool commitNow = true);
 void populateAudioJson(JsonObject obj);
 void applyAudioJson(JsonObjectConst obj);
+void loadTemaWarnaFromEeprom();
+void saveTemaWarnaToEeprom(bool commitNow = true);
+void populateTemaWarnaJson(JsonObject obj);
+void applyTemaWarnaJson(JsonObjectConst obj);
 
 void loadDefaultConfig();
 bool loadJwsConfig();

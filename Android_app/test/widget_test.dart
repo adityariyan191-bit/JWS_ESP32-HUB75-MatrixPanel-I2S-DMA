@@ -19,6 +19,7 @@ import 'package:jws_al_barokah/pages/dashboard_page.dart';
 import 'package:jws_al_barokah/pages/firmware_page.dart';
 import 'package:jws_al_barokah/pages/pesan_page.dart';
 import 'package:jws_al_barokah/pages/sistem_page.dart';
+import 'package:jws_al_barokah/pages/tema_warna_page.dart';
 import 'package:jws_al_barokah/pages/waktu_page.dart';
 import 'package:jws_al_barokah/pages/wifi_page.dart';
 import 'package:jws_al_barokah/widgets/display_mode_card.dart';
@@ -1431,6 +1432,172 @@ void main() {
     expect(find.text('Identitas & Cloud'), findsNothing);
     expect(find.textContaining('hanya dapat diubah oleh Admin atau Manager'), findsOneWidget);
   });
+
+  group('TemaWarnaPanel & SubHalamanTemaWarna', () {
+    test('serialisasi JSON, batch ikon bitmap & protokol TCP YTW selaras kontrak', () {
+      const awal = TemaWarnaPanel();
+      expect(awal.hasCustomColor, isFalse);
+
+      final hanyaIkonAuto = awal.applyBatch(
+        bitmapOnly: true,
+        mode: 2,
+        delayMs: 500,
+      );
+      expect(hanyaIkonAuto.element('jam').mode, 0);
+      expect(hanyaIkonAuto.element('b_kiri').mode, 2);
+      expect(hanyaIkonAuto.element('b_knan').mode, 2);
+      expect(hanyaIkonAuto.element('b_frm').mode, 2);
+      expect(hanyaIkonAuto.element('b_ikn').mode, 2);
+      expect(hanyaIkonAuto.element('b_ikn').delayMs, 500);
+
+      final settings = const JwsSettings().copyWith(
+        temaWarna: hanyaIkonAuto.copyWithElement(
+          'jam',
+          const ElemenWarnaConfig(mode: 1, color565: 0x07FF, delayMs: 40),
+        ),
+      );
+      final jsonCfg = settings.toConfigJson();
+      final decoded = JwsSettings.fromJson(jsonCfg);
+      expect(decoded.temaWarna.element('jam').mode, 1);
+      expect(decoded.temaWarna.element('jam').color565, 0x07FF);
+      expect(decoded.temaWarna.element('b_ikn').mode, 2);
+      expect(decoded.temaWarna.element('b_ikn').delayMs, 500);
+
+      expect(
+        JwsProtocol.setTemaWarnaElement(
+          target: 'ICN',
+          mode: 2,
+          color565: 0x07E0,
+          delayMs: 500,
+        ),
+        'YTW|ICN|2|2016|500',
+      );
+      expect(JwsProtocol.resetTemaWarna, 'YTW|RST');
+    });
+
+    testWidgets('navigasi hub, atur Auto RGB ikon bitmap & statik bebas overflow', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final client = _TemaSaveClient();
+      final jws = JwsController(
+        prefs,
+        platformBridge: _StubBridge(),
+        jwsClient: client,
+      );
+      await tester.runAsync(() => jws.init());
+
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      for (final size in const [Size(360, 780), Size(1024, 768)]) {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1.0;
+
+        // Navigasi dari Beranda -> Tema Warna & Ikon Bitmap
+        await tester.pumpWidget(
+          MaterialApp(
+            key: UniqueKey(),
+            theme: AppTheme.light(),
+            home: Scaffold(body: DashboardPage(jws: jws, onNavigate: (_) {})),
+          ),
+        );
+        await tester.pump();
+        await tester.ensureVisible(find.text('Warna Jam, Teks & Ikon Bitmap'));
+        await tester.pump();
+        await tester.tap(find.text('Warna Jam, Teks & Ikon Bitmap'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(tester.takeException(), isNull);
+        expect(find.text('Pratinjau Panel LED & Ikon Bitmap'), findsOneWidget);
+
+        // Navigasi dari Hub Pesan -> Warna Jam & Ikon Bitmap
+        await tester.pumpWidget(
+          MaterialApp(
+            key: UniqueKey(),
+            theme: AppTheme.light(),
+            home: Scaffold(body: PesanPage(jws: jws)),
+          ),
+        );
+        await tester.pump();
+        await tester.ensureVisible(find.text('Warna Jam & Ikon Bitmap'));
+        await tester.pump();
+        await tester.tap(find.text('Warna Jam & Ikon Bitmap'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(tester.takeException(), isNull);
+        expect(find.text('Semua Ikon Auto RGB'), findsOneWidget);
+      }
+
+      // Uji ubah warna Auto RGB ikon bitmap + jeda + statik elemen + simpan
+      await tester.pumpWidget(
+        MaterialApp(
+          key: UniqueKey(),
+          theme: AppTheme.light(),
+          home: Scaffold(body: SubHalamanTemaWarna(jws: jws)),
+        ),
+      );
+      await tester.pump();
+
+      await tester.ensureVisible(find.text('Semua Ikon Auto RGB'));
+      await tester.pump();
+      await tester.tap(find.text('Semua Ikon Auto RGB'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 120));
+
+      await tester.ensureVisible(find.text('500ms'));
+      await tester.pump();
+      await tester.tap(find.text('500ms'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 120));
+
+      await tester.ensureVisible(find.text('Ikon Bitmap Muadzin'));
+      await tester.pump();
+      await tester.tap(find.text('Ikon Bitmap Muadzin'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(tester.takeException(), isNull);
+
+      await tester.ensureVisible(find.text('Warna Statik'));
+      await tester.pump();
+      await tester.tap(find.text('Warna Statik'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.ensureVisible(find.text('Terapkan ke Pratinjau'));
+      await tester.pump();
+      await tester.tap(find.text('Terapkan ke Pratinjau'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('Terapkan ke Pratinjau'), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      await tester.ensureVisible(find.text('Simpan Warna ke Panel'));
+      await tester.pump();
+      await tester.tap(find.text('Simpan Warna ke Panel'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+
+      final savedTema = client.lastSavedPayload?['tema_warna'] as Map<String, dynamic>?;
+      expect(savedTema, isNotNull);
+      expect((savedTema!['b_kiri'] as Map)['m'], 2);
+      expect((savedTema['b_kiri'] as Map)['d'], 500);
+      expect((savedTema['b_ikn'] as Map)['m'], 1);
+
+      // Bersihkan widget agar timer pratinjau Auto RGB ikut terhenti rapi
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+  });
+}
+
+class _TemaSaveClient extends _StubClient {
+  Map<String, dynamic>? lastSavedPayload;
+
+  _TemaSaveClient() : super(licensed: true);
+
+  @override
+  Future<void> saveSettings(Map<String, dynamic> payload) async {
+    lastSavedPayload = Map<String, dynamic>.from(payload);
+  }
 }
 
 class _WifiScanTestBridge extends _StubBridge {

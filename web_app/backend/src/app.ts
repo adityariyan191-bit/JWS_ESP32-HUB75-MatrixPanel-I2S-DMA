@@ -733,6 +733,28 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
       if (Object.keys(sanitizedAudio).length === 0) sanitizedAudio = undefined;
     }
 
+    let sanitizedTemaWarna: Record<string, { m: number; c: number; d: number }> | undefined;
+    if (body.tema_warna && typeof body.tema_warna === 'object' && !Array.isArray(body.tema_warna)) {
+      const allowedTemaKeys = new Set([
+        'jam', 'lbl', 'jdw', 'tgl', 'srt', 'tks', 'b_kiri', 'b_knan', 'b_frm', 'b_ikn',
+      ]);
+      sanitizedTemaWarna = {};
+      for (const [k, rawEl] of Object.entries(body.tema_warna)) {
+        if (!allowedTemaKeys.has(k) || !rawEl || typeof rawEl !== 'object') continue;
+        const m = typeof rawEl.m === 'number' && Number.isFinite(rawEl.m)
+          ? Math.max(0, Math.min(2, Math.trunc(rawEl.m)))
+          : 0;
+        const c = typeof rawEl.c === 'number' && Number.isFinite(rawEl.c)
+          ? Math.max(0, Math.min(0xFFFF, Math.trunc(rawEl.c)))
+          : 0xFFE0;
+        const d = typeof rawEl.d === 'number' && Number.isFinite(rawEl.d)
+          ? Math.max(10, Math.min(10000, Math.trunc(rawEl.d)))
+          : 40;
+        sanitizedTemaWarna[k] = { m, c, d };
+      }
+      if (Object.keys(sanitizedTemaWarna).length === 0) sanitizedTemaWarna = undefined;
+    }
+
     let sanitizedPins: Record<string, number> | undefined;
     if (body.pins && typeof body.pins === 'object') {
       const outputKeys = new Set([
@@ -825,6 +847,7 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
         : {}),
       ...(sanitizedPins && Object.keys(sanitizedPins).length > 0 ? { pins: sanitizedPins } : {}),
       ...(sanitizedAudio ? { audio: sanitizedAudio } : {}),
+      ...(sanitizedTemaWarna ? { tema_warna: sanitizedTemaWarna } : {}),
       ...(typeof body.cloud_url === 'string' && body.cloud_url.trim().length > 0
         ? { cloud_url: body.cloud_url.trim().slice(0, 127) }
         : {}),

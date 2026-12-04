@@ -8,6 +8,7 @@ import '../widgets/common_widgets.dart';
 import '../widgets/jumat_schedule_card.dart';
 import '../widgets/menu_ikon_grid.dart';
 import 'pesan_subpages.dart';
+import 'tema_warna_page.dart';
 
 /// Halaman editor teks berjalan utama yang ringkas dengan pengaturan gaya & Jum'at di sub-halaman.
 class PesanPage extends StatefulWidget {
@@ -287,6 +288,22 @@ class _PesanPageState extends State<PesanPage> {
                           context,
                           judul: 'Jadwal Petugas Jum\'at',
                           builder: (_) => SubHalamanPetugasJumat(jws: widget.jws),
+                        ),
+                      ),
+                      MenuIkonItem(
+                        ikon: Icons.color_lens_rounded,
+                        judul: 'Warna Jam & Ikon Bitmap',
+                        subjudul: 'Statik RGB565 & Auto RGB seluruh tampilan',
+                        lencana: widget.jws.settings.temaWarna.hasAutoRgb
+                            ? 'Auto RGB'
+                            : (widget.jws.settings.temaWarna.hasCustomColor
+                                ? 'Kustom'
+                                : 'Bawaan'),
+                        warnaAksen: status.success,
+                        onTap: () => bukaSubHalaman(
+                          context,
+                          judul: 'Tema Warna & Ikon Bitmap',
+                          builder: (_) => SubHalamanTemaWarna(jws: widget.jws),
                         ),
                       ),
                     ],

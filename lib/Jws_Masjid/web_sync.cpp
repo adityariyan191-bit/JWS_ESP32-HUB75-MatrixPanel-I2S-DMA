@@ -313,7 +313,7 @@ bool syncWithCloudPortal(String &statusOut) {
     return false;
   }
 
-  DynamicJsonDocument resp(2048);
+  DynamicJsonDocument resp(3072);
   DeserializationError err = parseHttpJson(http, resp);
   http.end();
   if (err) {

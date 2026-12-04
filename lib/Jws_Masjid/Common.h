@@ -123,10 +123,42 @@ struct MessageStyle {
   uint8_t font;    // 0: Tahoma5, 1: Tahoma8, 2: Org01, 3: Font5x7, 4: SansTebal, 5: Condensed, 6: Roboto, 7: Serif
   uint8_t effect;  // 0: Geser, 1: Diam, 2: Kedip, 3: Bolak-Balik
   uint8_t speed;
-  uint8_t flags;   // bit 0: Tebal, bit 1: Miring, bit 2: Garis bawah
+  uint8_t flags;   // bit 0: Tebal, bit 1: Pelangi, bit 2: Bingkai
   uint8_t size;    // Ukuran / skala huruf
   uint8_t res[3];  // Cadangan (reserved)
 };
 
+// Indeks elemen tampilan panel LED & bitmap ikon yang dapat diatur warnanya
+enum IndeksWarnaTema : uint8_t {
+  WARNA_JAM = 0,         // Jam utama, detik & jam besar 7-segmen
+  WARNA_LABEL = 1,       // Label nama sholat & judul daftar
+  WARNA_JADWAL = 2,      // Angka jam sholat, countdown & isi daftar
+  WARNA_TANGGAL = 3,     // Hari, tanggal, Hijriah, Pasaran & garis progres
+  WARNA_SOROT = 4,       // Penanda waktu sholat aktif/berikutnya & titik kedip
+  WARNA_TEKS = 5,        // Warna umum teks berjalan & jeda Auto RGB pelangi teks
+  WARNA_BMP_KIRI = 6,    // Bitmap kaligrafi sisi kiri (Muhammad SAW)
+  WARNA_BMP_KANAN = 7,   // Bitmap kaligrafi sisi kanan (Allah SWT)
+  WARNA_BMP_BINGKAI = 8, // Ornamen bingkai bitmap Kufi & bingkai tepi
+  WARNA_BMP_IKON = 9,    // Bitmap ikon Muadzin (Adzan, Iqomah & Imsak)
+  JUMLAH_WARNA_TEMA = 10
+};
+
+#pragma pack(push, 1)
+// Pengaturan warna statik atau Auto RGB beserta jedanya untuk satu elemen tampilan
+struct ElemenWarnaConfig {
+  uint8_t mode;      // 0=Bawaan Mode, 1=Statik, 2=Auto RGB
+  uint16_t color;    // Warna statik RGB565
+  uint16_t delayMs;  // Jeda perubahan warna Auto RGB (10..10000 ms)
+  uint8_t res;       // Cadangan
+};
+
+// Peta tema warna penuh (61 byte, disimpan di EEPROM 1700..1760 dan /jws_config.json)
+struct TemaWarnaPanel {
+  uint8_t magic;
+  ElemenWarnaConfig el[JUMLAH_WARNA_TEMA];
+};
+#pragma pack(pop)
+
 extern AudioConfig PrmAudio;
 extern AudioExtConfig PrmAudioExt;
+extern TemaWarnaPanel gTemaWarna;

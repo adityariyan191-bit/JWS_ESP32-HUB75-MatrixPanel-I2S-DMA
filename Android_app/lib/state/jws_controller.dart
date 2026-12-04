@@ -140,8 +140,8 @@ class JwsController extends ChangeNotifier {
     client.port = _port;
 
     final appInfo = await platform.getAppVersionInfo();
-    _appVersion = appInfo['versionName']?.toString() ?? '1.3.17';
-    _appVersionCode = (appInfo['versionCode'] as num?)?.toInt() ?? 22;
+    _appVersion = appInfo['versionName']?.toString() ?? '1.3.18';
+    _appVersionCode = (appInfo['versionCode'] as num?)?.toInt() ?? 23;
 
     final rawWifi = _prefs.getString(_wifiPwKey);
     if (rawWifi != null && rawWifi.isNotEmpty) {
@@ -492,6 +492,51 @@ class JwsController extends ChangeNotifier {
       notifyListeners();
     } catch (_) {
       // Abaikan bila panel tidak mengembalikan /api/info saat perintah TCP
+    }
+  }
+
+  /// Menyimpan konfigurasi tema warna panel & ikon bitmap ke ESP32 (HTTP, fallback TCP YTW).
+  Future<void> saveTemaWarna(TemaWarnaPanel updated) async {
+    _settings = _settings.copyWith(temaWarna: updated);
+    notifyListeners();
+    try {
+      await client.saveSettings({'tema_warna': updated.toJson()});
+    } catch (_) {
+      for (final preset in TemaWarnaPanel.presets) {
+        final cfg = updated.element(preset.key);
+        await client.sendCommand(
+          JwsProtocol.setTemaWarnaElement(
+            target: '${preset.id}',
+            mode: cfg.mode,
+            color565: cfg.color565,
+            delayMs: cfg.delayMs,
+          ),
+        );
+      }
+    }
+    try {
+      _deviceInfo = await client.fetchInfo();
+      notifyListeners();
+    } catch (_) {
+      // Abaikan bila panel tidak mengembalikan /api/info saat perintah TCP
+    }
+  }
+
+  /// Mengembalikan seluruh warna teks & ikon bitmap ke warna bawaan tiap mode tampilan.
+  Future<void> resetTemaWarna() async {
+    const def = TemaWarnaPanel();
+    _settings = _settings.copyWith(temaWarna: def);
+    notifyListeners();
+    try {
+      await client.saveSettings({'tema_warna': def.toJson()});
+    } catch (_) {
+      await client.sendCommand(JwsProtocol.resetTemaWarna);
+    }
+    try {
+      _deviceInfo = await client.fetchInfo();
+      notifyListeners();
+    } catch (_) {
+      // Abaikan bila /api/info tidak tersedia setelah TCP reset
     }
   }
 

@@ -10,6 +10,7 @@ import '../widgets/common_widgets.dart';
 import '../widgets/display_mode_card.dart';
 import '../widgets/jumat_schedule_card.dart';
 import '../widgets/menu_ikon_grid.dart';
+import 'tema_warna_page.dart';
 
 /// Halaman Beranda ringkas: status koneksi, jam sholat berikutnya, kontrol cepat & hub ikon.
 class DashboardPage extends StatefulWidget {
@@ -95,6 +96,15 @@ class _DashboardPageState extends State<DashboardPage> {
         ? ' • Malam ${s.nightStartHour.toString().padLeft(2, '0')}:${s.nightStartMinute.toString().padLeft(2, '0')}-${s.nightEndHour.toString().padLeft(2, '0')}:${s.nightEndMinute.toString().padLeft(2, '0')}'
         : '';
     return 'Aktif: Mode ${opt.id} (${opt.label})$malam';
+  }
+
+  String _ringkasanTemaWarna(TemaWarnaPanel tema) {
+    final jmlAuto = TemaWarnaPanel.presets.where((p) => tema.element(p.key).mode == 2).length;
+    final jmlStatik = TemaWarnaPanel.presets.where((p) => tema.element(p.key).mode == 1).length;
+    if (jmlAuto == 0 && jmlStatik == 0) {
+      return 'Atur warna statik atau Auto RGB semua tulisan & ikon bitmap';
+    }
+    return 'Aktif: $jmlAuto Auto RGB • $jmlStatik Statik (teks & ikon bitmap)';
   }
 
   @override
@@ -285,6 +295,24 @@ class _DashboardPageState extends State<DashboardPage> {
                           ),
                         ],
                       ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  KartuPintasanSubHalaman(
+                    ikon: Icons.color_lens_rounded,
+                    judul: 'Warna Jam, Teks & Ikon Bitmap',
+                    keterangan: _ringkasanTemaWarna(s.temaWarna),
+                    warnaAksen: status.info,
+                    akhiran: StatusPill(
+                      label: s.temaWarna.hasAutoRgb
+                          ? 'Auto RGB'
+                          : (s.temaWarna.hasCustomColor ? 'Kustom' : 'Bawaan'),
+                      color: s.temaWarna.hasCustomColor ? status.info : AppTheme.primaryAmberDark,
+                    ),
+                    onTap: () => bukaSubHalaman(
+                      context,
+                      judul: 'Tema Warna & Ikon Bitmap',
+                      builder: (_) => SubHalamanTemaWarna(jws: widget.jws),
                     ),
                   ),
                   const SizedBox(height: 14),

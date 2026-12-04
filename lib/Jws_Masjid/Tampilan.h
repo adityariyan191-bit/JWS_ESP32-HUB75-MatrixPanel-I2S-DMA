@@ -14,6 +14,7 @@ void drawQori(int DrawAdd);
 void drawTarkhim(int DrawAdd);
 void drawImsak(int DrawAdd);
 void segarkanCacheTampilan(); // Invalidasi cache teks & gaya tampilan di RAM
+void setDefaultTemaWarna();    // Pulihkan seluruh elemen warna & ikon ke bawaan mode
 void setFontDefault5x7();      // Terapkan font bawaan Font5x78pt7b tanpa duplikasi simbol di Flash
 uint8_t getDisplayMode();     // Ambil mode tampilan panel LED aktif (0..9)
 void setDisplayMode(uint8_t mode); // Atur mode tampilan panel LED (0..9)
