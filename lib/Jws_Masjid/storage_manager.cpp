@@ -15,8 +15,11 @@ extern bool hide_ssid_val;
 extern uint8_t cfg_panel_width;
 extern uint8_t cfg_panel_height;
 extern uint8_t cfg_panel_count;
+extern uint8_t cfg_panel_cols;
+extern uint8_t cfg_panel_rows;
 extern uint8_t cfg_panel_scan;
 extern uint8_t cfg_panel_driver;
+extern uint8_t cfg_panel_chain;
 
 static const char *kWifiNs = "wifi_creds";
 static const char *kSysNs = "sys_state";
@@ -62,23 +65,28 @@ static bool gpioAdaDiEsp32(int pin) {
 
 static bool cekSatuPin(
     const char *nama, int pin, bool wajibAktif, bool hanyaInput, String &errOut) {
+  char buf[72];
   if (pin == -1) {
     if (wajibAktif) {
-      errOut = String("Pin wajib ") + nama + " tidak boleh -1";
+      snprintf(buf, sizeof(buf), "Pin %s wajib diisi", nama);
+      errOut = buf;
       return false;
     }
     return true;
   }
   if (pin >= 6 && pin <= 11) {
-    errOut = String("Pin ") + nama + " (GPIO " + pin + ") terpakai Flash SPI";
+    snprintf(buf, sizeof(buf), "Pin %s (GPIO %d) terpakai Flash SPI", nama, pin);
+    errOut = buf;
     return false;
   }
   if (!gpioAdaDiEsp32(pin)) {
-    errOut = String("Pin ") + nama + " (GPIO " + pin + ") tidak tersedia di ESP32";
+    snprintf(buf, sizeof(buf), "GPIO %d (%s) tidak valid", pin, nama);
+    errOut = buf;
     return false;
   }
   if (!hanyaInput && pin >= 34 && pin <= 39) {
-    errOut = String("Pin output ") + nama + " (GPIO " + pin + ") khusus input-only";
+    snprintf(buf, sizeof(buf), "GPIO %d (%s) khusus input", pin, nama);
+    errOut = buf;
     return false;
   }
   return true;
@@ -116,7 +124,9 @@ bool validasiPinoutJws(const pin_config_t &p, bool ketatBentrok, String &alasanO
     if (ketatBentrok && it.pin >= 0) {
       uint64_t bit = 1ULL << (uint8_t)it.pin;
       if (terpakaiMask & bit) {
-        alasanOut = String("Bentrok GPIO ") + it.pin + " pada " + it.nama;
+        char ebuf[48];
+        snprintf(ebuf, sizeof(ebuf), "Bentrok GPIO %d di %s", it.pin, it.nama);
+        alasanOut = ebuf;
         return false;
       }
       terpakaiMask |= bit;
@@ -167,6 +177,36 @@ static void pinsKeJson(const pin_config_t &p, JsonObject obj) {
   }
 }
 
+struct PanelUintField {
+  const char *key;
+  const char *nvsKey;
+  uint16_t eeAddr;
+  uint8_t *dst;
+  uint8_t minVal;
+  uint8_t maxVal;
+};
+
+static const PanelUintField kPanelFields[8] = {
+    {"panel_width", "pw", 960, &cfg_panel_width, 8, 255},
+    {"panel_height", "ph", 961, &cfg_panel_height, 8, 255},
+    {"panel_count", "pc", 962, &cfg_panel_count, 1, 36},
+    {"panel_cols", "pcols", 969, &cfg_panel_cols, 1, 6},
+    {"panel_rows", "prows", 967, &cfg_panel_rows, 1, 6},
+    {"panel_scan", "ps", 963, &cfg_panel_scan, 0, 4},
+    {"panel_driver", "pd", 964, &cfg_panel_driver, 0, 9},
+    {"panel_chain", "pchain", 968, &cfg_panel_chain, 0, 8},
+};
+
+static void normalkanDimensiPanel(bool punyaCols, bool punyaCount) {
+  cfg_panel_rows = constrain(cfg_panel_rows, (uint8_t)1, (uint8_t)6);
+  if (!punyaCols && punyaCount) {
+    cfg_panel_cols = constrain(
+        (uint8_t)(cfg_panel_count / max((uint8_t)1, cfg_panel_rows)), (uint8_t)1, (uint8_t)6);
+  }
+  cfg_panel_cols = constrain(cfg_panel_cols, (uint8_t)1, (uint8_t)6);
+  cfg_panel_count = (uint8_t)(cfg_panel_cols * cfg_panel_rows);
+}
+
 bool saveHardwareConfig(uint8_t pcb, const pin_config_t &pins, bool setAsDefault) {
   if (pcb < 1 || pcb > 5) pcb = DEFAULT_PCB;
   gActivePcbType = pcb;
@@ -177,11 +217,7 @@ bool saveHardwareConfig(uint8_t pcb, const pin_config_t &pins, bool setAsDefault
     prefs.putBool("init", true);
     prefs.putUChar("pcb", pcb);
     if (setAsDefault) prefs.putUChar("def_pcb", pcb);
-    prefs.putUChar("pw", cfg_panel_width);
-    prefs.putUChar("ph", cfg_panel_height);
-    prefs.putUChar("pc", cfg_panel_count);
-    prefs.putUChar("ps", cfg_panel_scan);
-    prefs.putUChar("pd", cfg_panel_driver);
+    for (const auto &p : kPanelFields) prefs.putUChar(p.nvsKey, *(p.dst));
     if (pcb == 5) {
       prefs.putBytes("pins", &pins, sizeof(pin_config_t));
     }
@@ -191,11 +227,7 @@ bool saveHardwareConfig(uint8_t pcb, const pin_config_t &pins, bool setAsDefault
 
   EEPROM.put(950, pcb);
   if (setAsDefault) EEPROM.put(940, pcb);
-  EEPROM.put(960, cfg_panel_width);
-  EEPROM.put(961, cfg_panel_height);
-  EEPROM.put(962, cfg_panel_count);
-  EEPROM.put(963, cfg_panel_scan);
-  EEPROM.put(964, cfg_panel_driver);
+  for (const auto &p : kPanelFields) EEPROM.put(p.eeAddr, *(p.dst));
   EEPROM.commit();
   return ok;
 }
@@ -205,16 +237,12 @@ void loadHardwareConfig(uint8_t &pcbOut, pin_config_t &pinsOut) {
   if (prefs.begin(kHwNs, true)) {
     if (prefs.getBool("init", false)) {
       uint8_t pcb = prefs.getUChar("pcb", 1);
-      uint8_t pw = prefs.getUChar("pw", cfg_panel_width);
-      uint8_t ph = prefs.getUChar("ph", cfg_panel_height);
-      uint8_t pc = prefs.getUChar("pc", cfg_panel_count);
-      uint8_t ps = prefs.getUChar("ps", cfg_panel_scan);
-      uint8_t pd = prefs.getUChar("pd", cfg_panel_driver);
-      if (pw >= 8 && pw < 255) cfg_panel_width = pw;
-      if (ph >= 8 && ph < 255) cfg_panel_height = ph;
-      if (pc >= 1 && pc < 32) cfg_panel_count = pc;
-      if (ps < 4) cfg_panel_scan = ps;
-      if (pd < 10) cfg_panel_driver = pd;
+      uint8_t pcols = prefs.getUChar("pcols", 0);
+      for (const auto &p : kPanelFields) {
+        uint8_t v = prefs.getUChar(p.nvsKey, *(p.dst));
+        if (v >= p.minVal && v <= p.maxVal) *(p.dst) = v;
+      }
+      normalkanDimensiPanel(pcols >= 1 && pcols <= 6, true);
 
       if (pcb == 5 && prefs.getBytesLength("pins") == sizeof(pin_config_t)) {
         pin_config_t loadedPins;
@@ -266,22 +294,18 @@ void loadHardwareConfig(uint8_t &pcbOut, pin_config_t &pinsOut) {
     }
   }
 
-  // Fallback legacy EEPROM 940..964 (bawaan DEFAULT_PCB = 2 PCB Hijau)
+  // Fallback legacy EEPROM 940..969 (bawaan DEFAULT_PCB = 2 PCB Hijau)
   uint8_t defPcb = EEPROMReadint(940);
   if (defPcb < 1 || defPcb > 4) defPcb = DEFAULT_PCB;
   uint8_t pcb = legacyPcb;
   if (pcb < 1 || pcb > 4) pcb = defPcb;
 
-  uint8_t pw = EEPROMReadint(960);
-  uint8_t ph = EEPROMReadint(961);
-  uint8_t pc = EEPROMReadint(962);
-  uint8_t ps = EEPROMReadint(963);
-  uint8_t pd = EEPROMReadint(964);
-  if (pw >= 8 && pw < 255) cfg_panel_width = pw;
-  if (ph >= 8 && ph < 255) cfg_panel_height = ph;
-  if (pc >= 1 && pc < 32) cfg_panel_count = pc;
-  if (ps < 4) cfg_panel_scan = ps;
-  if (pd < 10) cfg_panel_driver = pd;
+  uint8_t pcols = EEPROMReadint(969);
+  for (const auto &p : kPanelFields) {
+    uint8_t v = EEPROMReadint(p.eeAddr);
+    if (v >= p.minVal && v <= p.maxVal) *(p.dst) = v;
+  }
+  normalkanDimensiPanel(pcols >= 1 && pcols <= 6, true);
 
   pcbOut = pcb;
   pinsOut = presetPinUntukPcb(pcb);
@@ -546,57 +570,47 @@ String bacaNamaMasjidAktif() {
 }
 
 String bangunSsidDefaultJws(const String &namaMasjid, const String &deviceId) {
-  String id = deviceId;
-  id.trim();
-  id.toUpperCase();
-  if (id.length() == 0) id = "JWS-000000-0000";
-
-  const String suffix = "_" + id;
-  const int maxTotal = 31;
-  const int maxPrefix = max(4, maxTotal - (int)suffix.length());
+  char id[24];
+  snprintf(id, sizeof(id), "%s", deviceId.c_str());
+  size_t idLen = strlen(id);
+  while (idLen > 0 && isspace((unsigned char)id[idLen - 1])) id[--idLen] = '\0';
+  size_t idStart = 0;
+  while (id[idStart] && isspace((unsigned char)id[idStart])) ++idStart;
+  if (id[idStart] == '\0') {
+    snprintf(id, sizeof(id), "JWS-000000-0000");
+    idStart = 0;
+  } else {
+    for (size_t i = idStart; id[i]; ++i) id[i] = (char)toupper((unsigned char)id[i]);
+  }
+  const int maxPrefix = max(4, 31 - ((int)strlen(id + idStart) + 1));
 
   String prefix = bersihkanNamaSsid(namaMasjid);
-  if (prefix.length() == 0) {
-    prefix = bersihkanNamaSsid(String(DEFAULT_MASJID_NAME));
-  }
+  if (prefix.length() == 0) prefix = bersihkanNamaSsid(String(DEFAULT_MASJID_NAME));
   if ((int)prefix.length() > maxPrefix) {
-    String upper = prefix;
-    upper.toUpperCase();
-    const bool semuaKapital = (prefix.length() > 1 && isupper((unsigned char)prefix.charAt(1)));
-    struct PetaSingkat {
-      const char *src;
-      const char *kap;
-      const char *mix;
+    static const char *const kSrc[] = {
+      "MASJID JAMI' ", "MASJID JAMI ", "MASJID AGUNG ", "MASJID RAYA ",
+      "MASJID ", "MUSHOLLA ", "MUSHOLA ", "MUSALA ", "SURAU ", "LANGGAR "
     };
-    const PetaSingkat peta[] = {
-      {"MASJID JAMI' ", "MSJ ", "Msj "},
-      {"MASJID JAMI ", "MSJ ", "Msj "},
-      {"MASJID AGUNG ", "MSJ ", "Msj "},
-      {"MASJID RAYA ", "MSJ ", "Msj "},
-      {"MASJID ", "MSJ ", "Msj "},
-      {"MUSHOLLA ", "MSH ", "Msh "},
-      {"MUSHOLA ", "MSH ", "Msh "},
-      {"MUSALA ", "MSH ", "Msh "},
-      {"SURAU ", "SR ", "Sr "},
-      {"LANGGAR ", "LG ", "Lg "},
+    static const char *const kRep[] = {
+      "Msj ", "Msj ", "Msj ", "Msj ", "Msj ", "Msh ", "Msh ", "Msh ", "Sr ", "Lg "
     };
-    for (const auto &it : peta) {
-      if (upper.startsWith(it.src)) {
-        prefix = String(semuaKapital ? it.kap : it.mix) + prefix.substring(strlen(it.src));
+    const bool kap = (prefix.length() > 1 && isupper((unsigned char)prefix.charAt(1)));
+    for (size_t i = 0; i < sizeof(kSrc) / sizeof(kSrc[0]); ++i) {
+      const size_t n = strlen(kSrc[i]);
+      if (strncasecmp(prefix.c_str(), kSrc[i], n) == 0) {
+        String rep = kRep[i];
+        if (kap) rep.toUpperCase();
+        prefix = bersihkanNamaSsid(rep + prefix.substring(n));
         break;
       }
     }
-    prefix = bersihkanNamaSsid(prefix);
   }
-  if ((int)prefix.length() > maxPrefix) {
-    prefix = prefix.substring(0, maxPrefix);
-    prefix = bersihkanNamaSsid(prefix);
-  }
+  if ((int)prefix.length() > maxPrefix) prefix = bersihkanNamaSsid(prefix.substring(0, maxPrefix));
   if (prefix.length() == 0) prefix = "JWS";
 
-  String ssid = prefix + suffix;
-  if ((int)ssid.length() > maxTotal) ssid = ssid.substring(0, maxTotal);
-  return ssid;
+  char out[32];
+  snprintf(out, sizeof(out), "%s_%s", prefix.c_str(), id + idStart);
+  return String(out);
 }
 
 void loadWifiCreds(WifiCreds &out) {
@@ -886,21 +900,6 @@ static const MsgSlotDefCfg kMsgSlotCfg[7] = {
     {"teks_kas", "kas", 1520, 140, 1660},
 };
 
-struct PanelUintField {
-  const char *key;
-  uint8_t *dst;
-  int minVal;
-  int maxVal;
-};
-
-static const PanelUintField kPanelFields[5] = {
-    {"panel_width", &cfg_panel_width, 8, 255},
-    {"panel_height", &cfg_panel_height, 8, 255},
-    {"panel_count", &cfg_panel_count, 1, 16},
-    {"panel_scan", &cfg_panel_scan, 0, 3},
-    {"panel_driver", &cfg_panel_driver, 0, 9},
-};
-
 void populateJwsConfigJson(DynamicJsonDocument &doc, bool includeNetwork) {
   for (const auto &f : kFloatFields) {
     doc[f.key] = isfinite(*(f.dst)) ? *(f.dst) : f.defVal;
@@ -1089,7 +1088,8 @@ bool applyJsonSettingsPatch(
     bool allowSystemFields,
     bool persist,
     bool &outShouldRestart,
-    String *errOut) {
+    String *errOut,
+    bool panelOnlyPreActivation) {
   outShouldRestart = false;
   if (doc.isNull()) {
     if (errOut) *errOut = "Format JSON tidak valid";
@@ -1102,11 +1102,14 @@ bool applyJsonSettingsPatch(
   bool hwChanged = false;
   bool useDefaultPcb = false;
   if (allowSystemFields) {
+    const uint8_t oldPanel[7] = {
+        cfg_panel_width, cfg_panel_height, cfg_panel_cols, cfg_panel_rows,
+        cfg_panel_scan,  cfg_panel_driver, cfg_panel_chain};
     JsonVariantConst vPcb = doc["pcb_config"];
     if (!vPcb.isNull()) {
       int reqPcb = vPcb.as<int>();
       if (reqPcb < 1 || reqPcb > 5) {
-        if (errOut) *errOut = "pcb_config harus bernilai 1..5";
+        if (errOut) *errOut = "pcb_config harus 1..5";
         return false;
       }
       nextPcb = (uint8_t)reqPcb;
@@ -1123,9 +1126,7 @@ bool applyJsonSettingsPatch(
         if (errOut) *errOut = pinErr;
         return false;
       }
-      if (doc["pcb_config"].isNull()) {
-        nextPcb = 5;
-      }
+      if (doc["pcb_config"].isNull()) nextPcb = 5;
       hwChanged = true;
       outShouldRestart = true;
     } else if (nextPcb == 5 && !doc["pcb_config"].isNull()) {
@@ -1134,6 +1135,36 @@ bool applyJsonSettingsPatch(
         if (errOut) *errOut = pinErr;
         return false;
       }
+    }
+
+    const bool adaCols = !doc["panel_cols"].isNull();
+    const bool adaCount = !doc["panel_count"].isNull();
+    for (const auto &p : kPanelFields) {
+      JsonVariantConst vp = doc[p.key];
+      if (!vp.isNull()) {
+        *(p.dst) = (uint8_t)constrain(vp.as<int>(), p.minVal, p.maxVal);
+        hwChanged = true;
+        outShouldRestart = true;
+      }
+    }
+    normalkanDimensiPanel(adaCols, adaCount);
+    const bool panelDiubah =
+        (cfg_panel_width != oldPanel[0]) || (cfg_panel_height != oldPanel[1]) ||
+        (cfg_panel_cols != oldPanel[2]) || (cfg_panel_rows != oldPanel[3]) ||
+        (cfg_panel_scan != oldPanel[4]) || (cfg_panel_driver != oldPanel[5]) ||
+        (cfg_panel_chain != oldPanel[6]);
+    if (hwChanged) {
+      ACTIVE_PIN = nextPins;
+      if (persist) {
+        if (panelDiubah) licenseManager.bumpEpochAndRevoke();
+        saveHardwareConfig(nextPcb, nextPins, useDefaultPcb);
+      } else {
+        gActivePcbType = nextPcb;
+      }
+    }
+    if (panelOnlyPreActivation) {
+      if (persist) saveJwsConfigToLittleFs();
+      return true;
     }
   }
 
@@ -1255,24 +1286,6 @@ bool applyJsonSettingsPatch(
 
   bool apSsidDiubahEksplisit = false;
   if (allowSystemFields) {
-    for (const auto &p : kPanelFields) {
-      JsonVariantConst vp = doc[p.key];
-      if (!vp.isNull()) {
-        *(p.dst) = (uint8_t)constrain(vp.as<int>(), p.minVal, p.maxVal);
-        hwChanged = true;
-        outShouldRestart = true;
-      }
-    }
-
-    if (hwChanged) {
-      ACTIVE_PIN = nextPins;
-      if (persist) {
-        saveHardwareConfig(nextPcb, nextPins, useDefaultPcb);
-      } else {
-        gActivePcbType = nextPcb;
-      }
-    }
-
     // Dukung pembaruan WiFi & Cloud dalam 1 transaksi Setup Awal / File Config
     WifiCreds wc;
     loadWifiCreds(wc);

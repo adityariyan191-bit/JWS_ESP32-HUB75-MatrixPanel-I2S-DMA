@@ -121,13 +121,30 @@ extern pin_config_t PCB_D;
 // const int SDA_PIN = 32;
 // const int SCL_PIN = 33;
 
+#include <Adafruit_GFX.h>
+
 #define PANEL_WIDTH 64 // Lebar piksel tiap modul panel tunggal
 #define PANEL_HEIGHT 32 // Tinggi piksel tiap modul panel tunggal
-#define PANEL_NUMBER 2 // Jumlah modul panel yang dirangkai seri
+#define PANEL_NUMBER 2 // Jumlah modul panel horizontal bawaan (kolom)
 #define FINAL_PANEL_WIDTH (PANEL_WIDTH * PANEL_NUMBER)
 #define PANE_HEIGHT PANEL_HEIGHT
 
-extern MatrixPanel_I2S_DMA *Disp;
+extern MatrixPanel_I2S_DMA *DmaDisp;
+extern Adafruit_GFX *Disp;
+
+inline uint16_t jwsColor565(uint8_t r, uint8_t g, uint8_t b) {
+  return (uint16_t)(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
+}
+
+extern uint8_t cfg_panel_width;
+extern uint8_t cfg_panel_height;
+extern uint8_t cfg_panel_count;
+extern uint8_t cfg_panel_cols;
+extern uint8_t cfg_panel_rows;
+extern uint8_t cfg_panel_scan;
+extern uint8_t cfg_panel_driver;
+extern uint8_t cfg_panel_chain;
+extern bool gPanelDmaFallback;
 extern DFRobotDFPlayerMini myDFPlayer;
 extern float sholatT[];
 extern uint16_t ABU;

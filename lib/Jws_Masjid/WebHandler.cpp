@@ -42,20 +42,19 @@ static void kirimJsonDoc(int code, DynamicJsonDocument &doc) {
 }
 
 static void kirimJsonError(int code, const String &msg, const char *cadangan) {
-  DynamicJsonDocument errDoc(256);
-  errDoc["error"] = msg.length() > 0 ? msg : cadangan;
-  kirimJsonDoc(code, errDoc);
+  const char *s = msg.length() > 0 ? msg.c_str() : cadangan;
+  char buf[192];
+  snprintf(buf, sizeof(buf), "{\"error\":\"%s\"}", s ? s : "Error");
+  kirimJsonStr(code, buf);
 }
 
-static bool bacaBodyJsonDoc(DynamicJsonDocument &doc, bool respPlain = false) {
+static bool bacaBodyJsonDoc(DynamicJsonDocument &doc) {
   if (!serverHTTP.hasArg("plain")) {
-    serverHTTP.send(400, respPlain ? "text/plain" : "application/json",
-                    respPlain ? "Body not received" : "{\"error\":\"Body not received\"}");
+    kirimJsonStr(400, "{\"error\":\"Body not received\"}");
     return false;
   }
   if (deserializeJson(doc, serverHTTP.arg("plain"))) {
-    serverHTTP.send(400, respPlain ? "text/plain" : "application/json",
-                    respPlain ? "Invalid JSON" : "{\"error\":\"Invalid JSON\"}");
+    kirimJsonStr(400, "{\"error\":\"Invalid JSON\"}");
     return false;
   }
   return true;
@@ -73,9 +72,7 @@ void handleScanWifi() {
     net["secure"] = (WiFi.encryptionType(i) != WIFI_AUTH_OPEN);
   }
 
-  String response;
-  serializeJson(doc, response);
-  serverHTTP.send(200, "application/json", response);
+  kirimJsonDoc(200, doc);
 }
 
 void handlePostWifiConfig() {
@@ -97,23 +94,21 @@ void handlePostWifiConfig() {
     const char *nextStr = (creds.hasStaCreds && creds.staModeEnabled) ? "STA" : "AP";
     Serial.printf("NVS WiFi: %s->%s\n", activeStr, nextStr);
 
-    DynamicJsonDocument resp(384);
-    resp["status"] = "saved";
-    resp["mode"] = activeStr;
-    resp["next_boot_mode"] = nextStr;
-    resp["ssid"] = creds.apSsid;
-    resp["ap_custom"] = creds.apCustom ? 1 : 0;
-    resp["sta_mode"] = creds.staModeEnabled ? 1 : 0;
-    resp["restart_required"] = (strcmp(activeStr, nextStr) != 0);
-    resp["restarting"] = restartNow;
-    kirimJsonDoc(200, resp);
+  char respBuf[192];
+  snprintf(respBuf, sizeof(respBuf),
+           "{\"status\":\"saved\",\"mode\":\"%s\",\"next_boot_mode\":\"%s\","
+           "\"ssid\":\"%s\",\"ap_custom\":%d,\"sta_mode\":%d,\"restart_required\":%s,\"restarting\":%s}",
+           activeStr, nextStr, creds.apSsid.c_str(), creds.apCustom ? 1 : 0,
+           creds.staModeEnabled ? 1 : 0, (strcmp(activeStr, nextStr) != 0) ? "true" : "false",
+           restartNow ? "true" : "false");
+  kirimJsonStr(200, respBuf);
 
     if (restartNow) {
       delay(400);
       ESP.restart();
     }
   } else {
-    serverHTTP.send(200, "application/json", "{\"status\":\"no_change\"}");
+    kirimJsonStr(200, "{\"status\":\"no_change\"}");
   }
 }
 
@@ -125,14 +120,14 @@ void handlePostWifiMode() {
   const bool wantSta = (reqMode == "STA");
   const bool wantAp = (reqMode == "AP");
   if (!wantSta && !wantAp) {
-    serverHTTP.send(400, "application/json", "{\"error\":\"Mode harus AP atau STA\"}");
+    kirimJsonStr(400, "{\"error\":\"Mode harus AP atau STA\"}");
     return;
   }
 
   WifiCreds creds;
   loadWifiCreds(creds);
   if (wantSta && (!creds.hasStaCreds || creds.staSsid.length() == 0)) {
-    serverHTTP.send(400, "application/json", "{\"error\":\"SSID router STA belum dikonfigurasi\"}");
+    kirimJsonStr(400, "{\"error\":\"SSID router STA belum dikonfigurasi\"}");
     return;
   }
 
@@ -141,11 +136,11 @@ void handlePostWifiMode() {
   const bool doRestart = vRst.isNull() || (vRst.as<int>() == 1) || (vRst.is<bool>() && vRst.as<bool>());
   beepFeedback(100);
 
-  DynamicJsonDocument resp(256);
-  resp["status"] = "ok";
-  resp["next_boot_mode"] = wantSta ? "STA" : "AP";
-  resp["restarting"] = doRestart;
-  kirimJsonDoc(200, resp);
+  char respBuf[112];
+  snprintf(respBuf, sizeof(respBuf),
+           "{\"status\":\"ok\",\"next_boot_mode\":\"%s\",\"restarting\":%s}",
+           wantSta ? "STA" : "AP", doRestart ? "true" : "false");
+  kirimJsonStr(200, respBuf);
 
   if (doRestart) {
     drawImmediateStatusScreen(wantSta ? "KE MODE STA..." : "KE MODE AP...", "RESTARTING...");
@@ -162,14 +157,16 @@ void handleActivateDevice() {
   if (licenseManager.activateWithCode(code)) {
     beepFeedback(180);
     setLedStatusBanner("LISENSI AKTIF - TERIMA KASIH", 4000, false);
-    DynamicJsonDocument resp(256);
-    resp["status"] = "activated";
-    resp["device_id"] = licenseManager.getDeviceId();
-    resp["tier"] = licenseManager.getTier();
-    resp["is_licensed"] = true;
-    kirimJsonDoc(200, resp);
+    char respBuf[224];
+    snprintf(respBuf, sizeof(respBuf),
+             "{\"status\":\"activated\",\"device_id\":\"%s\",\"tier\":\"%s\",\"lic_epoch\":%lu,"
+             "\"panel_width\":%u,\"panel_height\":%u,\"panel_cols\":%u,\"panel_rows\":%u,\"is_licensed\":true}",
+             licenseManager.getDeviceId().c_str(), licenseManager.getTier().c_str(),
+             (unsigned long)licenseManager.getLicenseEpoch(),
+             cfg_panel_width, cfg_panel_height, cfg_panel_cols, cfg_panel_rows);
+    kirimJsonStr(200, respBuf);
   } else {
-    serverHTTP.send(401, "application/json", "{\"error\":\"Invalid Activation Code\"}");
+    kirimJsonError(401, licenseManager.getLastError(), "Kode aktivasi tidak valid");
   }
 }
 
@@ -195,27 +192,34 @@ static void jalankanPatchSistem(
     bool updateVol,
     const char *errCadangan,
     const char *okNoRestart,
-    const char *okRestart) {
-  if (!requireActivatedDevice()) return;
+    const char *okRestart,
+    bool izinkanPanelPraAktivasi = false) {
+  const bool belumAktif = !licenseManager.isActivated();
+  if (belumAktif && !izinkanPanelPraAktivasi) {
+    kirimJsonStr(403, "{\"error\":\"Device Not Licensed\"}");
+    return;
+  }
   DynamicJsonDocument doc(docSize);
   if (!bacaBodyJsonDoc(doc)) return;
 
   bool shouldRestart = false;
   String errMsg;
-  if (!applyJsonSettingsPatch(doc.as<JsonObjectConst>(), true, true, shouldRestart, &errMsg)) {
+  if (!applyJsonSettingsPatch(
+          doc.as<JsonObjectConst>(), true, true, shouldRestart, &errMsg,
+          belumAktif && izinkanPanelPraAktivasi)) {
     kirimJsonError(400, errMsg, errCadangan);
     return;
   }
-  if (updateVol) myDFPlayer.volume(PrmAudio.vol);
+  if (updateVol && !belumAktif) myDFPlayer.volume(PrmAudio.vol);
   if (shouldRestart) {
     saveLastModeBeforeRestart(gpioSwitch.initialMode());
     beepFeedback(200);
-    serverHTTP.send(200, "application/json", okRestart);
+    kirimJsonStr(200, okRestart);
     delay(600);
     ESP.restart();
   } else {
     beepFeedback(updateVol ? 120 : 100);
-    serverHTTP.send(200, "application/json", okNoRestart);
+    kirimJsonStr(200, okNoRestart);
   }
 }
 
@@ -230,74 +234,100 @@ void handlePostSystem() {
   jalankanPatchSistem(
       2048, false, "Validasi sistem/pinout gagal",
       "{\"status\":\"success\"}",
-      "{\"status\":\"restarting\"}");
+      "{\"status\":\"restarting\"}",
+      true);
+}
+
+static const char *salinAmanJson(char *dst, size_t cap, const char *src) {
+  size_t i = 0;
+  if (src) {
+    while (*src && i + 1 < cap) {
+      char c = *src++;
+      if (c == '"' || c == '\\' || (unsigned char)c < 0x20) c = ' ';
+      dst[i++] = c;
+    }
+  }
+  dst[i] = '\0';
+  return dst;
 }
 
 void handleGetInfo() {
-  DynamicJsonDocument doc(2048);
   WifiCreds wc;
   loadWifiCreds(wc);
   String cloudUrl;
   bool autoOta = false;
   loadCloudConfig(cloudUrl, autoOta);
 
-  doc["version"] = FIRMWARE_VERSION;
-  doc["version_code"] = FIRMWARE_VERSION_CODE;
-  doc["hardware_variant"] = HARDWARE_VARIANT;
-  doc["pcb_config"] = getActivePcbType();
-  doc["uptime"] = millis() / 1000;
-  doc["free_heap"] = ESP.getFreeHeap();
-  doc["flash_size"] = ESP.getFlashChipSize();
-
-  doc["ssid"] = wc.apSsid;
-  doc["ap_custom"] = wc.apCustom;
-  doc["ap_pw_custom"] = wc.apPwCustom;
-  doc["default_ap_ssid"] = bangunSsidDefaultJws(bacaNamaMasjidAktif(), licenseManager.getDeviceId());
-  doc["sta_ssid"] = wc.staSsid;
-  doc["has_wifi_creds"] = wc.hasStaCreds;
-  doc["mode"] = (gpioSwitch.initialMode() == JWS_MODE_STA) ? "STA" : "AP";
-  doc["next_boot_mode"] = (wc.hasStaCreds && wc.staModeEnabled) ? "STA" : "AP";
-  doc["sta_verified"] = wc.staVerifiedOk;
-  doc["switch_pin"] = gpioSwitch.switchPin();
-  doc["boot_count"] = getBootCount();
-  doc["sta_state"] = (int)getStaConnState();
-
-  doc["device_id"] = licenseManager.getDeviceId();
-  doc["is_licensed"] = licenseManager.isActivated();
-  doc["license_tier"] = licenseManager.getTier();
-  doc["cloud_url"] = cloudUrl;
-  doc["auto_ota"] = autoOta ? 1 : 0;
-  doc["sta_connected"] = (WiFi.status() == WL_CONNECTED);
-
   bool nEn = false;
   uint8_t nSh = 22, nSm = 0, nEh = 4, nEm = 0;
   getNightModeSchedule(nEn, nSh, nSm, nEh, nEm);
-  doc["night_en"] = nEn ? 1 : 0;
-  doc["night_sh"] = nSh;
-  doc["night_sm"] = nSm;
-  doc["night_eh"] = nEh;
-  doc["night_em"] = nEm;
-  doc["night_active"] = isNightModeActiveNow() ? 1 : 0;
-  doc["auto_mode_sec"] = getAutoModeCycleSeconds();
-  doc["audio_state"] = getAudioStatusMode();
-  doc["audio_trk"] = getAudioActiveTrack();
-  doc["relay_on"] = isRelayOn() ? 1 : 0;
-  doc["jf_active"] = isJumatQoriActiveNow() ? 1 : 0;
 
-  doc["h_str"] = HIJRIAH_STR;
-  doc["j_str"] = JAWA_STR;
+  const String defSsid = bangunSsidDefaultJws(bacaNamaMasjidAktif(), licenseManager.getDeviceId());
+  char sAp[40], sDefAp[40], sSta[40], sUrl[136], sHijri[48], sJawa[48];
+  salinAmanJson(sAp, sizeof(sAp), wc.apSsid.c_str());
+  salinAmanJson(sDefAp, sizeof(sDefAp), defSsid.c_str());
+  salinAmanJson(sSta, sizeof(sSta), wc.staSsid.c_str());
+  salinAmanJson(sUrl, sizeof(sUrl), cloudUrl.c_str());
+  salinAmanJson(sHijri, sizeof(sHijri), HIJRIAH_STR);
+  salinAmanJson(sJawa, sizeof(sJawa), JAWA_STR);
 
-  const char *pNames[] = {"Imsak", "Subuh", "Terbit", "Dhuha", "Dzuhur", "Ashar", "Maghrib", "Isya"};
-  auto pArr = doc.createNestedArray("prayers");
-  for (int i = 0; i < 8; i++) {
-    auto pObj = pArr.createNestedObject();
-    pObj["n"] = pNames[i];
-    pObj["t"] = getWaktuSholatEfektif((uint8_t)i);
+  const bool aktif = licenseManager.isActivated();
+  const char *modeStr = (gpioSwitch.initialMode() == JWS_MODE_STA) ? "STA" : "AP";
+  const char *nextStr = (wc.hasStaCreds && wc.staModeEnabled) ? "STA" : "AP";
+
+  char buf[1600];
+  int pos = snprintf(
+      buf, sizeof(buf),
+      "{\"version\":\"%s\",\"version_code\":%d,\"hardware_variant\":\"%s\","
+      "\"pcb_config\":%d,\"uptime\":%lu,\"free_heap\":%u,\"flash_size\":%u,"
+      "\"ssid\":\"%s\",\"ap_custom\":%s,\"ap_pw_custom\":%s,\"default_ap_ssid\":\"%s\","
+      "\"sta_ssid\":\"%s\",\"has_wifi_creds\":%s,\"mode\":\"%s\",\"next_boot_mode\":\"%s\","
+      "\"sta_verified\":%s,\"switch_pin\":%d,\"boot_count\":%lu,\"sta_state\":%d,"
+      "\"device_id\":\"%s\",\"is_licensed\":%s,\"license_tier\":\"%s\",\"lic_epoch\":%lu,",
+      FIRMWARE_VERSION, FIRMWARE_VERSION_CODE, HARDWARE_VARIANT, getActivePcbType(),
+      (unsigned long)(millis() / 1000UL), (unsigned)ESP.getFreeHeap(),
+      (unsigned)ESP.getFlashChipSize(), sAp, wc.apCustom ? "true" : "false",
+      wc.apPwCustom ? "true" : "false", sDefAp, sSta,
+      wc.hasStaCreds ? "true" : "false", modeStr, nextStr,
+      wc.staVerifiedOk ? "true" : "false", gpioSwitch.switchPin(),
+      (unsigned long)getBootCount(), (int)getStaConnState(),
+      licenseManager.getDeviceId().c_str(), aktif ? "true" : "false",
+      licenseManager.getTier().c_str(), (unsigned long)licenseManager.getLicenseEpoch());
+
+  if (pos > 0 && pos < (int)sizeof(buf)) {
+    pos += snprintf(
+        buf + pos, sizeof(buf) - (size_t)pos,
+        "\"panel_width\":%u,\"panel_height\":%u,\"panel_cols\":%u,\"panel_rows\":%u,"
+        "\"panel_count\":%u,\"panel_scan\":%u,\"panel_driver\":%u,\"panel_chain\":%u,"
+        "\"panel_dma_fallback\":%s,\"cloud_url\":\"%s\",\"auto_ota\":%d,\"sta_connected\":%s,"
+        "\"night_en\":%d,\"night_sh\":%u,\"night_sm\":%u,\"night_eh\":%u,\"night_em\":%u,"
+        "\"night_active\":%d,\"auto_mode_sec\":%lu,\"audio_state\":%d,\"audio_trk\":%d,"
+        "\"relay_on\":%d,\"jf_active\":%d,\"h_str\":\"%s\",\"j_str\":\"%s\",\"prayers\":[",
+        cfg_panel_width, cfg_panel_height, cfg_panel_cols, cfg_panel_rows, cfg_panel_count,
+        cfg_panel_scan, cfg_panel_driver, cfg_panel_chain,
+        gPanelDmaFallback ? "true" : "false", sUrl, autoOta ? 1 : 0,
+        (WiFi.status() == WL_CONNECTED) ? "true" : "false", nEn ? 1 : 0,
+        (unsigned)nSh, (unsigned)nSm, (unsigned)nEh, (unsigned)nEm,
+        isNightModeActiveNow() ? 1 : 0, (unsigned long)getAutoModeCycleSeconds(),
+        (int)getAudioStatusMode(), (int)getAudioActiveTrack(),
+        isRelayOn() ? 1 : 0, isJumatQoriActiveNow() ? 1 : 0, sHijri, sJawa);
   }
 
-  String response;
-  serializeJson(doc, response);
-  serverHTTP.send(200, "application/json", response);
+  static const char *const pNames[] = {
+      "Imsak", "Subuh", "Terbit", "Dhuha", "Dzuhur", "Ashar", "Maghrib", "Isya"};
+  for (int i = 0; i < 8 && pos > 0 && pos < (int)sizeof(buf); ++i) {
+    const float jamEff = getWaktuSholatEfektif((uint8_t)i);
+    pos += snprintf(
+        buf + pos, sizeof(buf) - (size_t)pos,
+        "%s{\"n\":\"%s\",\"t\":%.4f}",
+        (i == 0) ? "" : ",", pNames[i], isfinite(jamEff) ? jamEff : 0.0f);
+  }
+  if (pos > 0 && pos + 2 < (int)sizeof(buf)) {
+    buf[pos++] = ']';
+    buf[pos++] = '}';
+    buf[pos] = '\0';
+  }
+  kirimJsonStr(200, buf);
 }
 
 void handleOTAUpdate() {
@@ -354,10 +384,9 @@ void handleOTADone() {
 }
 
 static void kirimHasilCloud(bool ok, const String &msg) {
-  DynamicJsonDocument doc(256);
-  doc["ok"] = ok;
-  doc["message"] = msg;
-  kirimJsonDoc(ok ? 200 : 400, doc);
+  char buf[224];
+  snprintf(buf, sizeof(buf), "{\"ok\":%s,\"message\":\"%s\"}", ok ? "true" : "false", msg.c_str());
+  kirimJsonStr(ok ? 200 : 400, buf);
 }
 
 void handleGetAudio() {
@@ -385,13 +414,11 @@ void handlePostAudio() {
 
 void handleManualPlay() {
   if (!requireActivatedDevice()) return;
-  if (serverHTTP.hasArg("plain")) {
-    DynamicJsonDocument doc(256);
-    deserializeJson(doc, serverHTTP.arg("plain"));
-    int trk = doc["track"] | 1;
-    audioMulaiTrack((uint8_t)constrain(trk, 1, 99), AUDIO_MANUAL);
-    kirimJsonStr(200, "{\"status\":\"playing\"}");
-  }
+  DynamicJsonDocument doc(256);
+  if (!bacaBodyJsonDoc(doc)) return;
+  int trk = doc["track"] | 1;
+  audioMulaiTrack((uint8_t)constrain(trk, 1, 99), AUDIO_MANUAL);
+  kirimJsonStr(200, "{\"status\":\"playing\"}");
 }
 
 void handleManualStop() {
@@ -401,16 +428,14 @@ void handleManualStop() {
 
 void handleSetVolume() {
   if (!requireActivatedDevice()) return;
-  if (serverHTTP.hasArg("plain")) {
-    DynamicJsonDocument doc(256);
-    deserializeJson(doc, serverHTTP.arg("plain"));
-    int vol = doc["vol"] | 20;
-    PrmAudio.vol = constrain(vol, 0, 30);
-    myDFPlayer.volume(PrmAudio.vol);
-    EEPROM.put(1100, PrmAudio);
-    EEPROM.commit();
-    kirimJsonStr(200, "{\"status\":\"ok\"}");
-  }
+  DynamicJsonDocument doc(256);
+  if (!bacaBodyJsonDoc(doc)) return;
+  int vol = doc["vol"] | 20;
+  PrmAudio.vol = constrain(vol, 0, 30);
+  myDFPlayer.volume(PrmAudio.vol);
+  EEPROM.put(1100, PrmAudio);
+  EEPROM.commit();
+  kirimJsonStr(200, "{\"status\":\"ok\"}");
 }
 
 void handleGetCloudConfig() {
@@ -418,20 +443,18 @@ void handleGetCloudConfig() {
   bool autoOta = false;
   loadCloudConfig(cloudUrl, autoOta);
 
-  DynamicJsonDocument doc(384);
-  doc["cloud_url"] = cloudUrl;
-  doc["device_id"] = licenseManager.getDeviceId();
-  doc["auto_ota"] = autoOta ? 1 : 0;
-  doc["sta_connected"] = (WiFi.status() == WL_CONNECTED);
-  doc["version"] = FIRMWARE_VERSION;
-  doc["is_licensed"] = licenseManager.isActivated();
-  doc["license_tier"] = licenseManager.getTier();
-  kirimJsonDoc(200, doc);
+  char buf[256];
+  snprintf(buf, sizeof(buf),
+           "{\"cloud_url\":\"%s\",\"device_id\":\"%s\",\"auto_ota\":%d,\"sta_connected\":%s,\"version\":\"%s\",\"is_licensed\":%s,\"license_tier\":\"%s\"}",
+           cloudUrl.c_str(), licenseManager.getDeviceId().c_str(), autoOta ? 1 : 0,
+           (WiFi.status() == WL_CONNECTED) ? "true" : "false", FIRMWARE_VERSION,
+           licenseManager.isActivated() ? "true" : "false", licenseManager.getTier().c_str());
+  kirimJsonStr(200, buf);
 }
 
 void handlePostCloudConfig() {
   DynamicJsonDocument doc(384);
-  if (!bacaBodyJsonDoc(doc, true)) return;
+  if (!bacaBodyJsonDoc(doc)) return;
   JsonVariantConst vUrl = doc["cloud_url"];
   JsonVariantConst vAuto = doc["auto_ota"];
   const bool hasUrl = !vUrl.isNull();
@@ -471,36 +494,42 @@ void handleCloudTasks() {
 void setupWebServer() {
   if (gWebServerStarted) return;
 
-  // Endpoint standar aplikasi Android + portal (antarmuka web lokal dihilangkan untuk efisiensi Flash)
-  serverHTTP.on("/api/settings", HTTP_GET, handleGetSettings);
-  serverHTTP.on("/api/settings", HTTP_POST, handlePostSettings);
-  serverHTTP.on("/api/system", HTTP_POST, handlePostSystem);
-  serverHTTP.on("/api/info", HTTP_GET, handleGetInfo);
+  struct RuteHttp {
+    const char *uri;
+    HTTPMethod method;
+    void (*fn)();
+  };
+  static const RuteHttp kRute[] = {
+      {"/api/settings", HTTP_GET, handleGetSettings},
+      {"/api/settings", HTTP_POST, handlePostSettings},
+      {"/api/system", HTTP_POST, handlePostSystem},
+      {"/api/info", HTTP_GET, handleGetInfo},
+      {"/api/wifi/scan", HTTP_GET, handleScanWifi},
+      {"/api/wifi/config", HTTP_POST, handlePostWifiConfig},
+      {"/api/wifi/mode", HTTP_POST, handlePostWifiMode},
+      {"/api/cloud", HTTP_GET, handleGetCloudConfig},
+      {"/api/cloud", HTTP_POST, handlePostCloudConfig},
+      {"/api/cloud/ota", HTTP_POST, handleCloudOtaTrigger},
+      {"/api/cloud/sync", HTTP_POST, handleCloudSyncTrigger},
+      {"/api/audio", HTTP_GET, handleGetAudio},
+      {"/api/audio", HTTP_POST, handlePostAudio},
+      {"/api/play", HTTP_POST, handleManualPlay},
+      {"/api/stop", HTTP_POST, handleManualStop},
+      {"/api/volume", HTTP_POST, handleSetVolume},
+      {"/api/scan", HTTP_GET, handleScanWifi},
+      {"/api/wifi", HTTP_POST, handlePostWifiConfig},
+      {"/api/config", HTTP_GET, handleGetSettings},
+      {"/api/config", HTTP_POST, handlePostSettings},
+      {"/api/config/import", HTTP_POST, handlePostConfigImport},
+      {"/api/activate", HTTP_POST, handleActivateDevice},
+  };
+  for (const auto &r : kRute) {
+    serverHTTP.on(r.uri, r.method, r.fn);
+  }
   serverHTTP.on("/api/ota", HTTP_POST, handleOTADone, handleOTAUpdate);
-  serverHTTP.on("/api/wifi/scan", HTTP_GET, handleScanWifi);
-  serverHTTP.on("/api/wifi/config", HTTP_POST, handlePostWifiConfig);
-  serverHTTP.on("/api/wifi/mode", HTTP_POST, handlePostWifiMode);
-  serverHTTP.on("/api/cloud", HTTP_GET, handleGetCloudConfig);
-  serverHTTP.on("/api/cloud", HTTP_POST, handlePostCloudConfig);
-  serverHTTP.on("/api/cloud/ota", HTTP_POST, handleCloudOtaTrigger);
-  serverHTTP.on("/api/cloud/sync", HTTP_POST, handleCloudSyncTrigger);
-  serverHTTP.on("/api/audio", HTTP_GET, handleGetAudio);
-  serverHTTP.on("/api/audio", HTTP_POST, handlePostAudio);
-  serverHTTP.on("/api/play", HTTP_POST, handleManualPlay);
-  serverHTTP.on("/api/stop", HTTP_POST, handleManualStop);
-  serverHTTP.on("/api/volume", HTTP_POST, handleSetVolume);
-
-  // Alias Blueprint & Aktivasi Lisensi Device-Bound
-  serverHTTP.on("/api/scan", HTTP_GET, handleScanWifi);
-  serverHTTP.on("/api/wifi", HTTP_POST, handlePostWifiConfig);
-  serverHTTP.on("/api/config", HTTP_GET, handleGetSettings);
-  serverHTTP.on("/api/config", HTTP_POST, handlePostSettings);
-  serverHTTP.on("/api/config/import", HTTP_POST, handlePostConfigImport);
-  serverHTTP.on("/api/activate", HTTP_POST, handleActivateDevice);
 
   serverHTTP.onNotFound([]() {
-    String message = "File Not Found\n\nURI: " + serverHTTP.uri() + "\n";
-    serverHTTP.send(404, "text/plain", message);
+    serverHTTP.send(404, "text/plain", "Not Found: " + serverHTTP.uri());
   });
 
   serverHTTP.begin();

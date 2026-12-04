@@ -198,7 +198,17 @@ export const portalApi = {
 
   registerDeviceLicense: (
     token: string,
-    payload: { deviceId: string; deviceName: string; tier: LicenseTier; hardwareVariant?: string },
+    payload: {
+      deviceId: string;
+      deviceName: string;
+      tier: LicenseTier;
+      hardwareVariant?: string;
+      panelWidth?: number;
+      panelHeight?: number;
+      panelCols?: number;
+      panelRows?: number;
+      licenseEpoch?: number;
+    },
   ) =>
     fetch('/api/customer/devices', {
       method: 'POST',
@@ -316,7 +326,17 @@ export const portalApi = {
 
   overrideLicense: (
     token: string,
-    payload: { deviceId: string; deviceName: string; tier: LicenseTier; ownerEmail?: string },
+    payload: {
+      deviceId: string;
+      deviceName: string;
+      tier: LicenseTier;
+      ownerEmail?: string;
+      panelWidth?: number;
+      panelHeight?: number;
+      panelCols?: number;
+      panelRows?: number;
+      licenseEpoch?: number;
+    },
   ) =>
     fetch('/api/admin/licenses/override', {
       method: 'POST',
@@ -324,11 +344,11 @@ export const portalApi = {
       body: JSON.stringify(payload),
     }).then((r) => parseJson<{ license: DeviceLicense }>(r)),
 
-  revokeLicense: (token: string, deviceId: string, revoked: boolean) =>
+  revokeLicense: (token: string, deviceId: string, revoked: boolean, activationCode?: string) =>
     fetch(`/api/admin/licenses/${encodeURIComponent(deviceId)}/revoke`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ revoked }),
+      body: JSON.stringify({ revoked, activationCode }),
     }).then((r) => parseJson<{ license: DeviceLicense }>(r)),
 
   savePricing: (token: string, packages: JwsPackageItem[], modules: JwsModuleAddon[]) =>

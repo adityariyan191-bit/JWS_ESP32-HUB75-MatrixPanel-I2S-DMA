@@ -3,6 +3,7 @@
 #include <Bagian_Remot_Wifi.h>
 #include <Common.h>
 #include <ESP32-HUB75-MatrixPanel-I2S-DMA.h>
+#include <ESP32-VirtualMatrixPanel-I2S-DMA.h>
 #include <HardwareSerial.h>
 #include <PRayer.h>
 #include <RtcDS3231.h>
@@ -113,7 +114,9 @@ pin_config_t PCB_D = {
 
 pin_config_t ACTIVE_PIN;
 
-MatrixPanel_I2S_DMA *Disp = nullptr;
+MatrixPanel_I2S_DMA *DmaDisp = nullptr;
+VirtualMatrixPanel *VDisp = nullptr;
+Adafruit_GFX *Disp = nullptr;
 DFRobotDFPlayerMini myDFPlayer;
 RtcDateTime now;
 char weekDay[][7] = {"AHAD",  "SENIN",  "SELASA", "RABU",
@@ -163,12 +166,16 @@ uint8_t daynow = 0;
 boolean jumat = false;
 uint8_t reset_x = 0;
 
-// Konfigurasi panel LED (dimuat dari EEPROM 960-964, cadangan konstanta kompilasi)
+// Konfigurasi panel LED (dimuat dari NVS/EEPROM 960-969, cadangan konstanta kompilasi)
 uint8_t cfg_panel_width = PANEL_WIDTH;
 uint8_t cfg_panel_height = PANEL_HEIGHT;
+uint8_t cfg_panel_cols = PANEL_NUMBER;
+uint8_t cfg_panel_rows = 1;
 uint8_t cfg_panel_count = PANEL_NUMBER;
-uint8_t cfg_panel_scan = 0;   // 0=1/16, 1=1/8, 2=1/4, 3=1/32
+uint8_t cfg_panel_scan = 0;   // 0=1/16, 1=1/8, 2=1/4, 3=1/32, 4=1/20
 uint8_t cfg_panel_driver = 0; // 0=SHIFTREG, 1=FM6126A, 2=ICN2038S, 3=MBI5124
+uint8_t cfg_panel_chain = 0;  // 0=Tunggal/Normal, 1..8=PANEL_CHAIN_TYPE multi-baris
+bool gPanelDmaFallback = false;
 
 AudioConfig PrmAudio;
 AudioExtConfig PrmAudioExt;
@@ -225,14 +232,14 @@ static uint8_t hitungKecerahanEfektif() {
 }
 
 void matrix_init() {
-  if (!Disp) return;
+  if (!Disp || !DmaDisp) return;
   static int16_t kecerahanTerakhir = -1;
   const uint8_t target = hitungKecerahanEfektif();
   if ((int16_t)target != kecerahanTerakhir) {
-    Disp->setBrightness8(target);
+    DmaDisp->setBrightness8(target);
     kecerahanTerakhir = (int16_t)target;
   }
-  Disp->clearScreen();
+  DmaDisp->clearScreen();
 }
 void scan() {
   if (!Disp) return;
@@ -278,8 +285,8 @@ void update_All_data() {
   sholatCal(); // Hitung ulang jadwal waktu sholat
   islam();
 
-  if (!Disp) return;
-  Disp->setBrightness8(hitungKecerahanEfektif());
+  if (!DmaDisp) return;
+  DmaDisp->setBrightness8(hitungKecerahanEfektif());
 }
 
 void loadSystemConfig() {
@@ -301,7 +308,7 @@ void loadSystemConfig() {
   // Muat Konfigurasi PCB & Panel LED (NVS hw_cfg -> LittleFS -> Legacy EEPROM 940..964)
   uint8_t pcb = 1;
   loadHardwareConfig(pcb, ACTIVE_PIN);
-  Serial.printf("PCB %d %dx%dx%d\n", pcb, cfg_panel_width, cfg_panel_height, cfg_panel_count);
+  Serial.printf("PCB %d %dx%d (%dx%d=%d)\n", pcb, cfg_panel_width, cfg_panel_height, cfg_panel_cols, cfg_panel_rows, cfg_panel_count);
 
   // Muat Konfigurasi Audio dari EEPROM 1100
   EEPROM.get(1100, PrmAudio);
@@ -387,49 +394,74 @@ void setup() {
                 licenseManager.isActivated() ? 1 : 0,
                 (unsigned long)bootNum);
 
-  // 4. Inisialisasi panel HUB75 lebih awal agar status koneksi & lisensi langsung tampil
-  HUB75_I2S_CFG mxconfig;
-  mxconfig.mx_width = cfg_panel_width;
-  mxconfig.mx_height = cfg_panel_height;
-  mxconfig.chain_length = cfg_panel_count;
-  mxconfig.double_buff = true;
-  mxconfig.clkphase = false;
+  // 4. Inisialisasi panel HUB75 lebih awal agar status koneksi & tes panel/lisensi langsung tampil
+  cfg_panel_cols = constrain(cfg_panel_cols, (uint8_t)1, (uint8_t)6);
+  cfg_panel_rows = constrain(cfg_panel_rows, (uint8_t)1, (uint8_t)6);
+  cfg_panel_count = (uint8_t)(cfg_panel_cols * cfg_panel_rows);
+  const uint32_t totalPx =
+      (uint32_t)cfg_panel_width * cfg_panel_cols * (uint32_t)cfg_panel_height * cfg_panel_rows;
 
-  if (cfg_panel_driver == 1)
-    mxconfig.driver = HUB75_I2S_CFG::FM6126A;
-  else if (cfg_panel_driver == 2)
-    mxconfig.driver = HUB75_I2S_CFG::ICN2038S;
-  else if (cfg_panel_driver == 3)
-    mxconfig.driver = HUB75_I2S_CFG::MBI5124;
+  bool dmaOk = false;
+  for (int coba = 0; coba < 2 && !dmaOk; coba++) {
+    const bool fallback = (coba == 1) || (totalPx > 24576UL);
+    if (fallback && coba == 0) continue;
+    HUB75_I2S_CFG cfg;
+    cfg.mx_width = cfg_panel_width;
+    cfg.mx_height = cfg_panel_height;
+    cfg.chain_length = fallback ? 1 : cfg_panel_count;
+    cfg.double_buff = !fallback && (totalPx <= 8192UL);
+    cfg.clkphase = false;
+    if (cfg_panel_driver == 1) cfg.driver = HUB75_I2S_CFG::FM6126A;
+    else if (cfg_panel_driver == 2) cfg.driver = HUB75_I2S_CFG::ICN2038S;
+    else if (cfg_panel_driver == 3) cfg.driver = HUB75_I2S_CFG::MBI5124;
+    cfg.gpio = {
+        (signed char)ACTIVE_PIN.R1_PIN, (signed char)ACTIVE_PIN.G1_PIN,
+        (signed char)ACTIVE_PIN.B1_PIN, (signed char)ACTIVE_PIN.R2_PIN,
+        (signed char)ACTIVE_PIN.G2_PIN, (signed char)ACTIVE_PIN.B2_PIN,
+        (signed char)ACTIVE_PIN.A_PIN,  (signed char)ACTIVE_PIN.B_PIN,
+        (signed char)ACTIVE_PIN.C_PIN,  (signed char)ACTIVE_PIN.D_PIN,
+        (signed char)ACTIVE_PIN.E_PIN,  (signed char)ACTIVE_PIN.LAT,
+        (signed char)ACTIVE_PIN.OE,     (signed char)ACTIVE_PIN.CLK};
+    delete DmaDisp;
+    DmaDisp = new MatrixPanel_I2S_DMA(cfg);
+    dmaOk = DmaDisp && DmaDisp->begin();
+    if (fallback) gPanelDmaFallback = true;
+  }
+  DmaDisp->setBrightness8(Prm.kecerahan);
 
-  mxconfig.gpio = {
-      (signed char)ACTIVE_PIN.R1_PIN, (signed char)ACTIVE_PIN.G1_PIN,
-      (signed char)ACTIVE_PIN.B1_PIN, (signed char)ACTIVE_PIN.R2_PIN,
-      (signed char)ACTIVE_PIN.G2_PIN, (signed char)ACTIVE_PIN.B2_PIN,
-      (signed char)ACTIVE_PIN.A_PIN,  (signed char)ACTIVE_PIN.B_PIN,
-      (signed char)ACTIVE_PIN.C_PIN,  (signed char)ACTIVE_PIN.D_PIN,
-      (signed char)ACTIVE_PIN.E_PIN,  (signed char)ACTIVE_PIN.LAT,
-      (signed char)ACTIVE_PIN.OE,     (signed char)ACTIVE_PIN.CLK};
+  if (!gPanelDmaFallback && (cfg_panel_rows > 1 || cfg_panel_chain > 0)) {
+    const uint8_t chainCode = (cfg_panel_chain > 0 && cfg_panel_chain <= 8)
+                                  ? cfg_panel_chain
+                                  : (uint8_t)CHAIN_TOP_LEFT_DOWN_ZZ;
+    VDisp = new VirtualMatrixPanel(
+        *DmaDisp, cfg_panel_rows, cfg_panel_cols, cfg_panel_width, cfg_panel_height,
+        (PANEL_CHAIN_TYPE)chainCode);
+    if (cfg_panel_height == 16 && cfg_panel_scan == 2) {
+      VDisp->setPhysicalPanelScanRate(FOUR_SCAN_16PX_HIGH);
+    } else if (cfg_panel_height == 32 && cfg_panel_scan == 1) {
+      VDisp->setPhysicalPanelScanRate(FOUR_SCAN_32PX_HIGH);
+    } else if (cfg_panel_height == 64 && cfg_panel_scan == 0) {
+      VDisp->setPhysicalPanelScanRate(FOUR_SCAN_64PX_HIGH);
+    }
+    Disp = VDisp;
+  } else {
+    Disp = DmaDisp;
+  }
 
-  Disp = new MatrixPanel_I2S_DMA(mxconfig);
-  if (not Disp->begin())
-    Serial.println("HUB75 I2S init gagal");
-  Disp->setBrightness8(Prm.kecerahan);
-
-  ABU = Disp->color565(128, 128, 128);
-  PUTIH = Disp->color565(255, 255, 255);
-  MERAH = Disp->color565(255, 0, 0);
-  KUNING = Disp->color565(255, 255, 0);
-  BIRU = Disp->color565(0, 0, 255);
-  HIJAU = Disp->color565(0, 255, 0);
-  HITAM = Disp->color565(0, 0, 0);
-  CIAN = Disp->color565(0, 255, 255);
-  PINK = Disp->color565(255, 0, 255);
-  KUNING_TUA = Disp->color565(255, 165, 0);
-  PINK_MUDA = Disp->color565(255, 192, 203);
-  UNGU = Disp->color565(128, 0, 128);
-  CUSTOM = Disp->color565(255, 255, 255);
-  Disp->clearScreen();
+  ABU = jwsColor565(128, 128, 128);
+  PUTIH = jwsColor565(255, 255, 255);
+  MERAH = jwsColor565(255, 0, 0);
+  KUNING = jwsColor565(255, 255, 0);
+  BIRU = jwsColor565(0, 0, 255);
+  HIJAU = jwsColor565(0, 255, 0);
+  HITAM = jwsColor565(0, 0, 0);
+  CIAN = jwsColor565(0, 255, 255);
+  PINK = jwsColor565(255, 0, 255);
+  KUNING_TUA = jwsColor565(255, 165, 0);
+  PINK_MUDA = jwsColor565(255, 192, 203);
+  UNGU = jwsColor565(128, 0, 128);
+  CUSTOM = jwsColor565(255, 255, 255);
+  DmaDisp->clearScreen();
   drawImmediateStatusScreen("JWS AL-JANNAH",
                             runMode == JWS_MODE_STA ? "MODE STA ONLINE" : "MODE AP: SETUP WIFI");
 
@@ -580,13 +612,15 @@ void loop() {
   if ((nowMs - lastRenderMs) >= 16UL) {
     lastRenderMs = nowMs;
 
-    // Kunci perangkat jika belum teraktivasi atau tampilkan status koneksi/update di LED
-    if (!renderLedOverlayOrLock(licenseManager.isActivated(), licenseManager.getDeviceId())) {
+    // Kunci perangkat jika belum teraktivasi atau tampilkan layar tes panel / banner
+    if (!renderLedOverlayOrLock(
+            licenseManager.isActivated(), licenseManager.getDeviceId(),
+            licenseManager.getLicenseEpoch())) {
       if (screen_off) {
         Disp->fillScreen(0);
-        Disp->flipDMABuffer();
+        DmaDisp->flipDMABuffer();
       } else {
-        Disp->flipDMABuffer();
+        DmaDisp->flipDMABuffer();
         scan();
         matrix_init();
         informasi(550, 620, (RunSel == 105 || RunSel == 106) ? RunSel : 1); // Pesan Bulan / Nama Masjid (tetap tampil saat Qori/Tarkhim tanpa kaligrafi)

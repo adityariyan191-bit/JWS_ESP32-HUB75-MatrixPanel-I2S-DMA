@@ -1226,9 +1226,27 @@ class JwsSettings {
   final int panelWidth;
   final int panelHeight;
   final int panelCount;
-  final int panelScan; // 0..3
+  final int panelCols;
+  final int panelRows;
+  final int panelScan; // 0..4
   final int panelDriver; // 0..3
+  final int panelChain; // 0..8
   final TemaWarnaPanel temaWarna;
+
+  static const List<({String id, String label, int width, int height, int scan})>
+      panelModulePresets = [
+    (id: 'p10_14', label: 'P10 (32x16 • 1/4 Scan)', width: 32, height: 16, scan: 2),
+    (id: 'p10_18', label: 'P10 / P8 (32x16 • 1/8 Scan)', width: 32, height: 16, scan: 1),
+    (id: 'p5_116', label: 'P5 / P4 (64x32 • 1/16 Scan)', width: 64, height: 32, scan: 0),
+    (id: 'p4_80', label: 'P4 Lebar (80x40 • 1/20 Scan)', width: 80, height: 40, scan: 4),
+    (id: 'p2_64', label: 'P2.5 / P2 (64x64 • 1/32 Scan)', width: 64, height: 64, scan: 3),
+    (id: 'p2_128', label: 'P2 Lebar (128x64 • 1/32 Scan)', width: 128, height: 64, scan: 3),
+  ];
+
+  int get totalWidthPx => panelWidth * panelCols;
+  int get totalHeightPx => panelHeight * panelRows;
+  int get totalPixels => totalWidthPx * totalHeightPx;
+  bool get melebihiBatasDmaAman => totalPixels > 24576;
 
   const JwsSettings({
     this.latitude = -6.1751,
@@ -1271,8 +1289,11 @@ class JwsSettings {
     this.panelWidth = 64,
     this.panelHeight = 32,
     this.panelCount = 2,
+    this.panelCols = 2,
+    this.panelRows = 1,
     this.panelScan = 0,
     this.panelDriver = 0,
+    this.panelChain = 0,
     this.temaWarna = const TemaWarnaPanel(),
   });
 
@@ -1317,8 +1338,11 @@ class JwsSettings {
     int? panelWidth,
     int? panelHeight,
     int? panelCount,
+    int? panelCols,
+    int? panelRows,
     int? panelScan,
     int? panelDriver,
+    int? panelChain,
     TemaWarnaPanel? temaWarna,
   }) {
     return JwsSettings(
@@ -1362,8 +1386,11 @@ class JwsSettings {
       panelWidth: panelWidth ?? this.panelWidth,
       panelHeight: panelHeight ?? this.panelHeight,
       panelCount: panelCount ?? this.panelCount,
+      panelCols: panelCols ?? this.panelCols,
+      panelRows: panelRows ?? this.panelRows,
       panelScan: panelScan ?? this.panelScan,
       panelDriver: panelDriver ?? this.panelDriver,
+      panelChain: panelChain ?? this.panelChain,
       temaWarna: temaWarna ?? this.temaWarna,
     );
   }
@@ -1434,9 +1461,15 @@ class JwsSettings {
       ),
       panelWidth: ((json['panel_width'] as num?)?.toInt() ?? 64).clamp(8, 255),
       panelHeight: ((json['panel_height'] as num?)?.toInt() ?? 32).clamp(8, 255),
-      panelCount: ((json['panel_count'] as num?)?.toInt() ?? 2).clamp(1, 16),
-      panelScan: ((json['panel_scan'] as num?)?.toInt() ?? 0).clamp(0, 3),
+      panelCount: ((json['panel_count'] as num?)?.toInt() ?? 2).clamp(1, 36),
+      panelCols: ((json['panel_cols'] as num?)?.toInt() ??
+              (((json['panel_count'] as num?)?.toInt() ?? 2) ~/
+                  ((json['panel_rows'] as num?)?.toInt() ?? 1).clamp(1, 6)))
+          .clamp(1, 6),
+      panelRows: ((json['panel_rows'] as num?)?.toInt() ?? 1).clamp(1, 6),
+      panelScan: ((json['panel_scan'] as num?)?.toInt() ?? 0).clamp(0, 4),
       panelDriver: ((json['panel_driver'] as num?)?.toInt() ?? 0).clamp(0, 3),
+      panelChain: ((json['panel_chain'] as num?)?.toInt() ?? 0).clamp(0, 8),
       temaWarna: TemaWarnaPanel.fromJson(
         (json['tema_warna'] as Map?)?.cast<String, dynamic>(),
       ),
@@ -1485,9 +1518,12 @@ class JwsSettings {
       'pcb_config': pcbConfig,
       'panel_width': panelWidth,
       'panel_height': panelHeight,
-      'panel_count': panelCount,
+      'panel_cols': panelCols,
+      'panel_rows': panelRows,
+      'panel_count': panelCols * panelRows,
       'panel_scan': panelScan,
       'panel_driver': panelDriver,
+      'panel_chain': panelChain,
       'pins': pins.toJson(),
     };
     for (final slot in MessageSlotDef.firmwareSlots) {
@@ -1543,6 +1579,16 @@ class JwsDeviceInfo {
   final String deviceId;
   final bool isLicensed;
   final String licenseTier;
+  final int licEpoch;
+  final int panelWidth;
+  final int panelHeight;
+  final int panelCols;
+  final int panelRows;
+  final int panelCount;
+  final int panelScan;
+  final int panelDriver;
+  final int panelChain;
+  final bool panelDmaFallback;
   final String cloudUrl;
   final bool autoOta;
   final bool staConnected;
@@ -1575,6 +1621,16 @@ class JwsDeviceInfo {
     this.deviceId = '',
     this.isLicensed = true,
     this.licenseTier = 'PRO',
+    this.licEpoch = 1,
+    this.panelWidth = 64,
+    this.panelHeight = 32,
+    this.panelCols = 2,
+    this.panelRows = 1,
+    this.panelCount = 2,
+    this.panelScan = 0,
+    this.panelDriver = 0,
+    this.panelChain = 0,
+    this.panelDmaFallback = false,
     this.cloudUrl = '',
     this.autoOta = false,
     this.staConnected = false,
@@ -1620,6 +1676,16 @@ class JwsDeviceInfo {
         deviceId: json['device_id']?.toString() ?? '',
         isLicensed: json['is_licensed'] == null ? true : json['is_licensed'] == true,
         licenseTier: json['license_tier']?.toString() ?? 'STD',
+        licEpoch: ((json['lic_epoch'] as num?)?.toInt() ?? 1).clamp(1, 0x7FFFFFFF),
+        panelWidth: ((json['panel_width'] as num?)?.toInt() ?? 64).clamp(8, 255),
+        panelHeight: ((json['panel_height'] as num?)?.toInt() ?? 32).clamp(8, 255),
+        panelCols: ((json['panel_cols'] as num?)?.toInt() ?? 2).clamp(1, 6),
+        panelRows: ((json['panel_rows'] as num?)?.toInt() ?? 1).clamp(1, 6),
+        panelCount: ((json['panel_count'] as num?)?.toInt() ?? 2).clamp(1, 36),
+        panelScan: ((json['panel_scan'] as num?)?.toInt() ?? 0).clamp(0, 4),
+        panelDriver: ((json['panel_driver'] as num?)?.toInt() ?? 0).clamp(0, 3),
+        panelChain: ((json['panel_chain'] as num?)?.toInt() ?? 0).clamp(0, 8),
+        panelDmaFallback: json['panel_dma_fallback'] == true,
         cloudUrl: json['cloud_url']?.toString() ?? '',
         autoOta: ((json['auto_ota'] as num?)?.toInt() ?? 0) == 1,
         staConnected: json['sta_connected'] == true,
@@ -1633,6 +1699,65 @@ class JwsDeviceInfo {
             ((json['relay_on'] as num?)?.toInt() ?? 0) == 1,
         jfActive: json['jf_active'] == true ||
             ((json['jf_active'] as num?)?.toInt() ?? 0) == 1,
+      );
+
+  JwsDeviceInfo copyWith({
+    String? ssid,
+    String? defaultApSsid,
+    int? pcbConfig,
+    bool? isLicensed,
+    String? licenseTier,
+    int? licEpoch,
+    int? panelWidth,
+    int? panelHeight,
+    int? panelCols,
+    int? panelRows,
+    int? panelCount,
+    int? panelScan,
+    int? panelDriver,
+    int? panelChain,
+  }) =>
+      JwsDeviceInfo(
+        version: version,
+        versionCode: versionCode,
+        uptimeSeconds: uptimeSeconds,
+        freeHeapBytes: freeHeapBytes,
+        flashSizeBytes: flashSizeBytes,
+        ssid: ssid ?? this.ssid,
+        apCustom: apCustom,
+        apPwCustom: apPwCustom,
+        defaultApSsid: defaultApSsid ?? this.defaultApSsid,
+        staSsid: staSsid,
+        hasWifiCreds: hasWifiCreds,
+        mode: mode,
+        nextBootMode: nextBootMode,
+        staVerified: staVerified,
+        switchPin: switchPin,
+        pcbConfig: pcbConfig ?? this.pcbConfig,
+        bootCount: bootCount,
+        deviceId: deviceId,
+        isLicensed: isLicensed ?? this.isLicensed,
+        licenseTier: licenseTier ?? this.licenseTier,
+        licEpoch: licEpoch ?? this.licEpoch,
+        panelWidth: panelWidth ?? this.panelWidth,
+        panelHeight: panelHeight ?? this.panelHeight,
+        panelCols: panelCols ?? this.panelCols,
+        panelRows: panelRows ?? this.panelRows,
+        panelCount: panelCount ?? this.panelCount,
+        panelScan: panelScan ?? this.panelScan,
+        panelDriver: panelDriver ?? this.panelDriver,
+        panelChain: panelChain ?? this.panelChain,
+        panelDmaFallback: panelDmaFallback,
+        cloudUrl: cloudUrl,
+        autoOta: autoOta,
+        staConnected: staConnected,
+        hijriStr: hijriStr,
+        jawaStr: jawaStr,
+        nightModeActive: nightModeActive,
+        audioState: audioState,
+        audioTrack: audioTrack,
+        relayOn: relayOn,
+        jfActive: jfActive,
       );
 }
 

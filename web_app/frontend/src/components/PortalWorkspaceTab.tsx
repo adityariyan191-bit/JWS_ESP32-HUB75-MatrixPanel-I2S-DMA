@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   buildDefaultApSsid,
+  PANEL_MODULE_PRESETS,
+  parseRequestLisensiString,
   type DeviceLicense,
   type FirmwareRelease,
   type LicenseTier,
@@ -69,10 +71,15 @@ export function PortalWorkspaceTab({
   const [toast, setToast] = useState('');
   const [errToast, setErrToast] = useState('');
 
-  // State pendaftaran perangkat
+  // State pendaftaran perangkat & spesifikasi panel terikat
   const [newDeviceId, setNewDeviceId] = useState('');
   const [newDeviceName, setNewDeviceName] = useState('');
   const [newTier, setNewTier] = useState<LicenseTier>('PRO');
+  const [newPanelW, setNewPanelW] = useState('64');
+  const [newPanelH, setNewPanelH] = useState('32');
+  const [newPanelCols, setNewPanelCols] = useState('2');
+  const [newPanelRows, setNewPanelRows] = useState('1');
+  const [newPanelEpoch, setNewPanelEpoch] = useState('1');
 
   // State dorong konfigurasi jarak jauh STA
   const [selectedDevId, setSelectedDevId] = useState('');
@@ -241,6 +248,11 @@ export function PortalWorkspaceTab({
         deviceId: newDeviceId,
         deviceName: newDeviceName || `JWS ${newDeviceId}`,
         tier: newTier,
+        panelWidth: Number.parseInt(newPanelW, 10) || 64,
+        panelHeight: Number.parseInt(newPanelH, 10) || 32,
+        panelCols: Number.parseInt(newPanelCols, 10) || 2,
+        panelRows: Number.parseInt(newPanelRows, 10) || 1,
+        licenseEpoch: Number.parseInt(newPanelEpoch, 10) || 1,
       });
       setSelectedDevId(res.license.deviceId);
       setNewDeviceId('');
@@ -584,12 +596,25 @@ export function PortalWorkspaceTab({
           </div>
           <form onSubmit={registerDevice} className="stack">
             <div className="field">
-              <label>Device_ID (tampil di panel LED saat terkunci)</label>
+              <label>Device_ID atau String Request HP (`ID|LxT|KxB|E1`)</label>
               <input
                 className="input mono"
                 value={newDeviceId}
-                onChange={(e) => setNewDeviceId(e.target.value.toUpperCase())}
-                placeholder="JWS-A4CF12-89B0"
+                onChange={(e) => {
+                  const val = e.target.value;
+                  const parsed = parseRequestLisensiString(val);
+                  if (parsed) {
+                    setNewDeviceId(parsed.deviceId);
+                    if (parsed.panelWidth) setNewPanelW(String(parsed.panelWidth));
+                    if (parsed.panelHeight) setNewPanelH(String(parsed.panelHeight));
+                    if (parsed.panelCols) setNewPanelCols(String(parsed.panelCols));
+                    if (parsed.panelRows) setNewPanelRows(String(parsed.panelRows));
+                    if (parsed.licenseEpoch) setNewPanelEpoch(String(parsed.licenseEpoch));
+                  } else {
+                    setNewDeviceId(val.toUpperCase());
+                  }
+                }}
+                placeholder="JWS-A4CF12-89B0 atau JWS-A4CF12-89B0|64x32|2x1|E1"
                 required
               />
             </div>
@@ -604,16 +629,102 @@ export function PortalWorkspaceTab({
                 />
               </div>
               <div className="field">
-                <label>Tier Lisensi</label>
-                <select
-                  className="select"
-                  value={newTier}
-                  onChange={(e) => setNewTier(e.target.value as LicenseTier)}
-                >
-                  <option value="PRO">PRO</option>
-                  <option value="STD">STD</option>
-                </select>
+                <label>Tier &amp; Preset Panel</label>
+                <div className="grid-2">
+                  <select
+                    className="select"
+                    value={newTier}
+                    onChange={(e) => setNewTier(e.target.value as LicenseTier)}
+                  >
+                    <option value="PRO">PRO</option>
+                    <option value="STD">STD</option>
+                  </select>
+                  <select
+                    className="select"
+                    value=""
+                    onChange={(e) => {
+                      const p = PANEL_MODULE_PRESETS.find((item) => item.id === e.target.value);
+                      if (p) {
+                        setNewPanelW(String(p.width));
+                        setNewPanelH(String(p.height));
+                      }
+                    }}
+                  >
+                    <option value="">Pilih Preset...</option>
+                    {PANEL_MODULE_PRESETS.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
+            </div>
+            <div className="grid-3">
+              <div className="field">
+                <label>Modul (L × T px)</label>
+                <div className="grid-2">
+                  <input
+                    className="input mono"
+                    type="number"
+                    min={8}
+                    max={255}
+                    value={newPanelW}
+                    onChange={(e) => setNewPanelW(e.target.value)}
+                    title="Lebar modul (px)"
+                  />
+                  <input
+                    className="input mono"
+                    type="number"
+                    min={8}
+                    max={255}
+                    value={newPanelH}
+                    onChange={(e) => setNewPanelH(e.target.value)}
+                    title="Tinggi modul (px)"
+                  />
+                </div>
+              </div>
+              <div className="field">
+                <label>Susunan (Kol × Brs)</label>
+                <div className="grid-2">
+                  <input
+                    className="input mono"
+                    type="number"
+                    min={1}
+                    max={6}
+                    value={newPanelCols}
+                    onChange={(e) => setNewPanelCols(e.target.value)}
+                    title="Kolom horizontal (1..6)"
+                  />
+                  <input
+                    className="input mono"
+                    type="number"
+                    min={1}
+                    max={6}
+                    value={newPanelRows}
+                    onChange={(e) => setNewPanelRows(e.target.value)}
+                    title="Baris vertikal (1..6)"
+                  />
+                </div>
+              </div>
+              <div className="field">
+                <label>Sesi / Epoch Panel</label>
+                <input
+                  className="input mono"
+                  type="number"
+                  min={1}
+                  value={newPanelEpoch}
+                  onChange={(e) => setNewPanelEpoch(e.target.value)}
+                />
+              </div>
+            </div>
+            <div className="muted" style={{ fontSize: '0.8rem' }}>
+              Total layar:{' '}
+              <strong>
+                {(Number.parseInt(newPanelW, 10) || 64) * (Number.parseInt(newPanelCols, 10) || 2)}×
+                {(Number.parseInt(newPanelH, 10) || 32) * (Number.parseInt(newPanelRows, 10) || 1)} px
+              </strong>
+              {' '}• Mengganti panel setelah aktivasi akan mencabut kode lama permanen dan memotong kuota baru.
             </div>
             <button type="submit" className="btn btn-primary">
               <Plus size={16} /> Daftarkan &amp; Buat Kode Aktivasi
@@ -633,23 +744,24 @@ export function PortalWorkspaceTab({
                   (d) => d.deviceId.toUpperCase() === lic.deviceId.toUpperCase(),
                 );
                 return (
-                  <div key={lic.deviceId} className="stat-chip stack" style={{ gap: 6 }}>
+                  <div key={lic.activationCode} className="stat-chip stack" style={{ gap: 6 }}>
                     <div className="row between">
                       <strong className="mono">{lic.deviceId}</strong>
                       <span className={`pill ${lic.revoked ? 'pill-danger' : 'pill-success'}`}>
                         {lic.revoked ? (
                           <>
-                            <ShieldAlert size={13} /> Dicabut
+                            <ShieldAlert size={13} /> Hangus / Dicabut
                           </>
                         ) : (
                           <>
-                            <CheckCircle2 size={13} /> Aktif ({lic.tier})
+                            <CheckCircle2 size={13} /> Aktif ({lic.tier}) • Sesi #{lic.licenseEpoch ?? 1}
                           </>
                         )}
                       </span>
                     </div>
                     <div className="muted" style={{ fontSize: '0.84rem' }}>
-                      {lic.deviceName}
+                      {lic.deviceName} • Panel {lic.panelWidth ?? 64}x{lic.panelHeight ?? 32} (
+                      {lic.panelCols ?? 2}x{lic.panelRows ?? 1})
                       {synced ? ` • FW ${synced.firmwareVersion} • Mode ${synced.mode || 'STA'}` : ''}
                     </div>
                     {synced?.settingsSnapshot && (
@@ -707,9 +819,9 @@ export function PortalWorkspaceTab({
                 required
               >
                 <option value="">-- Pilih Device_ID --</option>
-                {licenses.map((l) => (
-                  <option key={l.deviceId} value={l.deviceId}>
-                    {l.deviceId} — {l.deviceName}
+                {licenses.filter((l) => !l.revoked).map((l, idx) => (
+                  <option key={`${l.deviceId}-${idx}`} value={l.deviceId}>
+                    {l.deviceId} — {l.deviceName} ({l.panelCols ?? 2}x{l.panelRows ?? 1})
                   </option>
                 ))}
               </select>

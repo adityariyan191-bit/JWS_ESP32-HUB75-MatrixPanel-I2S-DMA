@@ -1,6 +1,13 @@
 // Panel manajemen akun pengguna, kuota lisensi, serta override/pencabutan lisensi HMAC
 import { useState } from 'react';
-import type { DeviceLicense, LicenseTier, PortalRole, PortalUser } from '@jws/shared';
+import {
+  PANEL_MODULE_PRESETS,
+  parseRequestLisensiString,
+  type DeviceLicense,
+  type LicenseTier,
+  type PortalRole,
+  type PortalUser,
+} from '@jws/shared';
 import { KeyRound, Plus, UserCheck, UserX } from 'lucide-react';
 import { portalApi } from '../../api';
 
@@ -24,6 +31,11 @@ export function PanelAkses({ token, currentUserId, users, licenses, onReload, on
   const [ovDevName, setOvDevName] = useState('');
   const [ovOwnerEmail, setOvOwnerEmail] = useState('');
   const [ovTier, setOvTier] = useState<LicenseTier>('PRO');
+  const [ovPanelW, setOvPanelW] = useState('64');
+  const [ovPanelH, setOvPanelH] = useState('32');
+  const [ovPanelCols, setOvPanelCols] = useState('2');
+  const [ovPanelRows, setOvPanelRows] = useState('1');
+  const [ovEpoch, setOvEpoch] = useState('1');
 
   return (
     <div className="grid-2">
@@ -201,7 +213,7 @@ export function PanelAkses({ token, currentUserId, users, licenses, onReload, on
       <div className="card stack">
         <div className="row">
           <KeyRound size={20} color="var(--primary)" />
-          <h3 style={{ margin: 0 }}>Override &amp; Revoke Lisensi HMAC ({licenses.length})</h3>
+          <h3 style={{ margin: 0 }}>Override &amp; Revoke Lisensi ECDSA Panel ({licenses.length})</h3>
         </div>
         <form
           className="stack"
@@ -212,6 +224,11 @@ export function PanelAkses({ token, currentUserId, users, licenses, onReload, on
               deviceName: ovDevName || `JWS ${ovDevId}`,
               tier: ovTier,
               ownerEmail: ovOwnerEmail || undefined,
+              panelWidth: Number.parseInt(ovPanelW, 10) || 64,
+              panelHeight: Number.parseInt(ovPanelH, 10) || 32,
+              panelCols: Number.parseInt(ovPanelCols, 10) || 2,
+              panelRows: Number.parseInt(ovPanelRows, 10) || 1,
+              licenseEpoch: Number.parseInt(ovEpoch, 10) || 1,
             });
             setOvDevId('');
             setOvDevName('');
@@ -221,25 +238,111 @@ export function PanelAkses({ token, currentUserId, users, licenses, onReload, on
         >
           <div className="grid-2">
             <div className="field">
-              <label>Device_ID</label>
+              <label>Device_ID / String Request HP</label>
               <input
                 className="input mono"
                 value={ovDevId}
-                onChange={(e) => setOvDevId(e.target.value.toUpperCase())}
-                placeholder="JWS-A4CF12-89B0"
+                onChange={(e) => {
+                  const parsed = parseRequestLisensiString(e.target.value);
+                  if (parsed) {
+                    setOvDevId(parsed.deviceId);
+                    if (parsed.panelWidth) setOvPanelW(String(parsed.panelWidth));
+                    if (parsed.panelHeight) setOvPanelH(String(parsed.panelHeight));
+                    if (parsed.panelCols) setOvPanelCols(String(parsed.panelCols));
+                    if (parsed.panelRows) setOvPanelRows(String(parsed.panelRows));
+                    if (parsed.licenseEpoch) setOvEpoch(String(parsed.licenseEpoch));
+                  } else {
+                    setOvDevId(e.target.value.toUpperCase());
+                  }
+                }}
+                placeholder="JWS-A4CF12-89B0|64x32|2x1|E1"
                 required
               />
             </div>
             <div className="field">
-              <label>Tier Lisensi</label>
-              <select
-                className="select"
-                value={ovTier}
-                onChange={(e) => setOvTier(e.target.value as LicenseTier)}
-              >
-                <option value="PRO">PRO</option>
-                <option value="STD">STD</option>
-              </select>
+              <label>Tier &amp; Preset Panel</label>
+              <div className="grid-2">
+                <select
+                  className="select"
+                  value={ovTier}
+                  onChange={(e) => setOvTier(e.target.value as LicenseTier)}
+                >
+                  <option value="PRO">PRO</option>
+                  <option value="STD">STD</option>
+                </select>
+                <select
+                  className="select"
+                  value=""
+                  onChange={(e) => {
+                    const p = PANEL_MODULE_PRESETS.find((item) => item.id === e.target.value);
+                    if (p) {
+                      setOvPanelW(String(p.width));
+                      setOvPanelH(String(p.height));
+                    }
+                  }}
+                >
+                  <option value="">Preset...</option>
+                  {PANEL_MODULE_PRESETS.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          </div>
+          <div className="grid-3">
+            <div className="field">
+              <label>Modul (L × T px)</label>
+              <div className="grid-2">
+                <input
+                  className="input mono"
+                  type="number"
+                  min={8}
+                  max={255}
+                  value={ovPanelW}
+                  onChange={(e) => setOvPanelW(e.target.value)}
+                />
+                <input
+                  className="input mono"
+                  type="number"
+                  min={8}
+                  max={255}
+                  value={ovPanelH}
+                  onChange={(e) => setOvPanelH(e.target.value)}
+                />
+              </div>
+            </div>
+            <div className="field">
+              <label>Susunan (Kol × Brs)</label>
+              <div className="grid-2">
+                <input
+                  className="input mono"
+                  type="number"
+                  min={1}
+                  max={6}
+                  value={ovPanelCols}
+                  onChange={(e) => setOvPanelCols(e.target.value)}
+                />
+                <input
+                  className="input mono"
+                  type="number"
+                  min={1}
+                  max={6}
+                  value={ovPanelRows}
+                  onChange={(e) => setOvPanelRows(e.target.value)}
+                />
+              </div>
+            </div>
+            <div className="field">
+              <label>Sesi / Epoch</label>
+              <input
+                className="input mono"
+                type="number"
+                min={1}
+                value={ovEpoch}
+                onChange={(e) => setOvEpoch(e.target.value)}
+              />
             </div>
           </div>
           <div className="grid-2">
@@ -269,15 +372,18 @@ export function PanelAkses({ token, currentUserId, users, licenses, onReload, on
         <hr style={{ borderColor: 'var(--border)', width: '100%' }} />
         <div className="stack">
           {licenses.map((lic) => (
-            <div key={lic.deviceId} className="stat-chip stack" style={{ gap: 6 }}>
+            <div key={lic.activationCode} className="stat-chip stack" style={{ gap: 6 }}>
               <div className="row between">
                 <strong className="mono">{lic.deviceId}</strong>
                 <span className={`pill ${lic.revoked ? 'pill-danger' : 'pill-success'}`}>
-                  {lic.revoked ? 'REVOKED' : `ACTIVE (${lic.tier})`}
+                  {lic.revoked
+                    ? `REVOKED • #${lic.licenseEpoch ?? 1}`
+                    : `ACTIVE (${lic.tier}) • Sesi #${lic.licenseEpoch ?? 1}`}
                 </span>
               </div>
               <div className="muted" style={{ fontSize: '0.82rem' }}>
-                Pemilik: {lic.ownerEmail} • {lic.deviceName}
+                Pemilik: {lic.ownerEmail} • {lic.deviceName} • Panel {lic.panelWidth ?? 64}x
+                {lic.panelHeight ?? 32} ({lic.panelCols ?? 2}x{lic.panelRows ?? 1})
               </div>
               {(lic.defaultApSsid || lic.defaultApPassword) && (
                 <div className="muted mono" style={{ fontSize: '0.78rem', overflowWrap: 'anywhere' }}>
@@ -290,7 +396,7 @@ export function PanelAkses({ token, currentUserId, users, licenses, onReload, on
                 type="button"
                 className={`btn ${lic.revoked ? 'btn-primary' : 'btn-danger'}`}
                 onClick={async () => {
-                  await portalApi.revokeLicense(token, lic.deviceId, !lic.revoked);
+                  await portalApi.revokeLicense(token, lic.deviceId, !lic.revoked, lic.activationCode);
                   await onReload();
                 }}
               >

@@ -292,7 +292,9 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
       res.status(400).json({ error: 'Parameter id (Device_ID) wajib diisi' });
       return;
     }
-    const lic = store.snapshot.licenses.find((l) => l.deviceId.toUpperCase() === id);
+    const lic =
+      store.snapshot.licenses.find((l) => l.deviceId.toUpperCase() === id && !l.revoked) ??
+      store.snapshot.licenses.find((l) => l.deviceId.toUpperCase() === id);
     if (!lic) {
       res.json({
         deviceId: id,
@@ -304,19 +306,37 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
       });
       return;
     }
+    const qPw = Number.parseInt(req.query.pw?.toString() || '0', 10);
+    const qPh = Number.parseInt(req.query.ph?.toString() || '0', 10);
+    const qPc = Number.parseInt(req.query.pc?.toString() || '0', 10);
+    const qPr = Number.parseInt(req.query.pr?.toString() || '0', 10);
+    const qEp = Number.parseInt(req.query.ep?.toString() || '0', 10);
+    const panelCocok =
+      !qPw ||
+      ((lic.panelWidth ?? 64) === qPw &&
+        (lic.panelHeight ?? 32) === qPh &&
+        (lic.panelCols ?? 2) === qPc &&
+        (lic.panelRows ?? 1) === qPr &&
+        (lic.licenseEpoch ?? 1) === qEp);
     const actor = resolveActor(req);
     const proof = req.header('X-JWS-Proof') || '';
     const bolehLihatKode =
       actor?.role === 'SUPER_ADMIN' ||
       actor?.userId === 'ci-runner' ||
       store.verifyDeviceSyncProof(id, proof);
+    const aktif = !lic.revoked && panelCocok;
     res.json({
       deviceId: lic.deviceId,
       registered: true,
-      licensed: !lic.revoked,
-      revoked: lic.revoked,
+      licensed: aktif,
+      revoked: lic.revoked || !panelCocok,
       tier: lic.tier,
-      activationCode: !lic.revoked && bolehLihatKode ? lic.activationCode : null,
+      panelWidth: lic.panelWidth ?? 64,
+      panelHeight: lic.panelHeight ?? 32,
+      panelCols: lic.panelCols ?? 2,
+      panelRows: lic.panelRows ?? 1,
+      licenseEpoch: lic.licenseEpoch ?? 1,
+      activationCode: aktif && bolehLihatKode ? lic.activationCode : null,
     });
   });
 
@@ -326,7 +346,7 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
     const pcb = req.query.pcb?.toString() || 'all';
 
     const lic = devId
-      ? store.snapshot.licenses.find((l) => l.deviceId.toUpperCase() === devId)
+      ? store.snapshot.licenses.find((l) => l.deviceId.toUpperCase() === devId && !l.revoked)
       : undefined;
     if (!lic || lic.revoked) {
       res.status(403).json({ error: 'Device Not Licensed' });
@@ -386,7 +406,7 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
     const qSig = (req.query.sig?.toString() || '').trim();
 
     if (qDevId && qSig) {
-      const lic = db.licenses.find((l) => l.deviceId.toUpperCase() === qDevId);
+      const lic = db.licenses.find((l) => l.deviceId.toUpperCase() === qDevId && !l.revoked);
       if (
         !lic ||
         lic.revoked ||
@@ -496,6 +516,26 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
       isLicensed:
         typeof body.isLicensed === 'boolean' ? body.isLicensed : existing?.isLicensed,
       licenseTier: (body.licenseTier ?? existing?.licenseTier ?? 'STD').toString(),
+      licenseEpoch:
+        typeof body.licenseEpoch === 'number' && body.licenseEpoch > 0
+          ? Math.trunc(body.licenseEpoch)
+          : existing?.licenseEpoch,
+      panelWidth:
+        typeof body.panelWidth === 'number' && body.panelWidth >= 8
+          ? Math.trunc(body.panelWidth)
+          : existing?.panelWidth,
+      panelHeight:
+        typeof body.panelHeight === 'number' && body.panelHeight >= 8
+          ? Math.trunc(body.panelHeight)
+          : existing?.panelHeight,
+      panelCols:
+        typeof body.panelCols === 'number' && body.panelCols >= 1
+          ? Math.trunc(body.panelCols)
+          : existing?.panelCols,
+      panelRows:
+        typeof body.panelRows === 'number' && body.panelRows >= 1
+          ? Math.trunc(body.panelRows)
+          : existing?.panelRows,
       pendingOtaVersion:
         body.pendingOtaVersion === null
           ? null
@@ -528,7 +568,17 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
     }
 
     const latestFw = db.firmwares.find((f) => f.status === 'PUBLISHED') ?? null;
-    const lic = db.licenses.find((l) => l.deviceId.toUpperCase() === deviceId);
+    const lic =
+      db.licenses.find((l) => l.deviceId.toUpperCase() === deviceId && !l.revoked) ??
+      db.licenses.find((l) => l.deviceId.toUpperCase() === deviceId);
+    const panelCocok =
+      !lic ||
+      typeof body.panelWidth !== 'number' ||
+      ((lic.panelWidth ?? 64) === Math.trunc(body.panelWidth) &&
+        (lic.panelHeight ?? 32) === Math.trunc(Number(body.panelHeight) || 32) &&
+        (lic.panelCols ?? 2) === Math.trunc(Number(body.panelCols) || 2) &&
+        (lic.panelRows ?? 1) === Math.trunc(Number(body.panelRows) || 1) &&
+        (lic.licenseEpoch ?? 1) === Math.trunc(Number(body.licenseEpoch) || 1));
     res.json({
       status: 'synced',
       device: updated,
@@ -541,10 +591,10 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
       license: lic
         ? {
             registered: true,
-            licensed: !lic.revoked,
-            revoked: lic.revoked,
+            licensed: !lic.revoked && panelCocok,
+            revoked: lic.revoked || !panelCocok,
             tier: lic.tier,
-            activationCode: !lic.revoked && bolehLihatKode ? lic.activationCode : null,
+            activationCode: !lic.revoked && panelCocok && bolehLihatKode ? lic.activationCode : null,
           }
         : {
             registered: false,
@@ -701,12 +751,16 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
   app.post('/api/customer/devices', requireAuth(), async (req, res) => {
     const actor = req.actor!;
     const user = store.findUserById(actor.userId);
-    const {
-      deviceId = '',
-      deviceName = 'JWS Masjid',
-      tier = 'PRO',
-      hardwareVariant = 'ESP32_HUB75',
-    } = (req.body ?? {}) as Record<string, string>;
+    const rawBody = (req.body ?? {}) as Record<string, unknown>;
+    const deviceId = String(rawBody.deviceId ?? '');
+    const deviceName = String(rawBody.deviceName ?? 'JWS Masjid');
+    const tier = String(rawBody.tier ?? 'PRO');
+    const hardwareVariant = String(rawBody.hardwareVariant ?? 'ESP32_HUB75');
+    const panelWidth = Math.max(8, Math.min(255, Math.trunc(Number(rawBody.panelWidth) || 64)));
+    const panelHeight = Math.max(8, Math.min(255, Math.trunc(Number(rawBody.panelHeight) || 32)));
+    const panelCols = Math.max(1, Math.min(6, Math.trunc(Number(rawBody.panelCols) || 2)));
+    const panelRows = Math.max(1, Math.min(6, Math.trunc(Number(rawBody.panelRows) || 1)));
+    const licenseEpoch = Math.max(1, Math.trunc(Number(rawBody.licenseEpoch) || 1));
 
     const cleanId = deviceId.trim().toUpperCase();
     if (!/^[A-Z0-9_-]{6,32}$/.test(cleanId)) {
@@ -715,26 +769,49 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
     }
 
     const db = store.snapshot;
-    const existingLic = db.licenses.find((l) => l.deviceId.toUpperCase() === cleanId);
-    if (existingLic) {
-      if (existingLic.ownerUserId !== actor.userId && actor.role !== 'SUPER_ADMIN') {
-        res.status(409).json({ error: 'Device_ID sudah terdaftar di akun lain' });
-        return;
-      }
-      res.json({ license: store.withWifiDefaults(existingLic) });
+    const ownerConflict = db.licenses.find(
+      (l) => l.deviceId.toUpperCase() === cleanId && l.ownerUserId !== actor.userId && !l.revoked,
+    );
+    if (ownerConflict && actor.role !== 'SUPER_ADMIN') {
+      res.status(409).json({ error: 'Device_ID sudah terdaftar aktif di akun lain' });
+      return;
+    }
+    const exactExisting = db.licenses.find(
+      (l) =>
+        l.deviceId.toUpperCase() === cleanId &&
+        !l.revoked &&
+        l.ownerUserId === actor.userId &&
+        (l.panelWidth ?? 64) === panelWidth &&
+        (l.panelHeight ?? 32) === panelHeight &&
+        (l.panelCols ?? 2) === panelCols &&
+        (l.panelRows ?? 1) === panelRows &&
+        (l.licenseEpoch ?? 1) === licenseEpoch,
+    );
+    if (exactExisting) {
+      res.json({ license: store.withWifiDefaults(exactExisting) });
       return;
     }
 
+    // Aturan 2A: Switch panel / sesi baru memakai 1 kuota CUSTOMER baru, kode lama hangus permanen
     const used = db.licenses.filter((l) => l.ownerUserId === actor.userId).length;
     if (actor.role === 'CUSTOMER' && user && used >= user.licenseQuota) {
       res.status(403).json({
-        error: `Kuota aktivasi Anda (${user.licenseQuota} perangkat) sudah penuh. Hubungi Admin.`,
+        error: `Kuota aktivasi Anda (${user.licenseQuota} lisensi) sudah habis. Switch panel membutuhkan kuota baru.`,
       });
       return;
     }
 
+    for (const old of db.licenses) {
+      if (old.deviceId.toUpperCase() === cleanId) old.revoked = true;
+    }
     const chosenTier: LicenseTier = tier === 'STD' ? 'STD' : 'PRO';
-    const activationCode = store.generateActivationCode(cleanId, chosenTier);
+    const activationCode = store.generateActivationCode(cleanId, chosenTier, {
+      panelWidth,
+      panelHeight,
+      panelCols,
+      panelRows,
+      licenseEpoch,
+    });
     const rec: DeviceLicense = {
       deviceId: cleanId,
       ownerUserId: actor.userId,
@@ -742,6 +819,11 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
       deviceName: deviceName.trim().slice(0, 64) || `JWS ${cleanId}`,
       tier: chosenTier,
       activationCode,
+      panelWidth,
+      panelHeight,
+      panelCols,
+      panelRows,
+      licenseEpoch,
       revoked: false,
       hardwareVariant: hardwareVariant || 'ESP32_HUB75',
       createdAt: new Date().toISOString(),
@@ -755,7 +837,9 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
     const actor = req.actor!;
     const cleanId = String(req.params.deviceId || '').trim().toUpperCase();
     const db = store.snapshot;
-    const lic = db.licenses.find((l) => l.deviceId.toUpperCase() === cleanId);
+    const lic =
+      db.licenses.find((l) => l.deviceId.toUpperCase() === cleanId && !l.revoked) ??
+      db.licenses.find((l) => l.deviceId.toUpperCase() === cleanId);
 
     if (actor.role === 'CUSTOMER') {
       if (!lic || lic.ownerUserId !== actor.userId) {
@@ -883,14 +967,23 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
       ...(typeof body.panel_height === 'number'
         ? { panel_height: Math.max(8, Math.min(255, Math.trunc(body.panel_height))) }
         : {}),
+      ...(typeof body.panel_cols === 'number'
+        ? { panel_cols: Math.max(1, Math.min(6, Math.trunc(body.panel_cols))) }
+        : {}),
+      ...(typeof body.panel_rows === 'number'
+        ? { panel_rows: Math.max(1, Math.min(6, Math.trunc(body.panel_rows))) }
+        : {}),
       ...(typeof body.panel_count === 'number'
-        ? { panel_count: Math.max(1, Math.min(16, Math.trunc(body.panel_count))) }
+        ? { panel_count: Math.max(1, Math.min(36, Math.trunc(body.panel_count))) }
         : {}),
       ...(typeof body.panel_scan === 'number'
-        ? { panel_scan: Math.max(0, Math.min(3, Math.trunc(body.panel_scan))) }
+        ? { panel_scan: Math.max(0, Math.min(4, Math.trunc(body.panel_scan))) }
         : {}),
       ...(typeof body.panel_driver === 'number'
         ? { panel_driver: Math.max(0, Math.min(3, Math.trunc(body.panel_driver))) }
+        : {}),
+      ...(typeof body.panel_chain === 'number'
+        ? { panel_chain: Math.max(0, Math.min(8, Math.trunc(body.panel_chain))) }
         : {}),
       ...(sanitizedPins && Object.keys(sanitizedPins).length > 0 ? { pins: sanitizedPins } : {}),
       ...(sanitizedAudio ? { audio: sanitizedAudio } : {}),
@@ -953,7 +1046,10 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
       }
       const deviceId = (req.query.deviceId?.toString() || '').trim().toUpperCase();
       const lic = db.licenses.find(
-        (l) => l.ownerUserId === actor.userId && (!deviceId || l.deviceId.toUpperCase() === deviceId),
+        (l) =>
+          l.ownerUserId === actor.userId &&
+          !l.revoked &&
+          (!deviceId || l.deviceId.toUpperCase() === deviceId),
       );
       if (!lic || lic.revoked) {
         res.status(403).json({ error: 'Diperlukan perangkat berlisensi aktif milik Anda' });

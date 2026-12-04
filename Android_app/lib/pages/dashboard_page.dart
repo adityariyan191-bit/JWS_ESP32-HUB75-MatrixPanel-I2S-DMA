@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../models/jws_models.dart';
-import '../services/jws_protocol.dart';
 import '../state/jws_controller.dart';
 import '../theme/app_theme.dart';
 import '../utils/prayer_calculator.dart';
@@ -31,20 +30,7 @@ class DashboardPage extends StatefulWidget {
 }
 
 class _DashboardPageState extends State<DashboardPage> {
-  late final TextEditingController _licenseCtrl;
   double? _pendingBrightness;
-
-  @override
-  void initState() {
-    super.initState();
-    _licenseCtrl = TextEditingController();
-  }
-
-  @override
-  void dispose() {
-    _licenseCtrl.dispose();
-    super.dispose();
-  }
 
   Future<void> _quickSync() async {
     try {
@@ -132,51 +118,21 @@ class _DashboardPageState extends State<DashboardPage> {
                   if (widget.jws.isConnected && !widget.jws.deviceInfo.isLicensed) ...[
                     const SizedBox(height: 14),
                     SectionCard(
-                      title: 'Aktivasi Lisensi Diperlukan',
+                      title: 'Atur Panel & Aktivasi Lisensi',
                       subtitle:
-                          'Device_ID: ${widget.jws.deviceInfo.deviceId.isNotEmpty ? widget.jws.deviceInfo.deviceId : "-"}',
+                          'Device_ID: ${widget.jws.deviceInfo.deviceId.isNotEmpty ? widget.jws.deviceInfo.deviceId : "-"} • Sesi #${widget.jws.deviceInfo.licEpoch}',
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          TextField(
-                            controller: _licenseCtrl,
-                            textCapitalization: TextCapitalization.none,
-                            autocorrect: false,
-                            enableSuggestions: false,
-                            decoration: const InputDecoration(
-                              labelText: 'Kode Aktivasi Resmi (JWS1.P / JWS1.S)',
-                              hintText: 'JWS1.P....',
-                            ),
+                          Text(
+                            'Perangkat belum berlisensi (${widget.jws.deviceInfo.panelWidth}×${widget.jws.deviceInfo.panelHeight} px • ${widget.jws.deviceInfo.panelCols}×${widget.jws.deviceInfo.panelRows}). Uji bingkai TES PANEL dan masukkan kode JWS2 melalui halaman aktivasi.',
+                            style: const TextStyle(fontSize: 12.5),
                           ),
                           const SizedBox(height: 10),
                           FilledButton.icon(
-                            onPressed: widget.jws.isBusy
-                                ? null
-                                : () async {
-                                    try {
-                                      await widget.jws.activateDeviceLicense(
-                                        JwsProtocol.normalizeLicenseCode(_licenseCtrl.text),
-                                      );
-                                      if (context.mounted) {
-                                        _licenseCtrl.clear();
-                                        showAppSnackBar(
-                                          context,
-                                          'Lisensi aktif! JWS terbuka penuh.',
-                                          isSuccess: true,
-                                        );
-                                      }
-                                    } catch (e) {
-                                      if (context.mounted) {
-                                        showAppSnackBar(
-                                          context,
-                                          'Aktivasi gagal: $e',
-                                          isError: true,
-                                        );
-                                      }
-                                    }
-                                  },
+                            onPressed: () => widget.onNavigate(11),
                             icon: const Icon(Icons.verified_user_rounded),
-                            label: const Text('Aktifkan Perangkat Sekarang'),
+                            label: const Text('Buka Pengaturan Panel & Aktivasi'),
                           ),
                         ],
                       ),

@@ -65,4 +65,5 @@ bool applyJsonSettingsPatch(
     bool allowSystemFields,
     bool persist,
     bool &outShouldRestart,
-    String *errOut = nullptr);
+    String *errOut = nullptr,
+    bool panelOnlyPreActivation = false);

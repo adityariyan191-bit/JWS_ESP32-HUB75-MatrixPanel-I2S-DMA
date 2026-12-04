@@ -383,15 +383,33 @@ export class PortalStore {
     await this.save();
   }
 
-  generateActivationCode(deviceId: string, tier: LicenseTier): string {
+  generateActivationCode(
+    deviceId: string,
+    tier: LicenseTier,
+    opts?: {
+      panelWidth?: number;
+      panelHeight?: number;
+      panelCols?: number;
+      panelRows?: number;
+      licenseEpoch?: number;
+    },
+  ): string {
     const normalizedId = deviceId.trim().toUpperCase();
-    const payload = Buffer.from(`JWS-LIC1:${normalizedId}:${tier}`, 'utf8');
+    const pw = Math.max(8, Math.min(255, Math.trunc(opts?.panelWidth ?? 64)));
+    const ph = Math.max(8, Math.min(255, Math.trunc(opts?.panelHeight ?? 32)));
+    const pc = Math.max(1, Math.min(6, Math.trunc(opts?.panelCols ?? 2)));
+    const pr = Math.max(1, Math.min(6, Math.trunc(opts?.panelRows ?? 1)));
+    const ep = Math.max(1, Math.trunc(opts?.licenseEpoch ?? 1));
+    const payload = Buffer.from(
+      `JWS-LIC2:${normalizedId}:${tier}:${pw}x${ph}:${pc}x${pr}:${ep}`,
+      'utf8',
+    );
     const sig64 = crypto.sign('sha256', payload, {
       key: this.db.licensePrivateKeyPem,
       dsaEncoding: 'ieee-p1363',
     });
     const tierTag = tier === 'PRO' ? 'P' : 'S';
-    return `JWS1.${tierTag}.${sig64.toString('base64url')}`;
+    return `JWS2.${tierTag}.${pw}x${ph}.${pc}x${pr}.${ep}.${sig64.toString('base64url')}`;
   }
 
   /** Turunkan sandi WiFi AP standar unik per chip memakai kunci WiFi pabrik terpisah. */

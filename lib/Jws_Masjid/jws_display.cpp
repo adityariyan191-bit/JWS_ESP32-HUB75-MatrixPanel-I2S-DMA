@@ -100,28 +100,84 @@ void drawImmediateStatusScreen(const String &line1, const String &line2) {
     Disp->setCursor(2, 26);
     Disp->print(line2.c_str());
   }
-  Disp->flipDMABuffer();
+  if (DmaDisp) DmaDisp->flipDMABuffer();
 }
 
-bool renderLedOverlayOrLock(bool isActivated, const String &deviceId) {
+static void gambarLayarTesPanelTerkunci(const String &deviceId, uint32_t licEpoch, bool bannerActive) {
+  const int16_t W = Disp->width();
+  const int16_t H = Disp->height();
+  Disp->fillScreen(0);
+
+  // Garis pemisah antar modul panel agar terlihat jelas bila jumlah kolom/baris atau chain salah
+  const uint16_t clrGrid = jwsColor565(0, 65, 110);
+  for (uint8_t c = 1; c < cfg_panel_cols; ++c) {
+    const int16_t gx = (int16_t)c * (int16_t)cfg_panel_width;
+    if (gx > 0 && gx < W) Disp->drawFastVLine(gx, 0, H, clrGrid);
+  }
+  for (uint8_t r = 1; r < cfg_panel_rows; ++r) {
+    const int16_t gy = (int16_t)r * (int16_t)cfg_panel_height;
+    if (gy > 0 && gy < H) Disp->drawFastHLine(0, gy, W, clrGrid);
+  }
+
+  setFontDefault5x7();
+  Disp->setTextSize(1);
+  Disp->setTextWrap(false);
+
+  const int16_t mk = (W >= 64 && H >= 32) ? 3 : 2;
+  const int16_t tx = (W <= 40) ? 3 : (mk + 2);
+  if (gPanelDmaFallback) {
+    Disp->setTextColor(MERAH);
+    Disp->setCursor(tx, 8);
+    Disp->print("RAM DMA LIMIT!");
+  } else {
+    char infoBar[32];
+    if (W <= 40) {
+      snprintf(infoBar, sizeof(infoBar), "%dx%d", W, H);
+    } else if (W < 96) {
+      snprintf(infoBar, sizeof(infoBar), "TES %dx%d", W, H);
+    } else {
+      snprintf(infoBar, sizeof(infoBar), "TES %dx%d %dx%d", W, H, cfg_panel_cols, cfg_panel_rows);
+    }
+    Disp->setTextColor(HIJAU);
+    Disp->setCursor(tx, (H <= 20) ? 8 : 9);
+    Disp->print(infoBar);
+
+    if (H >= 24) {
+      char subBar[24];
+      snprintf(subBar, sizeof(subBar), "CEK TEPI #%lu", (unsigned long)licEpoch);
+      Disp->setTextColor(W < 96 ? CIAN : MERAH);
+      Disp->setCursor(tx, (H >= 48) ? (H / 2 + 2) : 18);
+      Disp->print(subBar);
+    }
+  }
+
+  char marqBuf[96];
+  if (bannerActive) {
+    snprintf(marqBuf, sizeof(marqBuf), "%s", gBannerText.c_str());
+  } else {
+    snprintf(marqBuf, sizeof(marqBuf), "[TES PANEL %dx%d %dx%d] CEK TEPI - S#%lu - ID:%s",
+             W, H, cfg_panel_cols, cfg_panel_rows, (unsigned long)licEpoch, deviceId.c_str());
+  }
+  const int16_t yMarq = (H <= 20) ? (H - 2) : (H - 4);
+  drawMarqueeLine(yMarq, marqBuf, KUNING, 38);
+
+  // Bingkai 1px penuh & penanda 4 sudut digambar paling akhir agar tidak tertimpa teks berjalan
+  Disp->drawRect(0, 0, W, H, MERAH);
+  Disp->fillRect(0, 0, mk, mk, PUTIH);
+  Disp->fillRect(W - mk, 0, mk, mk, PUTIH);
+  Disp->fillRect(0, H - mk, mk, mk, PUTIH);
+  Disp->fillRect(W - mk, H - mk, mk, mk, PUTIH);
+  if (DmaDisp) DmaDisp->flipDMABuffer();
+}
+
+bool renderLedOverlayOrLock(bool isActivated, const String &deviceId, uint32_t licEpoch) {
   if (!Disp) return false;
 
   const bool bannerActive =
       gBannerText.length() > 0 && (gBannerSticky || (int32_t)(millis() - gBannerUntilMs) < 0);
 
   if (!isActivated) {
-    Disp->fillScreen(0);
-    setFontDefault5x7();
-    Disp->setTextSize(1);
-    Disp->setTextColor(MERAH);
-    Disp->setCursor(2, 11);
-    Disp->print("PERANGKAT TERKUNCI");
-
-    String msg = bannerActive
-                     ? gBannerText
-                     : ("[PERANGKAT TERKUNCI] SILAKAN AKTIVASI LISENSI - ID: " + deviceId);
-    drawMarqueeLine(28, msg, KUNING, 35);
-    Disp->flipDMABuffer();
+    gambarLayarTesPanelTerkunci(deviceId, licEpoch, bannerActive);
     return true;
   }
 
@@ -132,8 +188,8 @@ bool renderLedOverlayOrLock(bool isActivated, const String &deviceId) {
     Disp->setTextColor(CIAN);
     Disp->setCursor(2, 11);
     Disp->print("JWS AL-JANNAH");
-    drawMarqueeLine(28, gBannerText, HIJAU, 32);
-    Disp->flipDMABuffer();
+    drawMarqueeLine(Disp->height() - 4, gBannerText, HIJAU, 32);
+    if (DmaDisp) DmaDisp->flipDMABuffer();
     return true;
   }
 

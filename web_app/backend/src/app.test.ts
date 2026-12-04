@@ -148,29 +148,62 @@ test('API backend mendukung RBAC 3 peran, lisensi HMAC, alur DRAFT->PUBLISHED, d
     const devReg = await fetch(`${baseUrl}/api/customer/devices`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${custToken}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ deviceId: 'JWS-A4CF12-89B0', deviceName: 'Masjid Al-Jannah', tier: 'PRO' }),
+      body: JSON.stringify({
+        deviceId: 'JWS-A4CF12-89B0',
+        deviceName: 'Masjid Al-Jannah',
+        tier: 'PRO',
+        panelWidth: 64,
+        panelHeight: 32,
+        panelCols: 2,
+        panelRows: 1,
+        licenseEpoch: 1,
+      }),
     });
     assert.equal(devReg.status, 201);
     const { license } = (await devReg.json()) as {
       license: { activationCode: string; defaultApSsid?: string; defaultApPassword?: string };
     };
-    assert.match(license.activationCode, /^JWS1\.P\.[A-Za-z0-9_-]{86}$/);
+    assert.match(license.activationCode, /^JWS2\.P\.64x32\.2x1\.1\.[A-Za-z0-9_-]{86}$/);
     assert.equal(license.defaultApSsid, 'Msj Al-Jannah_JWS-A4CF12-89B0');
     assert.match(license.defaultApPassword || '', /^JWS@[0-9A-F]{8}$/);
 
-    // Verifikasi tanda tangan ECDSA P-256 kode lisensi hanya bermodal Public Key
+    // Verifikasi tanda tangan ECDSA P-256 kode lisensi terikat panel hanya bermodal Public Key
     const pubKeyObj = crypto.createPublicKey(store.snapshot.licensePrivateKeyPem);
-    const sigBytes = Buffer.from(license.activationCode.split('.')[2], 'base64url');
+    const sigBytes = Buffer.from(license.activationCode.split('.')[5], 'base64url');
     assert.equal(sigBytes.length, 64);
     assert.equal(
       crypto.verify(
         'sha256',
-        Buffer.from('JWS-LIC1:JWS-A4CF12-89B0:PRO'),
+        Buffer.from('JWS-LIC2:JWS-A4CF12-89B0:PRO:64x32:2x1:1'),
         { key: pubKeyObj, dsaEncoding: 'ieee-p1363' },
         sigBytes,
       ),
       true,
     );
+
+    // Ganti panel saat kuota Customer=1 ditolak 403 karena wajib memotong kuota baru (Aturan 2A)
+    const switchFail = await fetch(`${baseUrl}/api/customer/devices`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${custToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        deviceId: 'JWS-A4CF12-89B0',
+        deviceName: 'Masjid Al-Jannah',
+        tier: 'PRO',
+        panelWidth: 64,
+        panelHeight: 32,
+        panelCols: 3,
+        panelRows: 1,
+        licenseEpoch: 2,
+      }),
+    });
+    assert.equal(switchFail.status, 403);
+
+    // Parameter panel/epoch lama tidak cocok dengan lisensi lain menolak kode lama di /api/device/status
+    const mismatchStatus = (await (
+      await fetch(`${baseUrl}/api/device/status?id=JWS-A4CF12-89B0&pw=64&ph=32&pc=2&pr=1&ep=2`)
+    ).json()) as { licensed: boolean; revoked: boolean };
+    assert.equal(mismatchStatus.licensed, false);
+    assert.equal(mismatchStatus.revoked, true);
 
     // Query anonim ke /api/device/status TIDAK membocorkan activationCode; wajib X-JWS-Proof
     const anonStatus = (await (await fetch(`${baseUrl}/api/device/status?id=JWS-A4CF12-89B0`)).json()) as {

@@ -13,7 +13,8 @@ description: >-
    - Gunakan pin melalui `ACTIVE_PIN.*`; selalu periksa `if (ACTIVE_PIN.RELAY != -1)` sebelum mengoperasikan pin.
    - Jaga `loop()`, `Tampilan.cpp`, dan `handleCloudTasks()` tetap non-blokir (gunakan timer `millis()`).
    - Naikkan `FIRMWARE_VERSION` & `FIRMWARE_VERSION_CODE` di `lib/Jws_Masjid/config.h` saat menyiapkan rilis OTA baru.
-   - Tulis seluruh komentar dan catatan kode dalam Bahasa Indonesia sesuai `.agents/rules/05-bahasa-indonesia-wajib.md`.
+   - Patuhi `.agents/rules/07-bitmap-multipanel-dan-lisensi.md` saat membuat bitmap/tampilan baru (rancang PROGMEM, simpan audit PNG di `Contoh Data/tampilan/`, adaptasi `P10/P5/P4/P2` grid `1x1..6x6`) serta wajib mencabut lisensi & menaikkan `lic_epoch` ketika panel berubah.
+- Tulis seluruh komentar dan catatan kode dalam Bahasa Indonesia sesuai `.agents/rules/05-bahasa-indonesia-wajib.md`.
 4. **Kompilasi & Verifikasi**:
    ```powershell
    pio run

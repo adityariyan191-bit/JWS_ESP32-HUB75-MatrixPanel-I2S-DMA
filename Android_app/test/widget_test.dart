@@ -14,6 +14,7 @@ import 'package:jws_al_barokah/state/auth_controller.dart';
 import 'package:jws_al_barokah/state/jws_controller.dart';
 import 'package:jws_al_barokah/theme/app_theme.dart';
 import 'package:jws_al_barokah/utils/prayer_calculator.dart';
+import 'package:jws_al_barokah/pages/aktivasi_page.dart';
 import 'package:jws_al_barokah/pages/app_update_page.dart';
 import 'package:jws_al_barokah/pages/audio_page.dart';
 import 'package:jws_al_barokah/pages/auth_pages.dart';
@@ -102,6 +103,9 @@ class _StubClient extends JwsClient {
 
   @override
   Future<void> saveSettings(Map<String, dynamic> payload) async {}
+
+  @override
+  Future<void> saveSystem(Map<String, dynamic> payload) async {}
 
   @override
   Future<PortalManifest> fetchPortalManifest(String portalUrl) async => manifest;
@@ -578,15 +582,18 @@ void main() {
     Navigator.of(tester.element(find.byType(Drawer))).pop();
     await tester.pump(const Duration(milliseconds: 300));
 
-    // 2. Terhubung ke perangkat UNLICENSED: otomatis diarahkan ke Aktivasi Lisensi, menu setting tetap terkunci
+    // 2. Terhubung ke perangkat UNLICENSED: otomatis diarahkan ke Atur Panel + Aktivasi Lisensi, menu setting tetap terkunci
     await tester.runAsync(() => jws.syncAll());
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
-    expect(find.text('Aktivasi Lisensi Perangkat Diperlukan'), findsOneWidget);
-    expect(find.text('JWS-A4CF12-89B0'), findsOneWidget);
+    expect(find.text('Langkah 1 (Wajib): Atur & Uji Ukuran Panel LED'), findsOneWidget);
+    expect(find.textContaining('JWS-A4CF12-89B0'), findsWidgets);
 
     // 3. Aktivasi lisensi berhasil -> Dashboard + 5 menu inti di navbar bawah + menu lanjutan di sidebar
-    await tester.runAsync(() => jws.activateDeviceLicense('1111-2222-3333-4444'));
+    final dummySigShell = List.filled(86, 'A').join();
+    await tester.runAsync(
+      () => jws.activateDeviceLicense('JWS2.P.64x32.2x1.1.$dummySigShell'),
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
 
@@ -856,13 +863,31 @@ void main() {
     final plainBin = Uint8List.fromList([0xe9, 0x04, ...List<int>.filled(200, 0xaa)]);
     expect(() => JwsProtocol.verifyFirmwareCapsule(plainBin), throwsFormatException);
 
-    // Normalisasi kode aktivasi JWS1 harus menjaga case Base64url dan menolak format palsu
+    // Normalisasi & parsing kode aktivasi JWS2 terikat panel harus menjaga Base64url & menolak format lama/palsu
     final dummySig = base64UrlEncode(List<int>.filled(64, 1)).replaceAll('=', '');
     expect(dummySig.length, 86);
+    final normalizedJws2 = JwsProtocol.normalizeLicenseCode('  jws2.p.64x32.2x1.3.$dummySig \n');
+    expect(normalizedJws2, 'JWS2.P.64x32.2x1.3.$dummySig');
+    final parsedMeta = JwsProtocol.parseLicenseCodeMeta(normalizedJws2);
+    expect(parsedMeta, isNotNull);
+    expect(parsedMeta!.tierTag, 'P');
+    expect(parsedMeta.width, 64);
+    expect(parsedMeta.height, 32);
+    expect(parsedMeta.cols, 2);
+    expect(parsedMeta.rows, 1);
+    expect(parsedMeta.epoch, 3);
     expect(
-      JwsProtocol.normalizeLicenseCode('  jws1.p.$dummySig \n'),
-      'JWS1.P.$dummySig',
+      JwsProtocol.buildLicenseRequestString(
+        deviceId: 'JWS-A4CF12-89B0',
+        panelWidth: 32,
+        panelHeight: 16,
+        panelCols: 3,
+        panelRows: 2,
+        licenseEpoch: 2,
+      ),
+      'JWS-A4CF12-89B0|32x16|3x2|E2',
     );
+    expect(JwsProtocol.normalizeLicenseCode('jws1.p.$dummySig'), '');
     expect(JwsProtocol.normalizeLicenseCode('9F3A-8C12-7E4B-D091'), '');
   });
 
@@ -1717,6 +1742,7 @@ void main() {
       await tester.pump();
     });
   });
+  _registerExtraPanelLicenseTests();
 }
 
 class _TemaSaveClient extends _StubClient {
@@ -1751,4 +1777,178 @@ class _WifiScanTestBridge extends _StubBridge {
     lastAttemptedPassword = password;
     return password == 'JWS@0B1E6279';
   }
+}
+
+class _PanelLicTestClient extends _StubClient {
+  int saveSettingsCalls = 0;
+  final List<Map<String, dynamic>> systemPayloads = [];
+  int activateCalls = 0;
+  int panelW = 64;
+  int panelH = 32;
+  int panelCols = 2;
+  int panelRows = 1;
+  int panelScan = 0;
+  int panelDriver = 0;
+  int panelChain = 0;
+  int licEpoch = 1;
+
+  _PanelLicTestClient({super.licensed = false});
+
+  @override
+  Future<JwsSettings> fetchSettings() async => JwsSettings(
+        apSsid: 'MSJ AL-BAROKAH_JWS-A4CF12-89B0',
+        panelWidth: panelW,
+        panelHeight: panelH,
+        panelCols: panelCols,
+        panelRows: panelRows,
+        panelCount: panelCols * panelRows,
+        panelScan: panelScan,
+        panelDriver: panelDriver,
+        panelChain: panelChain,
+      );
+
+  @override
+  Future<JwsDeviceInfo> fetchInfo() async => JwsDeviceInfo(
+        ssid: 'MSJ AL-BAROKAH_JWS-A4CF12-89B0',
+        deviceId: 'JWS-A4CF12-89B0',
+        isLicensed: licensed,
+        licEpoch: licEpoch,
+        panelWidth: panelW,
+        panelHeight: panelH,
+        panelCols: panelCols,
+        panelRows: panelRows,
+        panelCount: panelCols * panelRows,
+        panelScan: panelScan,
+        panelDriver: panelDriver,
+        panelChain: panelChain,
+        mode: 'AP',
+        nextBootMode: 'AP',
+      );
+
+  @override
+  Future<void> saveSettings(Map<String, dynamic> payload) async {
+    saveSettingsCalls++;
+  }
+
+  @override
+  Future<void> saveSystem(Map<String, dynamic> payload) async {
+    systemPayloads.add(Map<String, dynamic>.from(payload));
+    panelW = (payload['panel_width'] as num?)?.toInt() ?? panelW;
+    panelH = (payload['panel_height'] as num?)?.toInt() ?? panelH;
+    panelCols = (payload['panel_cols'] as num?)?.toInt() ?? panelCols;
+    panelRows = (payload['panel_rows'] as num?)?.toInt() ?? panelRows;
+    panelScan = (payload['panel_scan'] as num?)?.toInt() ?? panelScan;
+    panelDriver = (payload['panel_driver'] as num?)?.toInt() ?? panelDriver;
+    panelChain = (payload['panel_chain'] as num?)?.toInt() ?? panelChain;
+    licensed = false;
+    licEpoch++;
+  }
+
+  @override
+  Future<Map<String, dynamic>> activateDevice(String code) async {
+    activateCalls++;
+    return super.activateDevice(code);
+  }
+}
+
+void _registerExtraPanelLicenseTests() {
+  testWidgets(
+      'AktivasiPage mengunci input JWS2 sebelum TES PANEL dicentang dan cabut lisensi saat ganti panel',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final client = _PanelLicTestClient(licensed: false);
+    final jws = JwsController(
+      prefs,
+      platformBridge: _StubBridge(),
+      jwsClient: client,
+    );
+    await tester.runAsync(() async {
+      await jws.init();
+      await jws.syncAll();
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: AktivasiPage(jws: jws, onOpenWifi: () {}),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    // Input kode JWS2 wajib terkunci sebelum verifikasi panel
+    final codeFieldLocked = tester.widget<TextField>(
+      find.widgetWithText(TextField, 'JWS2.P.64x32.2x1.1....'),
+    );
+    expect(codeFieldLocked.enabled, isFalse);
+
+    // Pra-aktivasi: simpan panel hanya memanggil /api/system, bukan /api/settings (yang 403)
+    await tester.runAsync(
+      () => jws.saveHardwarePanel(
+        buzzer: true,
+        pcbConfig: 2,
+        useDefaultPcb: false,
+        width: 32,
+        height: 16,
+        cols: 3,
+        rows: 2,
+        count: 6,
+        scan: 2,
+        driver: 0,
+        chain: 1,
+      ),
+    );
+    expect(client.saveSettingsCalls, 0);
+    expect(client.systemPayloads.length, 1);
+    expect(client.systemPayloads.last['panel_cols'], 3);
+    expect(client.systemPayloads.last['panel_rows'], 2);
+    expect(client.systemPayloads.last['panel_count'], 6);
+    expect(client.systemPayloads.last['panel_chain'], 1);
+
+    // Konfirmasi TES PANEL membuka input lisensi dan mencegah aktivasi kode beda panel
+    await tester.runAsync(() => jws.confirmPanelVerified());
+    await tester.pump();
+    final codeFieldOpen = tester.widget<TextField>(
+      find.widgetWithText(TextField, 'JWS2.P.64x32.2x1.1....'),
+    );
+    expect(codeFieldOpen.enabled, isTrue);
+
+    final wrongSig = base64UrlEncode(List<int>.filled(64, 2)).replaceAll('=', '');
+    await tester.enterText(
+      find.widgetWithText(TextField, 'JWS2.P.64x32.2x1.1....'),
+      'JWS2.P.64x32.2x1.1.$wrongSig',
+    );
+    await tester.ensureVisible(find.text('Aktivasi Perangkat Sekarang'));
+    await tester.pump();
+    await tester.tap(find.text('Aktivasi Perangkat Sekarang'));
+    await tester.pump();
+    expect(client.activateCalls, 0);
+
+    // Saat perangkat sudah aktif lalu panel diganti, status lisensi lokal dicabut & sesi naik
+    await tester.runAsync(
+      () => jws.activateDeviceLicense('JWS2.P.32x16.3x2.1.$wrongSig'),
+    );
+    expect(jws.deviceInfo.isLicensed, isTrue);
+    final oldEpoch = jws.deviceInfo.licEpoch;
+    await tester.runAsync(
+      () => jws.saveHardwarePanel(
+        buzzer: true,
+        pcbConfig: 2,
+        useDefaultPcb: false,
+        width: 64,
+        height: 32,
+        cols: 2,
+        rows: 1,
+        count: 2,
+        scan: 0,
+        driver: 0,
+        chain: 0,
+      ),
+    );
+    expect(jws.deviceInfo.isLicensed, isFalse);
+    expect(jws.deviceInfo.licEpoch, oldEpoch + 1);
+    expect(jws.isPanelVerifiedForActivation, isFalse);
+  });
 }

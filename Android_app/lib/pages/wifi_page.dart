@@ -134,13 +134,13 @@ class _WifiPageState extends State<WifiPage> {
             if (!jws.isConnected || !jws.deviceInfo.isLicensed) ...[
               SectionCard(
                 title: jws.isConnected
-                    ? 'Langkah Berikutnya: Aktivasi Lisensi'
+                    ? 'Langkah Berikutnya: Atur Panel & Aktivasi'
                     : 'Langkah 1: Sambungkan WiFi Perangkat JWS',
                 subtitle: jws.isConnected
-                    ? 'Controller tersambung (${jws.deviceInfo.deviceId}), tetapi lisensi belum aktif.'
+                    ? 'Controller tersambung (${jws.deviceInfo.deviceId}), wajib atur ukuran panel LED lalu aktivasi lisensi.'
                     : 'Pindai WiFi lalu ketuk SSID JWS (<Masjid>_JWS-XXXXXX-XXXX). Aplikasi otomatis memakai sandi WiFi standar perangkat.',
                 trailing: StatusPill(
-                  label: jws.isConnected ? 'Butuh Aktivasi' : 'Terkunci',
+                  label: jws.isConnected ? 'Butuh Panel & Lisensi' : 'Terkunci',
                   color: context.statusColors.warning,
                 ),
                 child: widget.onOpenActivation != null
@@ -149,11 +149,11 @@ class _WifiPageState extends State<WifiPage> {
                         child: FilledButton.icon(
                           onPressed: widget.onOpenActivation,
                           icon: const Icon(Icons.verified_user_rounded),
-                          label: const Text('Buka Halaman Aktivasi Lisensi'),
+                          label: const Text('Atur Panel & Aktivasi Lisensi'),
                         ),
                       )
                     : const Text(
-                        'Setelah terhubung & kode aktivasi dari Admin dimasukkan, seluruh menu pengaturan JWS otomatis terbuka.',
+                        'Setelah terhubung, atur ukuran panel LED lalu masukkan kode aktivasi dari Admin untuk membuka seluruh menu JWS.',
                         style: TextStyle(fontSize: 12.5),
                       ),
               ),

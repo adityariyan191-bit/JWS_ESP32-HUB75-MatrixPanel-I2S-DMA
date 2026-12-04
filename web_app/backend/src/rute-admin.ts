@@ -184,23 +184,37 @@ export function daftarRuteAdmin(
   });
 
   app.post('/api/admin/licenses/override', requireAuth(['SUPER_ADMIN']), async (req, res) => {
-    const {
-      deviceId = '',
-      deviceName = 'JWS Admin Override',
-      tier = 'PRO',
-      ownerEmail = '',
-      hardwareVariant = 'ESP32_HUB75',
-    } = (req.body ?? {}) as Record<string, string>;
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const deviceId = String(body.deviceId ?? '');
+    const deviceName = String(body.deviceName ?? 'JWS Admin Override');
+    const tier = String(body.tier ?? 'PRO');
+    const ownerEmail = String(body.ownerEmail ?? '');
+    const hardwareVariant = String(body.hardwareVariant ?? 'ESP32_HUB75');
+    const panelWidth = Math.max(8, Math.min(255, Math.trunc(Number(body.panelWidth) || 64)));
+    const panelHeight = Math.max(8, Math.min(255, Math.trunc(Number(body.panelHeight) || 32)));
+    const panelCols = Math.max(1, Math.min(6, Math.trunc(Number(body.panelCols) || 2)));
+    const panelRows = Math.max(1, Math.min(6, Math.trunc(Number(body.panelRows) || 1)));
+    const licenseEpoch = Math.max(1, Math.trunc(Number(body.licenseEpoch) || 1));
+
     const cleanId = deviceId.trim().toUpperCase();
     if (!/^[A-Z0-9_-]{6,32}$/.test(cleanId)) {
       res.status(400).json({ error: 'Format Device_ID tidak valid' });
       return;
     }
     const chosenTier: LicenseTier = tier === 'STD' ? 'STD' : 'PRO';
-    const activationCode = store.generateActivationCode(cleanId, chosenTier);
+    const activationCode = store.generateActivationCode(cleanId, chosenTier, {
+      panelWidth,
+      panelHeight,
+      panelCols,
+      panelRows,
+      licenseEpoch,
+    });
     const owner = ownerEmail ? store.findUserByEmail(ownerEmail) : undefined;
     const db = store.snapshot;
-    const idx = db.licenses.findIndex((l) => l.deviceId.toUpperCase() === cleanId);
+    // Tandai seluruh kode lama untuk Device_ID ini hangus saat diterbitkan kode panel/sesi baru
+    for (const old of db.licenses) {
+      if (old.deviceId.toUpperCase() === cleanId) old.revoked = true;
+    }
     const rec: DeviceLicense = {
       deviceId: cleanId,
       ownerUserId: owner?.id ?? req.actor!.userId,
@@ -208,24 +222,36 @@ export function daftarRuteAdmin(
       deviceName: deviceName.trim() || `JWS ${cleanId}`,
       tier: chosenTier,
       activationCode,
+      panelWidth,
+      panelHeight,
+      panelCols,
+      panelRows,
+      licenseEpoch,
       revoked: false,
       hardwareVariant,
       createdAt: new Date().toISOString(),
     };
-    if (idx >= 0) db.licenses[idx] = rec;
-    else db.licenses.unshift(rec);
+    db.licenses.unshift(rec);
     await store.save();
     res.status(201).json({ license: store.withWifiDefaults(rec) });
   });
 
   app.post('/api/admin/licenses/:deviceId/revoke', requireAuth(['SUPER_ADMIN']), async (req, res) => {
     const cleanId = String(req.params.deviceId || '').trim().toUpperCase();
-    const lic = store.snapshot.licenses.find((l) => l.deviceId.toUpperCase() === cleanId);
+    const body = (req.body as { revoked?: boolean; activationCode?: string }) ?? {};
+    const lic =
+      (body.activationCode
+        ? store.snapshot.licenses.find(
+            (l) => l.deviceId.toUpperCase() === cleanId && l.activationCode === body.activationCode,
+          )
+        : undefined) ??
+      store.snapshot.licenses.find((l) => l.deviceId.toUpperCase() === cleanId && !l.revoked) ??
+      store.snapshot.licenses.find((l) => l.deviceId.toUpperCase() === cleanId);
     if (!lic) {
       res.status(404).json({ error: 'Lisensi perangkat tidak ditemukan' });
       return;
     }
-    const revoked = Boolean((req.body as { revoked?: boolean })?.revoked ?? true);
+    const revoked = Boolean(body.revoked ?? true);
     lic.revoked = revoked;
     await store.save();
     res.json({ license: store.withWifiDefaults(lic) });

@@ -54,14 +54,45 @@ class JwsProtocol {
     return 'JWS@$hex8';
   }
 
-  /// Menormalisasi kode aktivasi resmi `JWS1.<P|S>.<86-char-base64url>` tanpa merusak huruf besar/kecil.
+  /// Menormalisasi kode aktivasi resmi `JWS2.<P|S>.<W>x<H>.<C>x<R>.<EPOCH>.<86-char-base64url>`.
   static String normalizeLicenseCode(String rawCode) {
     final clean = rawCode.replaceAll(RegExp(r'\s+'), '');
-    final m = RegExp(r'^jws1\.([pPsS])\.([A-Za-z0-9_-]{86})$', caseSensitive: false)
-        .firstMatch(clean);
+    final m = RegExp(
+      r'^jws2\.([ps])\.(\d+)x(\d+)\.(\d+)x(\d+)\.(\d+)\.([A-Za-z0-9_-]{86})$',
+      caseSensitive: false,
+    ).firstMatch(clean);
     if (m == null) return '';
-    return 'JWS1.${m.group(1)!.toUpperCase()}.${m.group(2)!}';
+    return 'JWS2.${m.group(1)!.toUpperCase()}.${m.group(2)!}x${m.group(3)!}.${m.group(4)!}x${m.group(5)!}.${m.group(6)!}.${m.group(7)!}';
   }
+
+  /// Mengurai metadata panel dan sesi dari kode aktivasi JWS2 untuk validasi dini sebelum kirim.
+  static ({String tierTag, int width, int height, int cols, int rows, int epoch})?
+      parseLicenseCodeMeta(String rawCode) {
+    final norm = normalizeLicenseCode(rawCode);
+    if (norm.isEmpty) return null;
+    final parts = norm.split('.');
+    final dim = parts[2].split('x');
+    final grid = parts[3].split('x');
+    return (
+      tierTag: parts[1],
+      width: int.parse(dim[0]),
+      height: int.parse(dim[1]),
+      cols: int.parse(grid[0]),
+      rows: int.parse(grid[1]),
+      epoch: int.parse(parts[4]),
+    );
+  }
+
+  /// Membentuk ringkasan permintaan aktivasi agar mudah ditempel di Portal Web Admin/Customer.
+  static String buildLicenseRequestString({
+    required String deviceId,
+    required int panelWidth,
+    required int panelHeight,
+    required int panelCols,
+    required int panelRows,
+    required int licenseEpoch,
+  }) =>
+      '${deviceId.trim().toUpperCase()}|${panelWidth}x$panelHeight|${panelCols}x$panelRows|E$licenseEpoch';
   static const int defaultPort = 137;
   static const int tcpConnectTimeoutMs = 5000;
   static const int tcpReadTimeoutMs = 3000;

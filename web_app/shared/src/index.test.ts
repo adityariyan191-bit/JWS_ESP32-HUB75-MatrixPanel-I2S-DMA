@@ -1,6 +1,23 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildDefaultApSsid, checkCompatibility, compareSemver } from './index.js';
+import {
+  buildDefaultApSsid,
+  checkCompatibility,
+  compareSemver,
+  parseRequestLisensiString,
+} from './index.js';
+
+test('parseRequestLisensiString mengurai format request aktivasi Android dengan benar', () => {
+  const res = parseRequestLisensiString('jws-a4cf12-89b0|64x32|3x2|E4');
+  assert.ok(res);
+  assert.equal(res.deviceId, 'JWS-A4CF12-89B0');
+  assert.equal(res.panelWidth, 64);
+  assert.equal(res.panelHeight, 32);
+  assert.equal(res.panelCols, 3);
+  assert.equal(res.panelRows, 2);
+  assert.equal(res.licenseEpoch, 4);
+  assert.equal(parseRequestLisensiString('tidak-valid'), null);
+});
 
 test('compareSemver membandingkan versi semantik dengan benar', () => {
   assert.equal(compareSemver('v1.4.0', 'v1.3.0'), 1);

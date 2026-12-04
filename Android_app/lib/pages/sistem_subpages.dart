@@ -7,6 +7,7 @@ import '../state/jws_controller.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/menu_ikon_grid.dart';
+import '../widgets/panel_config_section.dart';
 import '../widgets/pinout_config_section.dart';
 
 Widget _pesanTolakAksesSistem(BuildContext context) {
@@ -680,25 +681,22 @@ class SubHalamanHardwarePanel extends StatefulWidget {
 }
 
 class _SubHalamanHardwarePanelState extends State<SubHalamanHardwarePanel> {
-  late final TextEditingController _widthCtrl;
-  late final TextEditingController _heightCtrl;
-  late final TextEditingController _countCtrl;
-
   bool _buzzer = true;
   int _pcbType = 2;
   JwsPinoutConfig _customPins = const JwsPinoutConfig();
   bool _useDefaultPcb = false;
+  int _panelWidth = 64;
+  int _panelHeight = 32;
+  int _panelCols = 2;
+  int _panelRows = 1;
   int _panelScan = 0;
   int _panelDriver = 0;
-  String _preset = 'custom';
+  int _panelChain = 0;
   JwsSettings? _lastSynced;
 
   @override
   void initState() {
     super.initState();
-    _widthCtrl = TextEditingController();
-    _heightCtrl = TextEditingController();
-    _countCtrl = TextEditingController();
     _isiDariPengaturan(widget.jws.settings);
   }
 
@@ -707,68 +705,76 @@ class _SubHalamanHardwarePanelState extends State<SubHalamanHardwarePanel> {
     _buzzer = s.buzzer;
     _pcbType = s.pcbConfig;
     _customPins = s.pins;
-    _widthCtrl.text = s.panelWidth.toString();
-    _heightCtrl.text = s.panelHeight.toString();
-    _countCtrl.text = s.panelCount.toString();
+    _panelWidth = s.panelWidth;
+    _panelHeight = s.panelHeight;
+    _panelCols = s.panelCols;
+    _panelRows = s.panelRows;
     _panelScan = s.panelScan;
     _panelDriver = s.panelDriver;
-    _preset = _detectPreset(s.panelWidth, s.panelHeight, s.panelScan);
+    _panelChain = s.panelChain;
   }
 
-  String _detectPreset(int w, int h, int scan) {
-    if (w == 32 && h == 16 && scan == 2) return 'p10_14';
-    if (w == 64 && h == 32 && scan == 0) return 'p5_116';
-    if (w == 32 && h == 16 && scan == 1) return 'p10_18';
-    return 'custom';
-  }
+  bool _adaPerubahanGeometriPanel(JwsDeviceInfo info) =>
+      _panelWidth != info.panelWidth ||
+      _panelHeight != info.panelHeight ||
+      _panelCols != info.panelCols ||
+      _panelRows != info.panelRows ||
+      _panelScan != info.panelScan ||
+      _panelDriver != info.panelDriver ||
+      _panelChain != info.panelChain;
 
-  void _applyPreset(String preset) {
-    setState(() {
-      _preset = preset;
-      if (preset == 'p10_14') {
-        _widthCtrl.text = '32';
-        _heightCtrl.text = '16';
-        _panelScan = 2;
-      } else if (preset == 'p5_116') {
-        _widthCtrl.text = '64';
-        _heightCtrl.text = '32';
-        _panelScan = 0;
-      } else if (preset == 'p10_18') {
-        _widthCtrl.text = '32';
-        _heightCtrl.text = '16';
-        _panelScan = 1;
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _widthCtrl.dispose();
-    _heightCtrl.dispose();
-    _countCtrl.dispose();
-    super.dispose();
+  Future<bool> _konfirmasiGantiPanel() async {
+    final info = widget.jws.deviceInfo;
+    if (!info.isLicensed || !_adaPerubahanGeometriPanel(info)) {
+      return true;
+    }
+    final res = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Peringatan Cabut Lisensi'),
+        content: Text(
+          'Mengubah konfigurasi panel (${info.panelWidth}×${info.panelHeight} ${info.panelCols}×${info.panelRows} → '
+          '$_panelWidth×$_panelHeight $_panelCols×$_panelRows) akan OTOMATIS mencabut lisensi aktif saat ini '
+          'dan menaikkan sesi ke #${info.licEpoch + 1}.\n\n'
+          'Kode aktivasi lama tidak akan pernah bisa dipakai lagi meskipun kembali ke ukuran panel semula.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Tetap Ubah & Cabut Lisensi'),
+          ),
+        ],
+      ),
+    );
+    return res == true;
   }
 
   Future<void> _saveHardware() async {
-    final w = int.tryParse(_widthCtrl.text.trim()) ?? 64;
-    final h = int.tryParse(_heightCtrl.text.trim()) ?? 32;
-    final c = int.tryParse(_countCtrl.text.trim()) ?? 2;
+    final okLanjut = await _konfirmasiGantiPanel();
+    if (!okLanjut || !mounted) return;
     try {
       await widget.jws.saveHardwarePanel(
         buzzer: _buzzer,
         pcbConfig: _pcbType,
         useDefaultPcb: _useDefaultPcb,
-        width: w.clamp(8, 255),
-        height: h.clamp(8, 255),
-        count: c.clamp(1, 16),
+        width: _panelWidth.clamp(8, 255),
+        height: _panelHeight.clamp(8, 255),
+        cols: _panelCols.clamp(1, 6),
+        rows: _panelRows.clamp(1, 6),
+        count: (_panelCols * _panelRows).clamp(1, 36),
         scan: _panelScan,
         driver: _panelDriver,
+        chain: _panelChain,
         pins: _pcbType == 5 ? _customPins : null,
       );
       if (mounted) {
         showAppSnackBar(
           context,
-          'Konfigurasi panel & pinout disimpan, ESP32 restart...',
+          'Konfigurasi panel disimpan & ESP32 restart untuk menampilkan layar TES PANEL...',
           isSuccess: true,
         );
       }
@@ -787,7 +793,8 @@ class _SubHalamanHardwarePanelState extends State<SubHalamanHardwarePanel> {
         if (!identical(_lastSynced, widget.jws.settings) && widget.jws.isDataLoaded) {
           _isiDariPengaturan(widget.jws.settings);
         }
-        final warning = context.statusColors.warning;
+        final status = context.statusColors;
+        final info = widget.jws.deviceInfo;
 
         return ListView(
           padding: const EdgeInsets.all(16),
@@ -799,18 +806,30 @@ class _SubHalamanHardwarePanelState extends State<SubHalamanHardwarePanel> {
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: warning.withValues(alpha: 0.12),
+                      color: (info.isLicensed ? status.danger : status.warning)
+                          .withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: warning.withValues(alpha: 0.45)),
+                      border: Border.all(
+                        color: (info.isLicensed ? status.danger : status.warning)
+                            .withValues(alpha: 0.45),
+                      ),
                     ),
                     child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(Icons.engineering_rounded, color: warning),
+                        Icon(
+                          info.isLicensed
+                              ? Icons.warning_amber_rounded
+                              : Icons.engineering_rounded,
+                          color: info.isLicensed ? status.danger : status.warning,
+                        ),
                         const SizedBox(width: 10),
-                        const Expanded(
+                        Expanded(
                           child: Text(
-                            'Bagian khusus teknisi/perakit: salah memilih PCB atau dimensi panel dapat membuat layar LED tidak menyala normal.',
-                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                            info.isLicensed
+                                ? 'PERINGATAN LISENSI: Mengganti ukuran/jumlah/scan panel akan otomatis mencabut lisensi aktif (Sesi #${info.licEpoch}). Lisensi lama tidak berlaku lagi walau kembali ke ukuran panel lama.'
+                                : 'Bagian teknisi/perakit: atur modul panel & jumlah kolom×baris (1×1 s.d. 6×6) lalu simpan agar LED menampilkan batas TES PANEL.',
+                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
                           ),
                         ),
                       ],
@@ -819,7 +838,7 @@ class _SubHalamanHardwarePanelState extends State<SubHalamanHardwarePanel> {
                   const SizedBox(height: 14),
                   SectionCard(
                     title: 'Konfigurasi Hardware & Panel LED',
-                    subtitle: 'Pilih tipe PCB, dimensi panel HUB75, scan mode, dan driver IC',
+                    subtitle: 'Pilih tipe PCB, modul HUB75, grid 1×1..6×6, scan mode, dan driver IC',
                     child: Column(
                       children: [
                         SwitchListTile(
@@ -864,118 +883,26 @@ class _SubHalamanHardwarePanelState extends State<SubHalamanHardwarePanel> {
                           value: _useDefaultPcb,
                           onChanged: (v) => setState(() => _useDefaultPcb = v ?? false),
                         ),
-                        DropdownButtonFormField<String>(
-                          initialValue: _preset,
-                          isExpanded: true,
-                          decoration: const InputDecoration(labelText: 'Preset Panel LED'),
-                          items: const [
-                            DropdownMenuItem(value: 'custom', child: Text('Custom (Manual)')),
-                            DropdownMenuItem(
-                              value: 'p10_14',
-                              child: Text('P10 (32x16) - 1/4 Scan'),
-                            ),
-                            DropdownMenuItem(
-                              value: 'p5_116',
-                              child: Text('P5 (64x32) - 1/16 Scan'),
-                            ),
-                            DropdownMenuItem(
-                              value: 'p10_18',
-                              child: Text('P10 (32x16) - 1/8 Scan'),
-                            ),
-                          ],
-                          onChanged: (v) {
-                            if (v != null) _applyPreset(v);
+                        const SizedBox(height: 6),
+                        PanelConfigSection(
+                          panelWidth: _panelWidth,
+                          panelHeight: _panelHeight,
+                          panelCols: _panelCols,
+                          panelRows: _panelRows,
+                          panelScan: _panelScan,
+                          panelDriver: _panelDriver,
+                          panelChain: _panelChain,
+                          onChanged: ({width, height, cols, rows, scan, driver, chain}) {
+                            setState(() {
+                              if (width != null) _panelWidth = width;
+                              if (height != null) _panelHeight = height;
+                              if (cols != null) _panelCols = cols;
+                              if (rows != null) _panelRows = rows;
+                              if (scan != null) _panelScan = scan;
+                              if (driver != null) _panelDriver = driver;
+                              if (chain != null) _panelChain = chain;
+                            });
                           },
-                        ),
-                        const SizedBox(height: 10),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: TextField(
-                                controller: _widthCtrl,
-                                keyboardType: TextInputType.number,
-                                decoration: const InputDecoration(labelText: 'Lebar (px)'),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: TextField(
-                                controller: _heightCtrl,
-                                keyboardType: TextInputType.number,
-                                decoration: const InputDecoration(labelText: 'Tinggi (px)'),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: TextField(
-                                controller: _countCtrl,
-                                keyboardType: TextInputType.number,
-                                decoration: const InputDecoration(labelText: 'Jumlah Panel'),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: DropdownButtonFormField<int>(
-                                initialValue: _panelScan,
-                                isExpanded: true,
-                                decoration: const InputDecoration(labelText: 'Scan Mode'),
-                                items: const [
-                                  DropdownMenuItem(
-                                    value: 0,
-                                    child: Text('1/16 Scan', overflow: TextOverflow.ellipsis),
-                                  ),
-                                  DropdownMenuItem(
-                                    value: 1,
-                                    child: Text('1/8 Scan', overflow: TextOverflow.ellipsis),
-                                  ),
-                                  DropdownMenuItem(
-                                    value: 2,
-                                    child: Text('1/4 Scan', overflow: TextOverflow.ellipsis),
-                                  ),
-                                  DropdownMenuItem(
-                                    value: 3,
-                                    child: Text('1/32 Scan', overflow: TextOverflow.ellipsis),
-                                  ),
-                                ],
-                                onChanged: (v) {
-                                  if (v != null) setState(() => _panelScan = v);
-                                },
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: DropdownButtonFormField<int>(
-                                initialValue: _panelDriver,
-                                isExpanded: true,
-                                decoration: const InputDecoration(labelText: 'Driver IC'),
-                                items: const [
-                                  DropdownMenuItem(
-                                    value: 0,
-                                    child: Text('SHIFTREG', overflow: TextOverflow.ellipsis),
-                                  ),
-                                  DropdownMenuItem(
-                                    value: 1,
-                                    child: Text('FM6126A', overflow: TextOverflow.ellipsis),
-                                  ),
-                                  DropdownMenuItem(
-                                    value: 2,
-                                    child: Text('ICN2038S', overflow: TextOverflow.ellipsis),
-                                  ),
-                                  DropdownMenuItem(
-                                    value: 3,
-                                    child: Text('MBI5124', overflow: TextOverflow.ellipsis),
-                                  ),
-                                ],
-                                onChanged: (v) {
-                                  if (v != null) setState(() => _panelDriver = v);
-                                },
-                              ),
-                            ),
-                          ],
                         ),
                         const SizedBox(height: 14),
                         SizedBox(

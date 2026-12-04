@@ -93,13 +93,18 @@ Future<void> _auditViewport(WidgetTester tester, Size size) async {
   });
   await _pumpFrames(tester);
 
-  // Periksa halaman Aktivasi Lisensi bebas overflow saat perangkat terhubung tetapi belum diaktivasi
+  // Periksa halaman Panel + Aktivasi Lisensi bebas overflow saat perangkat terhubung tetapi belum diaktivasi
   await tester.runAsync(() => jws.syncAll());
   await _pumpFrames(tester);
-  expect(find.text('Aktivasi Lisensi Perangkat Diperlukan'), findsOneWidget);
+  expect(find.text('Langkah 1 (Wajib): Atur & Uji Ukuran Panel LED'), findsOneWidget);
 
-  // Aktivasi perangkat agar seluruh 11 halaman dapat diaudit overflow-nya
-  await tester.runAsync(() => jws.activateDeviceLicense('1111-2222-3333-4444'));
+  await tester.runAsync(() => jws.confirmPanelVerified());
+  await _pumpFrames(tester);
+  expect(find.text('Langkah 2: Aktivasi Lisensi Terikat Panel (JWS2)'), findsOneWidget);
+
+  // Aktivasi perangkat agar seluruh halaman berlisensi dapat diaudit overflow-nya
+  final dummySig = List.filled(86, 'A').join();
+  await tester.runAsync(() => jws.activateDeviceLicense('JWS2.P.64x32.2x1.1.$dummySig'));
   await _pumpFrames(tester);
 
   // Uji 5 tab utama di Bottom NavigationBar serta 6 tab lanjutan di Drawer

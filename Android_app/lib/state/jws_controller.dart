@@ -23,6 +23,7 @@ class JwsController extends ChangeNotifier {
   static const String _cachedFwCodeKey = 'jws_cached_fw_code';
   static const String _cachedFwPcbKey = 'jws_cached_fw_pcb';
   static const String _cachedFwShaKey = 'jws_cached_fw_sha';
+  static const String _panelVerifiedKey = 'panel_verified_sig_v1';
 
   final SharedPreferences _prefs;
   final PlatformBridge platform;
@@ -38,9 +39,10 @@ class JwsController extends ChangeNotifier {
   int? _cachedFirmwareVersionCode;
   int _cachedFirmwarePcbMask = 0;
   String? _cachedFirmwareSha256;
+  String _panelVerifiedSig = '';
   PortalManifest? _portalManifest;
-  String _appVersion = '1.3.9';
-  int _appVersionCode = 14;
+  String _appVersion = '1.3.21';
+  int _appVersionCode = 26;
   Map<String, String> _savedWifiPasswords = {};
 
   bool _isWifiConnected = false;
@@ -113,6 +115,30 @@ class JwsController extends ChangeNotifier {
   JwsAudioSettings get audio => _audio;
   JwsDeviceInfo get deviceInfo => _deviceInfo;
 
+  String get currentPanelSignature {
+    final w = _deviceInfo.deviceId.isNotEmpty ? _deviceInfo.panelWidth : _settings.panelWidth;
+    final h = _deviceInfo.deviceId.isNotEmpty ? _deviceInfo.panelHeight : _settings.panelHeight;
+    final c = _deviceInfo.deviceId.isNotEmpty ? _deviceInfo.panelCols : _settings.panelCols;
+    final r = _deviceInfo.deviceId.isNotEmpty ? _deviceInfo.panelRows : _settings.panelRows;
+    final id = _deviceInfo.deviceId.isNotEmpty ? _deviceInfo.deviceId : 'OFFLINE';
+    return '$id|${w}x$h|${c}x$r|${_deviceInfo.licEpoch}';
+  }
+
+  bool get isPanelVerifiedForActivation =>
+      _panelVerifiedSig.isNotEmpty && _panelVerifiedSig == currentPanelSignature;
+
+  Future<void> confirmPanelVerified() async {
+    _panelVerifiedSig = currentPanelSignature;
+    await _prefs.setString(_panelVerifiedKey, _panelVerifiedSig);
+    notifyListeners();
+  }
+
+  Future<void> resetPanelVerification() async {
+    _panelVerifiedSig = '';
+    await _prefs.remove(_panelVerifiedKey);
+    notifyListeners();
+  }
+
   bool get canSync => _isWifiConnected || _isConnected;
 
   Future<void> init() async {
@@ -126,6 +152,7 @@ class JwsController extends ChangeNotifier {
     _cachedFirmwareVersionCode = _prefs.getInt(_cachedFwCodeKey);
     _cachedFirmwarePcbMask = _prefs.getInt(_cachedFwPcbKey) ?? 0;
     _cachedFirmwareSha256 = _prefs.getString(_cachedFwShaKey);
+    _panelVerifiedSig = _prefs.getString(_panelVerifiedKey) ?? '';
     if (_cachedFirmwarePath != null) {
       final f = File(_cachedFirmwarePath!);
       if (!_cachedFirmwarePath!.endsWith('.jwspkg') || !f.existsSync()) {
@@ -140,8 +167,8 @@ class JwsController extends ChangeNotifier {
     client.port = _port;
 
     final appInfo = await platform.getAppVersionInfo();
-    _appVersion = appInfo['versionName']?.toString() ?? '1.3.20';
-    _appVersionCode = (appInfo['versionCode'] as num?)?.toInt() ?? 25;
+    _appVersion = appInfo['versionName']?.toString() ?? '1.3.21';
+    _appVersionCode = (appInfo['versionCode'] as num?)?.toInt() ?? 26;
 
     final rawWifi = _prefs.getString(_wifiPwKey);
     if (rawWifi != null && rawWifi.isNotEmpty) {
@@ -716,36 +743,9 @@ class JwsController extends ChangeNotifier {
         apSsid: nextApSsid,
       );
       if (nextApSsid != null) {
-        _deviceInfo = JwsDeviceInfo(
-          version: _deviceInfo.version,
-          versionCode: _deviceInfo.versionCode,
-          uptimeSeconds: _deviceInfo.uptimeSeconds,
-          freeHeapBytes: _deviceInfo.freeHeapBytes,
-          flashSizeBytes: _deviceInfo.flashSizeBytes,
+        _deviceInfo = _deviceInfo.copyWith(
           ssid: nextApSsid,
-          apCustom: _deviceInfo.apCustom,
           defaultApSsid: nextApSsid,
-          staSsid: _deviceInfo.staSsid,
-          hasWifiCreds: _deviceInfo.hasWifiCreds,
-          mode: _deviceInfo.mode,
-          nextBootMode: _deviceInfo.nextBootMode,
-          staVerified: _deviceInfo.staVerified,
-          switchPin: _deviceInfo.switchPin,
-          pcbConfig: _deviceInfo.pcbConfig,
-          bootCount: _deviceInfo.bootCount,
-          deviceId: _deviceInfo.deviceId,
-          isLicensed: _deviceInfo.isLicensed,
-          licenseTier: _deviceInfo.licenseTier,
-          cloudUrl: _deviceInfo.cloudUrl,
-          autoOta: _deviceInfo.autoOta,
-          staConnected: _deviceInfo.staConnected,
-          nightModeActive: _deviceInfo.nightModeActive,
-          audioState: _deviceInfo.audioState,
-          audioTrack: _deviceInfo.audioTrack,
-          relayOn: _deviceInfo.relayOn,
-          jfActive: _deviceInfo.jfActive,
-          hijriStr: _deviceInfo.hijriStr,
-          jawaStr: _deviceInfo.jawaStr,
         );
       }
       notifyListeners();
@@ -769,6 +769,9 @@ class JwsController extends ChangeNotifier {
     required int count,
     required int scan,
     required int driver,
+    int? cols,
+    int? rows,
+    int chain = 0,
     JwsPinoutConfig? pins,
   }) async {
     if (pcbConfig == 5 && pins != null) {
@@ -777,22 +780,52 @@ class JwsController extends ChangeNotifier {
         throw FormatException(err);
       }
     }
+    final effCols = (cols ?? count).clamp(1, 6);
+    final effRows = (rows ?? 1).clamp(1, 6);
+    final effCount = (effCols * effRows).clamp(1, 36);
+    final effChain = chain.clamp(0, 8);
+    final geomBerubah = width != _settings.panelWidth ||
+        height != _settings.panelHeight ||
+        effCols != _settings.panelCols ||
+        effRows != _settings.panelRows ||
+        scan != _settings.panelScan ||
+        driver != _settings.panelDriver ||
+        effChain != _settings.panelChain ||
+        (_deviceInfo.deviceId.isNotEmpty &&
+            (width != _deviceInfo.panelWidth ||
+                height != _deviceInfo.panelHeight ||
+                effCols != _deviceInfo.panelCols ||
+                effRows != _deviceInfo.panelRows ||
+                scan != _deviceInfo.panelScan ||
+                driver != _deviceInfo.panelDriver ||
+                effChain != _deviceInfo.panelChain));
+
     _setBusy(true);
     try {
-      await client.saveSettings({'buzzer': buzzer ? 1 : 0});
+      // Hanya kirim /api/settings bila lisensi aktif; endpoint sistem mengizinkan setel panel pra-aktivasi
+      if (_deviceInfo.isLicensed) {
+        await client.saveSettings({'buzzer': buzzer ? 1 : 0});
+      }
       final sysPayload = <String, dynamic>{
         'pcb_config': pcbConfig,
         'use_default': useDefaultPcb ? 1 : 0,
         'panel_width': width,
         'panel_height': height,
-        'panel_count': count,
+        'panel_cols': effCols,
+        'panel_rows': effRows,
+        'panel_count': effCount,
         'panel_scan': scan,
         'panel_driver': driver,
+        'panel_chain': effChain,
       };
       if (pcbConfig == 5 && pins != null) {
         sysPayload['pins'] = pins.toJson();
       }
       await client.saveSystem(sysPayload);
+      if (geomBerubah) {
+        _panelVerifiedSig = '';
+        await _prefs.remove(_panelVerifiedKey);
+      }
       _settings = _settings.copyWith(
         buzzer: buzzer,
         pcbConfig: pcbConfig,
@@ -801,9 +834,27 @@ class JwsController extends ChangeNotifier {
             : JwsPinoutConfig.preset(pcbConfig),
         panelWidth: width,
         panelHeight: height,
-        panelCount: count,
+        panelCols: effCols,
+        panelRows: effRows,
+        panelCount: effCount,
         panelScan: scan,
         panelDriver: driver,
+        panelChain: effChain,
+      );
+      final resetLisensi = geomBerubah && _deviceInfo.isLicensed;
+      _deviceInfo = _deviceInfo.copyWith(
+        pcbConfig: pcbConfig,
+        panelWidth: width,
+        panelHeight: height,
+        panelCols: effCols,
+        panelRows: effRows,
+        panelCount: effCount,
+        panelScan: scan,
+        panelDriver: driver,
+        panelChain: effChain,
+        isLicensed: resetLisensi ? false : _deviceInfo.isLicensed,
+        licenseTier: resetLisensi ? 'NONE' : _deviceInfo.licenseTier,
+        licEpoch: resetLisensi ? (_deviceInfo.licEpoch + 1) : _deviceInfo.licEpoch,
       );
       notifyListeners();
     } finally {
@@ -895,9 +946,14 @@ class JwsController extends ChangeNotifier {
     required int panelCount,
     required int panelScan,
     required int panelDriver,
+    int panelCols = 2,
+    int panelRows = 1,
+    int panelChain = 0,
     String? cloudUrl,
     bool? apSsidAuto,
   }) {
+    final effCols = panelCols.clamp(1, 6);
+    final effRows = panelRows.clamp(1, 6);
     final payload = <String, dynamic>{
       if (masjidName.trim().isNotEmpty) 'n_masjid': masjidName.trim(),
       'ssid': apSsid.trim(),
@@ -912,9 +968,12 @@ class JwsController extends ChangeNotifier {
       if (pcbConfig == 5) 'pins': pins.toJson(),
       'panel_width': panelWidth.clamp(8, 255),
       'panel_height': panelHeight.clamp(8, 255),
-      'panel_count': panelCount.clamp(1, 16),
-      'panel_scan': panelScan.clamp(0, 3),
+      'panel_cols': effCols,
+      'panel_rows': effRows,
+      'panel_count': (effCols * effRows).clamp(1, 36),
+      'panel_scan': panelScan.clamp(0, 4),
       'panel_driver': panelDriver.clamp(0, 3),
+      'panel_chain': panelChain.clamp(0, 8),
       if (cloudUrl != null && cloudUrl.trim().isNotEmpty) 'cloud_url': cloudUrl.trim(),
     };
     return importConfigBundle(payload);
@@ -1324,6 +1383,11 @@ class JwsController extends ChangeNotifier {
           'firmwareVersion': _deviceInfo.version,
           'appVersion': '$_appVersion+$_appVersionCode',
           'pcbType': _settings.pcbConfig,
+          'panelWidth': _settings.panelWidth,
+          'panelHeight': _settings.panelHeight,
+          'panelCols': _settings.panelCols,
+          'panelRows': _settings.panelRows,
+          'licenseEpoch': _deviceInfo.licEpoch,
           'ipAddress': _ipAddress,
           'updatedBy': 'android',
           'settingsSnapshot': {

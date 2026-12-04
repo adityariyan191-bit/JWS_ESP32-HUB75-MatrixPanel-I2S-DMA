@@ -23,6 +23,11 @@ export interface DeviceLicense {
   deviceName: string;
   tier: LicenseTier;
   activationCode: string;
+  panelWidth?: number;
+  panelHeight?: number;
+  panelCols?: number;
+  panelRows?: number;
+  licenseEpoch?: number;
   defaultApSsid?: string;
   defaultApPassword?: string;
   revoked: boolean;
@@ -65,9 +70,12 @@ export interface PendingJwsConfig {
   pcb_config?: number;
   panel_width?: number;
   panel_height?: number;
+  panel_cols?: number;
+  panel_rows?: number;
   panel_count?: number;
   panel_scan?: number;
   panel_driver?: number;
+  panel_chain?: number;
   pins?: JwsPinoutMap;
   cloud_url?: string;
   auto_ota?: number;
@@ -161,6 +169,11 @@ export interface SyncedDevice {
   mode?: 'AP' | 'STA';
   isLicensed?: boolean;
   licenseTier?: string;
+  licenseEpoch?: number;
+  panelWidth?: number;
+  panelHeight?: number;
+  panelCols?: number;
+  panelRows?: number;
   pendingOtaVersion: string | null;
   settingsSnapshot: Record<string, unknown> | null;
   audioSnapshot: Record<string, unknown> | null;
@@ -183,6 +196,47 @@ export interface JwsOrder {
   notes: string;
   status: 'Baru' | 'Diproses' | 'Selesai';
   createdAt: string;
+}
+
+export interface PanelModulePreset {
+  id: string;
+  label: string;
+  width: number;
+  height: number;
+  scan: number;
+}
+
+export const PANEL_MODULE_PRESETS: PanelModulePreset[] = [
+  { id: 'p10_14', label: 'P10 (32x16 • 1/4 Scan)', width: 32, height: 16, scan: 2 },
+  { id: 'p10_18', label: 'P10/P8 (32x16 • 1/8 Scan)', width: 32, height: 16, scan: 1 },
+  { id: 'p5_116', label: 'P5 / P4 (64x32 • 1/16 Scan)', width: 64, height: 32, scan: 0 },
+  { id: 'p4_80', label: 'P4 Lebar (80x40 • 1/20 Scan)', width: 80, height: 40, scan: 4 },
+  { id: 'p2_64', label: 'P2.5 / P2 (64x64 • 1/32 Scan)', width: 64, height: 64, scan: 3 },
+  { id: 'p2_128', label: 'P2 Lebar (128x64 • 1/32 Scan)', width: 128, height: 64, scan: 3 },
+];
+
+/// Mengurai ringkasan permintaan aktivasi Android, misal `JWS-A4CF12-89B0|64x32|2x1|E1`.
+export function parseRequestLisensiString(raw: string): {
+  deviceId: string;
+  panelWidth?: number;
+  panelHeight?: number;
+  panelCols?: number;
+  panelRows?: number;
+  licenseEpoch?: number;
+} | null {
+  const clean = raw.trim().toUpperCase();
+  const m = clean.match(
+    /^([A-Z0-9_-]{6,32})\s*[|/;]\s*(\d+)X(\d+)\s*[|/;]\s*(\d+)X(\d+)\s*[|/;]\s*E?(\d+)$/,
+  );
+  if (!m) return null;
+  return {
+    deviceId: m[1],
+    panelWidth: Math.max(8, Math.min(255, Number.parseInt(m[2], 10))),
+    panelHeight: Math.max(8, Math.min(255, Number.parseInt(m[3], 10))),
+    panelCols: Math.max(1, Math.min(6, Number.parseInt(m[4], 10))),
+    panelRows: Math.max(1, Math.min(6, Number.parseInt(m[5], 10))),
+    licenseEpoch: Math.max(1, Number.parseInt(m[6], 10)),
+  };
 }
 
 export function normalizeSemver(raw: string): [number, number, number] {

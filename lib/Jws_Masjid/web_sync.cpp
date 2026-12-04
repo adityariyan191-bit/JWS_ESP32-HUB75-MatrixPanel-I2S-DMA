@@ -228,8 +228,13 @@ static void checkZeroTouchLicense(const String &cloudUrl) {
 
   HTTPClient http;
   const String devId = licenseManager.getDeviceId();
-  const String url = cloudUrl + "/api/device/status?id=" + devId;
-  if (!beginHttpWithUrl(http, url, 5000)) return;
+  char urlBuf[160];
+  snprintf(urlBuf, sizeof(urlBuf),
+           "%s/api/device/status?id=%s&pw=%u&ph=%u&pc=%u&pr=%u&ep=%lu",
+           cloudUrl.c_str(), devId.c_str(),
+           cfg_panel_width, cfg_panel_height, cfg_panel_cols, cfg_panel_rows,
+           (unsigned long)licenseManager.getLicenseEpoch());
+  if (!beginHttpWithUrl(http, urlBuf, 5000)) return;
   http.addHeader("X-JWS-Proof", LicenseManager::computeDeviceSyncProof(devId));
 
   int code = http.GET();
@@ -287,6 +292,11 @@ bool syncWithCloudPortal(String &statusOut) {
     payload["mode"] = "STA";
     payload["isLicensed"] = licenseManager.isActivated();
     payload["licenseTier"] = licenseManager.getTier();
+    payload["licenseEpoch"] = licenseManager.getLicenseEpoch();
+    payload["panelWidth"] = cfg_panel_width;
+    payload["panelHeight"] = cfg_panel_height;
+    payload["panelCols"] = cfg_panel_cols;
+    payload["panelRows"] = cfg_panel_rows;
     payload["updatedBy"] = "esp32";
     payload["ackConfigVersion"] = gAppliedConfigVer;
 
