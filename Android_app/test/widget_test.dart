@@ -2654,6 +2654,15 @@ void _registerExtraPanelLicenseTests() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
   });
+
+  test('AndroidManifest mencegah duplikasi jendela/riwayat aplikasi pasca update OTA', () {
+    final manifestFile = File('android/app/src/main/AndroidManifest.xml');
+    final manifest = manifestFile.readAsStringSync();
+    expect(manifest, contains('android:launchMode="singleTask"'));
+    expect(manifest, isNot(contains('android:launchMode="singleTop"')));
+    expect(manifest, contains('android:taskAffinity="\${applicationId}.main"'));
+    expect(manifest, isNot(contains('android:taskAffinity=""')));
+  });
 }
 
 class _RelayTestClient extends _StubClient {
