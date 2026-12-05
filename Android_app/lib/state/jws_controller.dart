@@ -25,6 +25,9 @@ class JwsController extends ChangeNotifier {
   static const String _cachedFwCodeKey = 'jws_cached_fw_code';
   static const String _cachedFwPcbKey = 'jws_cached_fw_pcb';
   static const String _cachedFwShaKey = 'jws_cached_fw_sha';
+  static const String _lastDevPcbKey = 'jws_last_device_pcb';
+  static const String _lastDevVerKey = 'jws_last_device_ver';
+  static const String _lastDevCodeKey = 'jws_last_device_ver_code';
   static const String _panelVerifiedKey = 'panel_verified_sig_v1';
 
   final SharedPreferences _prefs;
@@ -43,9 +46,12 @@ class JwsController extends ChangeNotifier {
   int _cachedFirmwarePcbMask = 0;
   String? _cachedFirmwareSha256;
   String _panelVerifiedSig = '';
+  int _lastDevicePcb = 0;
+  String _lastDeviceVersion = '';
+  int _lastDeviceVersionCode = 0;
   PortalManifest? _portalManifest;
-  String _appVersion = '1.3.30';
-  int _appVersionCode = 35;
+  String _appVersion = '1.3.31';
+  int _appVersionCode = 36;
   Map<String, String> _savedWifiPasswords = {};
 
   bool _isWifiConnected = false;
@@ -98,6 +104,18 @@ class JwsController extends ChangeNotifier {
       _cachedFirmwarePcbMask == 0 ||
       _deviceInfo.pcbConfig <= 0 ||
       _cachedFirmwarePcbMask == _deviceInfo.pcbConfig;
+  int get lastKnownDevicePcb =>
+      (_isConnected && _deviceInfo.pcbConfig >= 1 && _deviceInfo.pcbConfig <= 4)
+          ? _deviceInfo.pcbConfig
+          : _lastDevicePcb;
+  String get lastKnownDeviceVersion =>
+      (_isConnected && _deviceInfo.version.isNotEmpty)
+          ? _deviceInfo.version
+          : _lastDeviceVersion;
+  int get lastKnownDeviceVersionCode =>
+      (_isConnected && _deviceInfo.versionCode > 0)
+          ? _deviceInfo.versionCode
+          : _lastDeviceVersionCode;
   String get appVersion => _appVersion;
   int get appVersionCode => _appVersionCode;
   bool get hasAppUpdateAvailable {
@@ -163,6 +181,9 @@ class JwsController extends ChangeNotifier {
     _cachedFirmwareVersionCode = _prefs.getInt(_cachedFwCodeKey);
     _cachedFirmwarePcbMask = _prefs.getInt(_cachedFwPcbKey) ?? 0;
     _cachedFirmwareSha256 = _prefs.getString(_cachedFwShaKey);
+    _lastDevicePcb = _prefs.getInt(_lastDevPcbKey) ?? 0;
+    _lastDeviceVersion = _prefs.getString(_lastDevVerKey) ?? '';
+    _lastDeviceVersionCode = _prefs.getInt(_lastDevCodeKey) ?? 0;
     _panelVerifiedSig = _prefs.getString(_panelVerifiedKey) ?? '';
     if (_cachedFirmwarePath != null) {
       final f = File(_cachedFirmwarePath!);
@@ -178,8 +199,8 @@ class JwsController extends ChangeNotifier {
     client.port = _port;
 
     final appInfo = await platform.getAppVersionInfo();
-    _appVersion = appInfo['versionName']?.toString() ?? '1.3.30';
-    _appVersionCode = (appInfo['versionCode'] as num?)?.toInt() ?? 35;
+    _appVersion = appInfo['versionName']?.toString() ?? '1.3.31';
+    _appVersionCode = (appInfo['versionCode'] as num?)?.toInt() ?? 36;
 
     final rawWifi = _prefs.getString(_wifiPwKey);
     if (rawWifi != null && rawWifi.isNotEmpty) {
@@ -462,6 +483,18 @@ class JwsController extends ChangeNotifier {
       }
 
       _isConnected = true;
+      if (infoOk) {
+        if (_deviceInfo.pcbConfig >= 1 && _deviceInfo.pcbConfig <= 4) {
+          _lastDevicePcb = _deviceInfo.pcbConfig;
+          await _prefs.setInt(_lastDevPcbKey, _lastDevicePcb);
+        }
+        if (_deviceInfo.versionCode > 0) {
+          _lastDeviceVersionCode = _deviceInfo.versionCode;
+          _lastDeviceVersion = _deviceInfo.version;
+          await _prefs.setInt(_lastDevCodeKey, _lastDeviceVersionCode);
+          await _prefs.setString(_lastDevVerKey, _lastDeviceVersion);
+        }
+      }
       if (!settingsOk) {
         _isDataLoaded = false;
         if (!_deviceInfo.isLicensed) {

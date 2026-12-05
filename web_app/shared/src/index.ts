@@ -445,30 +445,57 @@ export function isValidPcbTypeInput(raw?: string | null): boolean {
   return s === 'all' || s === '0' || s === '1' || s === '2' || s === '3' || s === '4';
 }
 
-/** Pilih rilis firmware terbaik sesuai tipe PCB tanpa pernah mengambil firmware PCB lain. */
-export function selectFirmwareForPcb<T extends { pcbType: string }>(
+/** Mengurutkan rilis firmware dari versi tertinggi (`versionCode`, semver, lalu waktu terbit). */
+export function sortFirmwaresTerbaru<
+  T extends { versionCode?: number; version?: string; publishedAt?: string; createdAt?: string },
+>(items: T[]): T[] {
+  return [...items].sort((a, b) => {
+    const codeDiff = (b.versionCode ?? 0) - (a.versionCode ?? 0);
+    if (codeDiff !== 0) return codeDiff;
+    if (a.version && b.version) {
+      const verDiff = compareSemver(b.version, a.version);
+      if (verDiff !== 0) return verDiff;
+    }
+    const tsB = Date.parse(b.publishedAt || b.createdAt || '') || 0;
+    const tsA = Date.parse(a.publishedAt || a.createdAt || '') || 0;
+    return tsB - tsA;
+  });
+}
+
+/** Pilih rilis firmware terbaik sesuai tipe PCB berdasarkan versi tertinggi tanpa fallback silang antar PCB 1..4. */
+export function selectFirmwareForPcb<
+  T extends { pcbType: string; versionCode?: number; version?: string; publishedAt?: string; createdAt?: string },
+>(
   publishedFirmwares: T[],
   rawPcb?: string | number | null,
 ): T | null {
+  const sorted = sortFirmwaresTerbaru(publishedFirmwares);
   const target = normalizePcbType(rawPcb);
+  const universal = sorted.find((f) => normalizePcbType(f.pcbType) === 'all') ?? null;
   if (target === 'all') {
-    return publishedFirmwares.find((f) => normalizePcbType(f.pcbType) === 'all') ?? publishedFirmwares[0] ?? null;
+    return universal ?? sorted[0] ?? null;
   }
-  const khusus = publishedFirmwares.find((f) => normalizePcbType(f.pcbType) === target);
-  if (khusus) return khusus;
-  return publishedFirmwares.find((f) => normalizePcbType(f.pcbType) === 'all') ?? null;
+  const khusus = sorted.find((f) => normalizePcbType(f.pcbType) === target) ?? null;
+  if (khusus && universal) {
+    // Jika rilis universal lebih baru dari rilis khusus PCB ini, pilih yang lebih tinggi versionCode-nya
+    return sortFirmwaresTerbaru([khusus, universal])[0];
+  }
+  return khusus ?? universal;
 }
 
 /** Susun indeks rilis terbaru untuk setiap tipe PCB dari daftar firmware PUBLISHED. */
-export function buildLatestFirmwareByPcb<T extends { pcbType: string }>(
+export function buildLatestFirmwareByPcb<
+  T extends { pcbType: string; versionCode?: number; version?: string; publishedAt?: string; createdAt?: string },
+>(
   publishedFirmwares: T[],
 ): Record<PcbTargetKey, T | null> {
+  const sorted = sortFirmwaresTerbaru(publishedFirmwares);
   return {
-    all: publishedFirmwares.find((f) => normalizePcbType(f.pcbType) === 'all') ?? null,
-    '1': selectFirmwareForPcb(publishedFirmwares, '1'),
-    '2': selectFirmwareForPcb(publishedFirmwares, '2'),
-    '3': selectFirmwareForPcb(publishedFirmwares, '3'),
-    '4': selectFirmwareForPcb(publishedFirmwares, '4'),
+    all: sorted.find((f) => normalizePcbType(f.pcbType) === 'all') ?? null,
+    '1': selectFirmwareForPcb(sorted, '1'),
+    '2': selectFirmwareForPcb(sorted, '2'),
+    '3': selectFirmwareForPcb(sorted, '3'),
+    '4': selectFirmwareForPcb(sorted, '4'),
   };
 }
 

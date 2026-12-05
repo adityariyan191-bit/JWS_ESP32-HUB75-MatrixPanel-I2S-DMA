@@ -1,7 +1,7 @@
 name: jws_al_barokah
 description: "Aplikasi Android pengendali Jadwal Waktu Sholat (JWS) LED Matrix ESP32 Al-JANNAH."
 publish_to: 'none'
-version: 1.3.30+35
+version: 1.3.31+36
 
 environment:
   sdk: ^3.11.3

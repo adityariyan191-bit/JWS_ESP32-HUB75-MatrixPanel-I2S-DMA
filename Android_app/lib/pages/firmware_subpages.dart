@@ -103,8 +103,9 @@ class _SubHalamanLangkah1UnduhState extends State<SubHalamanLangkah1Unduh> {
       _portalUrlCtrl.text = jws.deviceInfo.cloudUrl;
       _urlSynced = true;
     }
-    if (!_pcbSynced && jws.isDataLoaded && jws.deviceInfo.pcbConfig >= 1 && jws.deviceInfo.pcbConfig <= 4) {
-      _selectedPcb = jws.deviceInfo.pcbConfig;
+    final pcb = jws.lastKnownDevicePcb;
+    if (!_pcbSynced && pcb >= 1 && pcb <= 4) {
+      _selectedPcb = pcb;
       _pcbSynced = true;
     }
   }
@@ -180,8 +181,18 @@ class _SubHalamanLangkah1UnduhState extends State<SubHalamanLangkah1Unduh> {
         final manifest = jws.portalManifest;
         final latestFw = manifest?.firmwareUntukPcb(_selectedPcb);
         final step1Done = jws.hasValidFirmwareCapsule;
-        final isAlreadyInVault =
-            latestFw != null && step1Done && jws.cachedFirmwareSha256 == latestFw.sha256;
+        final isAlreadyInVault = latestFw != null &&
+            step1Done &&
+            jws.cachedFirmwareSha256 == latestFw.sha256 &&
+            jws.cachedFirmwareVersionCode == latestFw.versionCode;
+        final knownDevCode = jws.lastKnownDeviceVersionCode;
+        final serverOlderThanDevice =
+            latestFw != null && knownDevCode > 0 && latestFw.versionCode < knownDevCode;
+        final vaultOutdatedVsServer = step1Done &&
+            latestFw != null &&
+            jws.cachedFirmwareVersionCode != null &&
+            latestFw.versionCode > jws.cachedFirmwareVersionCode!;
+        final allStaleWarning = _selectedPcb == 0 && (manifest?.isAllPcbStaleThanSpecific ?? false);
 
         return ListView(
           padding: const EdgeInsets.all(16),
@@ -332,6 +343,12 @@ class _SubHalamanLangkah1UnduhState extends State<SubHalamanLangkah1Unduh> {
                     ],
                     if (latestFw != null) ...[
                       const Divider(height: 22),
+                      if (knownDevCode > 0)
+                        _BarisInfoFirmware(
+                          'Perangkat Terakhir',
+                          '${jws.lastKnownDeviceVersion.isEmpty ? "-" : jws.lastKnownDeviceVersion} '
+                              '(kode $knownDevCode • ${deskripsiTargetPcb(jws.lastKnownDevicePcb > 0 ? "${jws.lastKnownDevicePcb}" : "all")})',
+                        ),
                       _BarisInfoFirmware(
                         'Rilis Server',
                         '${latestFw.version} (kode ${latestFw.versionCode})',
@@ -346,6 +363,51 @@ class _SubHalamanLangkah1UnduhState extends State<SubHalamanLangkah1Unduh> {
                       ),
                       if (latestFw.waktuRilisLokal.isNotEmpty)
                         _BarisInfoFirmware('Waktu Rilis', latestFw.waktuRilisLokal),
+                      if (allStaleWarning) ...[
+                        const SizedBox(height: 8),
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: builderCtx.statusColors.warning.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: builderCtx.statusColors.warning.withValues(alpha: 0.45),
+                            ),
+                          ),
+                          child: Text(
+                            'Perhatian: Rilis Universal (${latestFw.version}) di server tertinggal dari rilis PCB spesifik '
+                            '(${manifest?.latestFirmware?.version ?? "-"}). Pilih Target PCB A/B/C/D sesuai board Anda!',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: builderCtx.statusColors.warning,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                      if (serverOlderThanDevice) ...[
+                        const SizedBox(height: 8),
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: builderCtx.statusColors.danger.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: builderCtx.statusColors.danger.withValues(alpha: 0.45),
+                            ),
+                          ),
+                          child: Text(
+                            'Peringatan Versi: Rilis server ${latestFw.version} (kode ${latestFw.versionCode}) '
+                            'lebih lama daripada perangkat Anda (${jws.lastKnownDeviceVersion}, kode $knownDevCode). '
+                            'Pastikan Target PCB & URL Server Portal benar sebelum mengunduh.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: builderCtx.statusColors.danger,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 6),
                       Text(
                         latestFw.changelog,
@@ -362,7 +424,9 @@ class _SubHalamanLangkah1UnduhState extends State<SubHalamanLangkah1Unduh> {
                         label: Text(
                           isAlreadyInVault
                               ? 'Sudah Diunduh di Brankas'
-                              : 'Unduh Kapsul Firmware ke Brankas',
+                              : (vaultOutdatedVsServer
+                                  ? 'Perbarui Brankas (${jws.cachedFirmwareVersion ?? "-"} -> ${latestFw.version})'
+                                  : 'Unduh Kapsul Firmware ke Brankas'),
                         ),
                       ),
                     ],
@@ -690,7 +754,9 @@ class _SubHalamanLangkah3PasangState extends State<SubHalamanLangkah3Pasang> {
                       )
                     else if (isOlderVersion)
                       Text(
-                        '• Versi kapsul (${jws.cachedFirmwareVersion}) lebih lama daripada firmware perangkat (${info.version}).',
+                        '• Versi kapsul (${jws.cachedFirmwareVersion}, kode $cachedCode) lebih lama daripada firmware perangkat '
+                        '(${info.version}, kode ${info.versionCode}). Kembali ke Langkah 1 -> pastikan Target PCB (${info.pcbConfig}) '
+                        '& URL Portal benar lalu unduh rilis terbaru.',
                         style: TextStyle(color: builderCtx.statusColors.warning),
                       )
                     else

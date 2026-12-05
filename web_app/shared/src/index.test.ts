@@ -78,4 +78,15 @@ test('selectFirmwareForPcb memilih PCB spesifik tanpa pernah fallback ke PCB lai
   assert.equal(byPcb['1']?.id, 'fw-all');
   assert.equal(isValidPcbTypeInput('1'), true);
   assert.equal(isValidPcbTypeInput('99'), false);
+
+  // Urutan array lama sebelum baru tetap wajib mengembalikan versionCode tertinggi
+  const terbalik = [
+    { id: 'fw-all-lama', pcbType: 'all', version: 'v1.7.27', versionCode: 197 },
+    { id: 'fw-all-baru', pcbType: 'all', version: 'v1.7.32', versionCode: 202 },
+    { id: 'fw-a-lama', pcbType: '1', version: 'v1.7.29', versionCode: 199 },
+    { id: 'fw-a-baru', pcbType: '1', version: 'v1.7.32', versionCode: 202 },
+  ];
+  const indeksTertinggi = buildLatestFirmwareByPcb(terbalik);
+  assert.equal(indeksTertinggi.all?.id, 'fw-all-baru');
+  assert.equal(indeksTertinggi['1']?.id, 'fw-a-baru');
 });

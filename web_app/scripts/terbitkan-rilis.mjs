@@ -61,7 +61,29 @@ async function cekPortalAktif(baseUrl) {
   }
 }
 
-async function verifikasiEndpointPublik(baseUrl, { apkSha256, apkSize, expectApk, expectFw }) {
+async function ambilHeadersAuth({ baseUrl, ciToken, adminEmail, adminPassword }) {
+  const headersAuth = {};
+  if (ciToken) {
+    headersAuth['X-CI-Token'] = ciToken;
+    return headersAuth;
+  }
+  const resLogin = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: adminEmail, password: adminPassword }),
+  });
+  if (!resLogin.ok) {
+    throw new Error(`Login admin ke ${baseUrl} gagal: HTTP ${resLogin.status}`);
+  }
+  const { token } = await resLogin.json();
+  headersAuth.Authorization = `Bearer ${token}`;
+  return headersAuth;
+}
+
+async function verifikasiEndpointPublik(
+  baseUrl,
+  { meta, fwTargets, headersAuth, apkSha256, apkSize, expectApk, expectFw },
+) {
   const resManifest = await fetch(`${baseUrl}/api/public/manifest`, {
     signal: AbortSignal.timeout(4000),
   });
@@ -69,21 +91,52 @@ async function verifikasiEndpointPublik(baseUrl, { apkSha256, apkSize, expectApk
     throw new Error(`Verifikasi manifes gagal di ${baseUrl}: HTTP ${resManifest.status}`);
   }
   const manifest = await resManifest.json();
-  if (expectFw && manifest.latestFirmware) {
-    console.log(
-      `Manifes Firmware aktif: ${manifest.latestFirmware.version} (kode ${manifest.latestFirmware.versionCode})`,
-    );
+  if (expectFw) {
+    const topFw = manifest.latestFirmware;
+    if (!topFw || topFw.version !== meta.fwVersion || topFw.versionCode !== meta.fwVersionCode) {
+      throw new Error(
+        `Manifes latestFirmware tidak sinkron: server=${topFw?.version ?? 'null'} (+${topFw?.versionCode ?? 0}), harapan=${meta.fwVersion} (+${meta.fwVersionCode})`,
+      );
+    }
     const byPcb = manifest.latestFirmwareByPcb || {};
-    const ringkas = ['1', '2', '3', '4']
+    for (const target of fwTargets) {
+      const entry = byPcb[target.pcbType];
+      if (!entry || entry.version !== meta.fwVersion || entry.versionCode !== meta.fwVersionCode) {
+        throw new Error(
+          `Target PCB '${target.pcbType}' di manifes tertinggal (${entry?.version ?? 'null'} +${entry?.versionCode ?? 0} != ${meta.fwVersion} +${meta.fwVersionCode})`,
+        );
+      }
+      const headFw = await fetch(`${baseUrl}/api/public/download/firmware/${entry.id}`, {
+        method: 'HEAD',
+        headers: headersAuth,
+        signal: AbortSignal.timeout(4000),
+      });
+      if (!headFw.ok) {
+        throw new Error(`Verifikasi HEAD kapsul ${target.label} gagal: HTTP ${headFw.status}`);
+      }
+      const fwLen = Number.parseInt(headFw.headers.get('content-length') || '0', 10);
+      if (fwLen <= 0 || (entry.sizeBytes && fwLen !== entry.sizeBytes)) {
+        throw new Error(`Ukuran kapsul ${target.label} tidak cocok (${fwLen} != ${entry.sizeBytes})`);
+      }
+    }
+    console.log(
+      `Manifes Firmware aktif terverifikasi: ${topFw.version} (kode ${topFw.versionCode})`,
+    );
+    const ringkas = ['all', '1', '2', '3', '4']
       .filter((k) => byPcb[k])
-      .map((k) => `PCB${k}=${byPcb[k].version}`)
+      .map((k) => `${k === 'all' ? 'ALL' : `PCB${k}`}=${byPcb[k].version}`)
       .join(', ');
-    if (ringkas) console.log(`Manifes per PCB aktif: ${ringkas}`);
+    if (ringkas) console.log(`Manifes seluruh target PCB: ${ringkas}`);
   }
   if (expectApk) {
     const latestApp = manifest.latestApp;
     if (!latestApp) {
       throw new Error('Manifes tidak memuat latestApp setelah unggah APK.');
+    }
+    if (latestApp.versionName !== meta.appVerName || latestApp.versionCode !== meta.appVerCode) {
+      throw new Error(
+        `Versi latestApp tidak cocok (${latestApp.versionName}+${latestApp.versionCode} != ${meta.appVerName}+${meta.appVerCode}).`,
+      );
     }
     if (apkSha256 && latestApp.sha256 !== apkSha256) {
       throw new Error(`SHA-256 latestApp tidak cocok (${latestApp.sha256} != ${apkSha256}).`);
@@ -133,12 +186,8 @@ async function terbitkanKeHttp({
   const fwToUpload = prosesFw
     ? fwTargets.filter((t) => {
         if (force) return true;
-        const cur =
-          t.pcbType === 'all'
-            ? manifestSekarang?.latestFirmware
-            : byPcbMap[t.pcbType]?.pcbType === t.pcbType
-              ? byPcbMap[t.pcbType]
-              : null;
+        // Bandingkan masing-masing target secara ketat terhadap entry PCB sendiri (termasuk 'all')
+        const cur = byPcbMap[t.pcbType]?.pcbType === t.pcbType ? byPcbMap[t.pcbType] : null;
         return !(cur?.version === meta.fwVersion && cur?.versionCode === meta.fwVersionCode);
       })
     : [];
@@ -154,22 +203,14 @@ async function terbitkanKeHttp({
   const perluUnggahFw = fwToUpload.length > 0;
   const perluUnggahApk = prosesApk && !apkSudahSama;
 
+  const headersAuth = await ambilHeadersAuth({
+    baseUrl,
+    ciToken,
+    adminEmail,
+    adminPassword,
+  });
+
   if (perluUnggahFw || perluUnggahApk) {
-    const headersAuth = {};
-    if (ciToken) {
-      headersAuth['X-CI-Token'] = ciToken;
-    } else {
-      const resLogin = await fetch(`${baseUrl}/api/auth/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: adminEmail, password: adminPassword }),
-      });
-      if (!resLogin.ok) {
-        throw new Error(`Login admin ke ${baseUrl} gagal: HTTP ${resLogin.status}`);
-      }
-      const { token } = await resLogin.json();
-      headersAuth.Authorization = `Bearer ${token}`;
-    }
 
     for (const fwTarget of fwToUpload) {
       const fwForm = new FormData();
@@ -235,6 +276,9 @@ async function terbitkanKeHttp({
   }
 
   await verifikasiEndpointPublik(baseUrl, {
+    meta,
+    fwTargets,
+    headersAuth,
     apkSha256,
     apkSize: apkStat?.size ?? 0,
     expectApk: prosesApk,
@@ -347,25 +391,19 @@ async function terbitkanLokal({ dataDir, meta, apkPath, fwTargets, apkOnly, fwOn
 }
 
 function kumpulkanTargetFirmware(pcbFilter) {
+  // Seluruh 5 target wajib ikut terbit agar rilis 'all' (Universal) & PCB 1..4 selalu seragam versinya
   const daftarPcb = [
     { pcbType: '1', fileTag: 'PCB_A', label: 'PCB A Microten', binPath: path.join(repoRoot, '.pio', 'build', 'pcb_a', 'firmware.bin') },
     { pcbType: '2', fileTag: 'PCB_B', label: 'PCB B Hijau', binPath: path.join(repoRoot, '.pio', 'build', 'pcb_b', 'firmware.bin') },
     { pcbType: '3', fileTag: 'PCB_C', label: 'PCB C', binPath: path.join(repoRoot, '.pio', 'build', 'pcb_c', 'firmware.bin') },
     { pcbType: '4', fileTag: 'PCB_D', label: 'PCB D', binPath: path.join(repoRoot, '.pio', 'build', 'pcb_d', 'firmware.bin') },
+    { pcbType: 'all', fileTag: 'Universal', label: 'Semua PCB (Universal)', binPath: path.join(repoRoot, '.pio', 'build', 'esp32doit-devkit-v1', 'firmware.bin') },
   ];
   let aktif = daftarPcb.filter((item) => fs.existsSync(item.binPath));
-  if (pcbFilter && pcbFilter !== 'all') {
+  if (pcbFilter) {
     aktif = aktif.filter((item) => item.pcbType === pcbFilter);
   }
-  if (aktif.length === 0) {
-    const fallbackBin = path.join(repoRoot, '.pio', 'build', 'esp32doit-devkit-v1', 'firmware.bin');
-    if (fs.existsSync(fallbackBin)) {
-      aktif = [
-        { pcbType: pcbFilter || 'all', fileTag: pcbFilter || 'Universal', label: pcbFilter ? `PCB ${pcbFilter}` : 'Universal', binPath: fallbackBin },
-      ];
-    }
-  }
-  return aktif;
+  return { aktif, hilang: daftarPcb.filter((item) => !fs.existsSync(item.binPath)) };
 }
 
 async function jalankan() {
@@ -376,13 +414,19 @@ async function jalankan() {
   const pcbFilter = arg.pcb ? String(arg.pcb).trim() : '';
   const meta = bacaMetadataVersi();
   const apkPath = path.join(repoRoot, 'Android_app', 'build', 'app', 'outputs', 'flutter-apk', 'app-release.apk');
-  const fwTargets = kumpulkanTargetFirmware(pcbFilter);
+  const { aktif: fwTargets, hilang: fwHilang } = kumpulkanTargetFirmware(pcbFilter);
 
   if (!fwOnly && !fs.existsSync(apkPath)) {
     throw new Error(`APK belum dibangun di ${apkPath}. Jalankan flutter build apk --release dulu.`);
   }
+  if (!apkOnly && !pcbFilter && fwHilang.length > 0) {
+    const daftar = fwHilang.map((x) => `${x.label} (${x.binPath})`).join(', ');
+    throw new Error(
+      `Build firmware belum lengkap! Jalankan 'pio run -e esp32doit-devkit-v1 -e pcb_a -e pcb_b -e pcb_c -e pcb_d'. Hilang: ${daftar}`,
+    );
+  }
   if (fwOnly && fwTargets.length === 0) {
-    throw new Error('Firmware belum dikompilasi. Jalankan pio run -e pcb_a -e pcb_b -e pcb_c -e pcb_d dulu.');
+    throw new Error('Firmware belum dikompilasi. Jalankan pio run -e esp32doit-devkit-v1 -e pcb_a -e pcb_b -e pcb_c -e pcb_d dulu.');
   }
 
   let portalUrl = arg.url || process.env.PORTAL_URL || '';

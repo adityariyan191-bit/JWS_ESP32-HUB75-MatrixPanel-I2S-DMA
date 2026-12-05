@@ -21,6 +21,7 @@ import 'package:jws_al_barokah/pages/audio_page.dart';
 import 'package:jws_al_barokah/pages/auth_pages.dart';
 import 'package:jws_al_barokah/pages/dashboard_page.dart';
 import 'package:jws_al_barokah/pages/firmware_page.dart';
+import 'package:jws_al_barokah/pages/firmware_subpages.dart';
 import 'package:jws_al_barokah/pages/pesan_page.dart';
 import 'package:jws_al_barokah/pages/pesan_subpages.dart';
 import 'package:jws_al_barokah/pages/sistem_page.dart';
@@ -2528,6 +2529,65 @@ void _registerExtraPanelLicenseTests() {
       HttpOverrides.global = prevOverrides;
     }
   });
+
+  testWidgets('SubHalamanLangkah1Unduh ingat PCB/versi perangkat saat offline dan deteksi server lebih baru/lama',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'jws_last_device_pcb': 1,
+      'jws_last_device_ver': 'v1.7.31',
+      'jws_last_device_ver_code': 201,
+      'jws_cached_fw_path': '${Directory.systemTemp.path}/ota_test_old.jwspkg',
+      'jws_cached_fw_ver': 'v1.7.27',
+      'jws_cached_fw_code': 197,
+      'jws_cached_fw_pcb': 0,
+      'jws_cached_fw_sha': 'sha-old-197',
+    });
+    final fakeOld = File('${Directory.systemTemp.path}/ota_test_old.jwspkg');
+    fakeOld.writeAsBytesSync(const [1, 2, 3, 4]);
+    addTearDown(() {
+      if (fakeOld.existsSync()) fakeOld.deleteSync();
+    });
+
+    final prefs = await SharedPreferences.getInstance();
+    final auth = AuthController(prefs);
+    final client = _StaleAllManifestClient();
+    final bridge = _StubBridge();
+    final jws = JwsController(
+      prefs,
+      platformBridge: bridge,
+      jwsClient: client,
+    );
+    await tester.runAsync(() async {
+      await auth.init();
+      await auth.login(AuthController.superAdminEmail, 'admin1234');
+      await jws.init();
+      await jws.checkPortalUpdates();
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(body: SubHalamanLangkah1Unduh(jws: jws, auth: auth)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Meski isDataLoaded == false (mode internet), target PCB tetap mengingat PCB 1 dan tawarkan perbarui brankas
+    expect(jws.lastKnownDevicePcb, 1);
+    expect(find.textContaining('Perbarui Brankas (v1.7.27 -> v1.7.32)'), findsOneWidget);
+
+    // Jika user ganti manual ke Semua PCB (0) saat server 'all' tertinggal (v1.7.27 < v1.7.31), peringatan wajib tampil
+    await tester.tap(find.byType(DropdownButtonFormField<int>).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Semua PCB (Universal / Custom)').last);
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Rilis Universal (v1.7.27) di server tertinggal'), findsOneWidget);
+    expect(find.textContaining('lebih lama daripada perangkat Anda (v1.7.31, kode 201)'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
 }
 
 class _MultiWifiSwitchTestBridge extends PlatformBridge {
@@ -2597,6 +2657,47 @@ class _PartialSettingsFailClient extends _StubClient {
       throw const FormatException('JSON /api/settings terpotong');
     }
     return super.fetchSettings();
+  }
+}
+
+class _StaleAllManifestClient extends _StubClient {
+  _StaleAllManifestClient() : super(licensed: true);
+
+  @override
+  Future<PortalManifest> fetchPortalManifest(String portalUrl) async {
+    return PortalManifest.fromJson({
+      'protocolVersion': '2026.11',
+      'compatibility': {'compatible': true, 'reason': 'OK'},
+      'latestFirmware': {
+        'id': 'fw-a-202',
+        'version': 'v1.7.32',
+        'versionCode': 202,
+        'pcbType': '1',
+        'sha256': 'sha-new-202',
+        'sizeBytes': 1186752,
+        'downloadUrl': '/api/public/download/firmware/fw-a-202',
+      },
+      'latestFirmwareByPcb': {
+        'all': {
+          'id': 'fw-all-197',
+          'version': 'v1.7.27',
+          'versionCode': 197,
+          'pcbType': 'all',
+          'sha256': 'sha-old-197',
+          'sizeBytes': 1185552,
+          'downloadUrl': '/api/public/download/firmware/fw-all-197',
+        },
+        '1': {
+          'id': 'fw-a-202',
+          'version': 'v1.7.32',
+          'versionCode': 202,
+          'pcbType': '1',
+          'sha256': 'sha-new-202',
+          'sizeBytes': 1186752,
+          'downloadUrl': '/api/public/download/firmware/fw-a-202',
+        },
+      },
+    });
   }
 }
 

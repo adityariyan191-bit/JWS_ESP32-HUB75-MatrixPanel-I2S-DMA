@@ -1853,16 +1853,28 @@ class PortalManifest {
     this.latestApp,
   });
 
-  /// Pilih firmware paling sesuai dengan tipe PCB target tanpa fallback silang antar PCB.
+  /// Menandakan paket Universal ('all') di server tertinggal daripada rilis terbaru PCB spesifik.
+  bool get isAllPcbStaleThanSpecific =>
+      latestFirmware != null &&
+      latestFirmwareByPcb['all'] != null &&
+      latestFirmware!.versionCode > latestFirmwareByPcb['all']!.versionCode;
+
+  /// Pilih firmware paling sesuai dengan tipe PCB target tanpa fallback silang antar PCB 1..4.
   PortalReleaseSummary? firmwareUntukPcb(int pcbType) {
     final key = (pcbType >= 1 && pcbType <= 4) ? '$pcbType' : 'all';
-    final tepat = latestFirmwareByPcb[key];
-    if (tepat != null) return tepat;
     final universal = latestFirmwareByPcb['all'];
+    if (key == 'all') {
+      return universal ?? latestFirmware;
+    }
+    final tepat = latestFirmwareByPcb[key];
+    if (tepat != null && universal != null) {
+      return universal.versionCode > tepat.versionCode ? universal : tepat;
+    }
+    if (tepat != null) return tepat;
     if (universal != null) return universal;
     final fw = latestFirmware;
     if (fw == null) return null;
-    if (key == 'all' || fw.pcbType == key || fw.pcbType == 'all') return fw;
+    if (fw.pcbType == key || fw.pcbType == 'all') return fw;
     return null;
   }
 

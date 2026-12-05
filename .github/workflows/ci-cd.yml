@@ -159,11 +159,7 @@ jobs:
           publish_fw "2" "firmware_out/pcb_b/firmware.bin"
           publish_fw "3" "firmware_out/pcb_c/firmware.bin"
           publish_fw "4" "firmware_out/pcb_d/firmware.bin"
-          if [ ! -f "firmware_out/pcb_a/firmware.bin" ] && [ -f "firmware_out/esp32doit-devkit-v1/firmware.bin" ]; then
-            publish_fw "all" "firmware_out/esp32doit-devkit-v1/firmware.bin"
-          elif [ -f "firmware_out/firmware.bin" ]; then
-            publish_fw "all" "firmware_out/firmware.bin"
-          fi
+          publish_fw "all" "firmware_out/esp32doit-devkit-v1/firmware.bin"
 
           curl -fS -X POST "${PORTAL_BASE_URL}/api/admin/app" \
             -H "X-CI-Token: ${CI_PUBLISH_TOKEN}" \
@@ -172,3 +168,15 @@ jobs:
             -F "minFirmwareVersion=${FW_VER}" \
             -F "changelog=Rilis otomatis CI commit ${GITHUB_SHA::7}" \
             -F "file=@apk_out/app-release.apk"
+
+          node -e "
+            const url = '${PORTAL_BASE_URL}/api/public/manifest';
+            fetch(url).then(r => r.json()).then(m => {
+              for (const k of ['all', '1', '2', '3', '4']) {
+                const e = m.latestFirmwareByPcb?.[k];
+                if (!e || e.version !== '${FW_VER}') throw new Error('Target ' + k + ' tidak sinkron: ' + JSON.stringify(e));
+              }
+              if (m.latestApp?.versionName !== '${APP_NAME}') throw new Error('latestApp tidak sinkron');
+              console.log('CI Manifest Verified:', m.latestFirmware?.version, m.latestApp?.versionName);
+            });
+          "

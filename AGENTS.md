@@ -125,17 +125,21 @@ Aturan ini berlaku untuk seluruh monorepo **JWS Al-JANNAH** (Firmware ESP32 + An
 ## 6. Cara Membangun, Menjalankan, & Gerbang Build (Wajib)
 
 ### 6.1 Firmware ESP32 (Direktori kerja: root repositori)
-- **Gerbang Kompilasi / Build**: `pio run`
+- **Gerbang Kompilasi Semua Target (Wajib Semua 5 Environment)**:
+  ```powershell
+  pio run -e esp32doit-devkit-v1 -e pcb_a -e pcb_b -e pcb_c -e pcb_d
+  ```
+  Seluruh biner (`esp32doit-devkit-v1` -> `all` + `pcb_a..d` -> `1..4`) WAJIB dibangun dalam **satu sesi** dari `FIRMWARE_VERSION` & `FIRMWARE_VERSION_CODE` yang identik (Flash wajib `<= 90%`). Dilarang membiarkan target `all` tertinggal di versi lama saat `pcb_a..d` naik versi.
 - **Unggah USB**: `pio run -t upload` (deteksi port serial otomatis oleh PlatformIO)
 - **Monitor Serial**: `pio device monitor -b 115200`
-- **Firmware OTA**: Naikkan `FIRMWARE_VERSION` & `FIRMWARE_VERSION_CODE` di `lib/Jws_Masjid/config.h`, jalankan `pio run` (memakai `.pio/build/esp32doit-devkit-v1/firmware.bin`), lalu langsung jalankan `cd web_app && npm run release` agar kapsul `.jwspkg` terbaru segera tersedia di Portal Web & Cloud OTA.
+- **Firmware OTA**: Naikkan `FIRMWARE_VERSION` & `FIRMWARE_VERSION_CODE` di `lib/Jws_Masjid/config.h` secara serentak, bangun kelima environment PlatformIO di atas, lalu segera jalankan `cd web_app && npm run release` agar kapsul `.jwspkg` terbaru untuk `all` dan `PCB 1..4` langsung terbit di Portal Web & Cloud OTA.
 
 ### 6.2 Android Flutter (Direktori kerja: `Android_app/`)
 - **Unduh Paket**: `flutter pub get`
 - **Analisis Statis & Gerbang Pengujian**:
   - `flutter analyze --no-pub` (wajib 0 temuan)
   - `flutter test --no-pub` (wajib 100% lulus)
-- **Naikkan Versi Sebelum Rilis APK**: naikkan `version: X.Y.Z+BUILD` di `Android_app/pubspec.yaml` (serta fallback `versionName`/`versionCode` di `Android_app/lib/services/platform_bridge.dart` dan `Android_app/lib/state/jws_controller.dart`) agar Portal Web & OTA mengenali pembaruan versi terbaru.
+- **Naikkan Versi Sebelum Rilis APK**: naikkan `version: X.Y.Z+BUILD` di `Android_app/pubspec.yaml` **beserta** fallback `versionName`/`versionCode` di `Android_app/lib/services/platform_bridge.dart` dan `Android_app/lib/state/jws_controller.dart` agar tidak ada mismatch versi saat membandingkan rilis Portal Web & OTA.
 - **Gerbang Build APK** (pakai JBR Java 21 Android Studio + obfuscation simbol Dart & signing Release Keystore `key.properties` bila tersedia):
   ```powershell
   $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
@@ -143,19 +147,28 @@ Aturan ini berlaku untuk seluruh monorepo **JWS Al-JANNAH** (Firmware ESP32 + An
   flutter build apk --release --obfuscate --split-debug-info=build/app/outputs/symbols
   ```
 - **Rilis Otomatis Web & OTA (Wajib Setelah Build APK Lulus)**:
-  - Segera setelah `flutter build apk --release` berhasil, **WAJIB langsung terbitkan APK ke Portal Web & OTA** dengan menjalankan:
+  - Segera setelah `flutter build apk --release` berhasil, **WAJIB langsung terbitkan APK & seluruh target firmware ke Portal Web & OTA**:
     ```powershell
     cd web_app
     npm run release
     ```
-    (Skrip `scripts/terbitkan-rilis.mjs` otomatis mendeteksi Portal aktif di `http://127.0.0.1:4000` atau `PORTAL_URL`, mengunggah `.apk` baru, lalu memverifikasi `GET /api/public/manifest` serta `HEAD /api/public/download/app/latest.apk` agar tautan unduhan Web dan Update Aplikasi OTA langsung memakai versi terbaru).
+    (Untuk server jarak jauh/Proxmox: `node scripts/terbitkan-rilis.mjs --url https://jws.aljannah.my.id`. Skrip otomatis mengunggah APK serta kapsul `all`, `PCB A..D`, lalu menguji endpoint publik).
 - **Jalankan di Perangkat**: `flutter run`
 
 ### 6.3 Monorepo Portal Web (Direktori kerja: `web_app/`)
 - **Pasang & Gerbang Build**: `npm ci` (atau `npm install`), `npm run build`, `npm test`, `npm run check:sync`, `npm run bundle`, serta `npm run release` untuk merilis `.bin`/APK ke Portal Web & OTA (otomatis mendeteksi server lokal `:4000` atau memakai `--url <PORTAL_URL>`, lihat `.agents/workflows/04-workflow-rilis-ota-dan-sinkronisasi.md`).
-- **Deploy PM2 Native di Server**: hanya kirim folder `deploy-bundle/`, lalu jalankan `npm install --omit=dev && pm2 startOrReload ecosystem.config.cjs --env production`
+- **Deploy PM2 Native di Server**: hanya kirim folder `deploy-bundle/`, lalu jalankan `npm install --omit=dev && pm2 startOrReload ecosystem.config.cjs --env production`.
 
-> **Aturan Keras**: Jangan menyatakan tugas selesai sebelum seluruh gerbang yang relevan dengan berkas terubah (`pio run` untuk C++, `flutter analyze` + `flutter test` + `flutter build apk` + rilis Portal Web & verifikasi `/api/public/manifest` + `HEAD /api/public/download/app/latest.apk` untuk Android/Firmware, serta `npm run build` + `npm test` + `npm run check:sync` + `npm run bundle` + audit layar responsif untuk Web/UI) benar-benar lulus.
+### 6.4 Protokol Wajib Rilis End-to-End & Anti-Mismatch Versi OTA
+1. **Sinkronisasi Semua PCB (`all` + `1..4`)**: Rilis firmware baru WAJIB memperbarui `latestFirmware` **dan setiap entri** `latestFirmwareByPcb` (`all`, `1`, `2`, `3`, `4`) ke `version` dan `versionCode` yang sama.
+2. **Audit Verifikasi Pasca-Rilis Wajib**: Setelah `npm run release`, pastikan **seluruh** pengecekan berikut lulus tanpa kecuali:
+   - `GET /api/public/manifest` -> `latestFirmware.version` & `latestFirmware.versionCode` == `config.h`; **setiap** key `latestFirmwareByPcb.all`, `'1'`, `'2'`, `'3'`, `'4'` == `config.h`; `latestApp.versionName` & `latestApp.versionCode` == `pubspec.yaml`.
+   - `HEAD` ke setiap `downloadUrl` di `latestFirmwareByPcb` (`all`, `1..4`, sertakan header auth admin/`X-CI-Token` karena unduhan kapsul diproteksi) -> `200 OK` dengan `content-length > 0`.
+   - `HEAD /api/public/download/app/latest.apk` -> `200 OK`, `content-length` identik byte `.apk` hasil build, dan `x-checksum-sha256` valid.
+3. **Kejujuran Target Server Rilis**: Jika `PORTAL_URL` produksi (mis. `https://jws.aljannah.my.id`) tidak dapat dijangkau dari mesin dev saat rilis lokal, agen WAJIB menyatakan secara jujur dalam laporan akhir bahwa rilis baru baru terbit di server lokal (`127.0.0.1:4000`) dan perlu deploy/sinkron ulang ke server publik (atau `git push` + CI/CD atas izin pengguna).
+4. **Kontrak Anti-Downgrade Aplikasi & Server**: Backend wajib memilih rilis `PUBLISHED` dengan `versionCode` tertinggi per target PCB; aplikasi Android wajib mempertahankan `lastDevicePcb` & `lastDeviceVersionCode` di `SharedPreferences` saat ponsel berpindah ke jaringan internet, serta memperingatkan pengguna di Langkah 1 bila rilis server atau isi brankas masih lebih lama daripada perangkat.
+
+> **Aturan Keras**: Jangan menyatakan tugas selesai sebelum seluruh gerbang yang relevan dengan berkas terubah (`pio run -e esp32doit-devkit-v1 -e pcb_a -e pcb_b -e pcb_c -e pcb_d` untuk C++, `flutter analyze` + `flutter test` + `flutter build apk` + rilis Portal Web & verifikasi lengkap seluruh entri `/api/public/manifest` + `HEAD` tiap kapsul `.jwspkg` & `latest.apk` untuk Android/Firmware, serta `npm run build` + `npm test` + `npm run check:sync` + `npm run bundle` + audit layar responsif untuk Web/UI) benar-benar lulus.
 
 ---
 

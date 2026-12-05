@@ -19,6 +19,7 @@ import {
   isValidPcbTypeInput,
   normalizePcbType,
   selectFirmwareForPcb,
+  sortFirmwaresTerbaru,
 } from '@jws/shared';
 import {
   PortalStore,
@@ -203,10 +204,10 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
     }
   };
 
-  // --- Kesehatan Server & Manifes Publik (Hanya rilis firmware PUBLISHED) ---
+  // --- Kesehatan Server & Manifes Publik (Hanya rilis firmware PUBLISHED, terurut versi tertinggi) ---
   app.get('/api/health', (_req, res) => {
     const db = store.snapshot;
-    const publishedFw = db.firmwares.find((f) => f.status === 'PUBLISHED') ?? null;
+    const publishedFw = sortFirmwaresTerbaru(db.firmwares.filter((f) => f.status === 'PUBLISHED'))[0] ?? null;
     res.json({
       status: 'ok',
       protocolVersion: PROTOCOL_VERSION,
@@ -220,7 +221,7 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
   app.get('/api/public/manifest', (req, res) => {
     const db = store.snapshot;
     const baseUrl = `${req.protocol}://${req.get('host')}`;
-    const publishedFws = db.firmwares.filter((f) => f.status === 'PUBLISHED');
+    const publishedFws = sortFirmwaresTerbaru(db.firmwares.filter((f) => f.status === 'PUBLISHED'));
     const mappedFws = publishedFws.map((f) => ({
       ...f,
       downloadUrl: `${baseUrl}/api/public/download/firmware/${f.id}`,
