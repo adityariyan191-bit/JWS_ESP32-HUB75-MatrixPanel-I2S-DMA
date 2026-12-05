@@ -44,8 +44,8 @@ class JwsController extends ChangeNotifier {
   String? _cachedFirmwareSha256;
   String _panelVerifiedSig = '';
   PortalManifest? _portalManifest;
-  String _appVersion = '1.3.27';
-  int _appVersionCode = 32;
+  String _appVersion = '1.3.28';
+  int _appVersionCode = 33;
   Map<String, String> _savedWifiPasswords = {};
 
   bool _isWifiConnected = false;
@@ -175,8 +175,8 @@ class JwsController extends ChangeNotifier {
     client.port = _port;
 
     final appInfo = await platform.getAppVersionInfo();
-    _appVersion = appInfo['versionName']?.toString() ?? '1.3.27';
-    _appVersionCode = (appInfo['versionCode'] as num?)?.toInt() ?? 32;
+    _appVersion = appInfo['versionName']?.toString() ?? '1.3.28';
+    _appVersionCode = (appInfo['versionCode'] as num?)?.toInt() ?? 33;
 
     final rawWifi = _prefs.getString(_wifiPwKey);
     if (rawWifi != null && rawWifi.isNotEmpty) {
@@ -1059,6 +1059,10 @@ class JwsController extends ChangeNotifier {
         licenseTier: resetLisensi ? 'NONE' : _deviceInfo.licenseTier,
         licEpoch: resetLisensi ? (_deviceInfo.licEpoch + 1) : _deviceInfo.licEpoch,
       );
+      // POST /api/system selalu merestart ESP32 (600ms); bersihkan sesi koneksi agar rekoneksi sinkron ulang
+      client.resetConnectionPool();
+      _isConnected = false;
+      _isDataLoaded = false;
       notifyListeners();
     } finally {
       _setBusy(false);

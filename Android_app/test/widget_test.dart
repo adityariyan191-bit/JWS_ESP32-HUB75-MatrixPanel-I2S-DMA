@@ -2319,6 +2319,68 @@ void _registerExtraPanelLicenseTests() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
   });
+
+  testWidgets('SubHalamanHardwarePanel menutup sub-halaman saat simpan PCB lalu Cek & Sinkronkan kembali masuk portal',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final auth = AuthController(prefs);
+    final jws = JwsController(
+      prefs,
+      platformBridge: _StubBridge(),
+      jwsClient: _ReaktivitasTestClient(),
+    );
+    await tester.runAsync(() async {
+      await auth.init();
+      await auth.login(AuthController.superAdminEmail, 'admin1234');
+      await jws.init();
+      await jws.syncAll();
+    });
+
+    await tester.pumpWidget(JwsAlBarokahApp(auth: auth, jws: jws));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    // Buka SubHalamanHardwarePanel melalui Navigator seperti dari Pengaturan Sistem
+    bukaSubHalaman(
+      tester.element(find.text('Dashboard')),
+      judul: 'Hardware & Panel LED',
+      builder: (_) => SubHalamanHardwarePanel(jws: jws, auth: auth),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Simpan Panel & Restart'), findsOneWidget);
+
+    // Ubah PCB B -> PCB A lalu simpan
+    await tester.tap(find.byType(DropdownButtonFormField<int>).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('PCB Tipe A (Microten)').last);
+    await tester.pumpAndSettle();
+
+    await tester.drag(find.byType(ListView).last, const Offset(0, -500));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Simpan Panel & Restart'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Simpan Panel & Restart'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pumpAndSettle();
+
+    // Sub-halaman tertutup bersih kembali ke layar WiFi menunggu ESP32 selesai restart
+    expect(find.text('Simpan Panel & Restart'), findsNothing);
+    expect(find.text('Langkah 1: Sambungkan WiFi Perangkat JWS'), findsOneWidget);
+
+    // Setelah ESP32 nyala lagi, ketuk Cek & Sinkronkan langsung masuk Dashboard lagi
+    ScaffoldMessenger.of(tester.element(find.byType(Scaffold).first)).clearSnackBars();
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Cek & Sinkronkan'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cek & Sinkronkan'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pumpAndSettle();
+    expect(find.text('Dashboard'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
 }
 
 class _RestartReconnectClient extends _StubClient {

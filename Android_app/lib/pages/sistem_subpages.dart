@@ -789,6 +789,8 @@ class _SubHalamanHardwarePanelState extends State<SubHalamanHardwarePanel> {
   }
 
   Future<void> _saveHardware() async {
+    final prevInfo = widget.jws.deviceInfo;
+    final geomDiubah = _adaPerubahanGeometriPanel(prevInfo);
     final okLanjut = await _konfirmasiGantiPanel();
     if (!okLanjut || !mounted) return;
     try {
@@ -806,12 +808,16 @@ class _SubHalamanHardwarePanelState extends State<SubHalamanHardwarePanel> {
         chain: _panelChain,
         pins: _pcbType == 5 ? _customPins : null,
       );
-      if (mounted) {
-        showAppSnackBar(
-          context,
-          'Konfigurasi panel disimpan & ESP32 restart untuk menampilkan layar TES PANEL...',
-          isSuccess: true,
-        );
+      if (!mounted) return;
+      showAppSnackBar(
+        context,
+        geomDiubah
+            ? 'Panel disimpan & ESP32 restart untuk TES PANEL. Sambung ulang WiFi lalu aktivasi lisensi.'
+            : 'Tipe PCB disimpan & ESP32 sedang restart. Sambung ulang WiFi lalu ketuk Cek & Sinkronkan.',
+        isSuccess: true,
+      );
+      if (Navigator.of(context).canPop()) {
+        Navigator.of(context).pop();
       }
     } catch (e) {
       if (mounted) showAppSnackBar(context, 'Gagal simpan hardware: $e', isError: true);
