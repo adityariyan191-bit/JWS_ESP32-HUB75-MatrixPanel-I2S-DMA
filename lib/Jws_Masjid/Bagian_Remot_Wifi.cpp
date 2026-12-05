@@ -262,6 +262,8 @@ void OpenCon() {
       audioMulaiTrack((uint8_t)constrain((int)strtol(arg, nullptr, 10), 1, 99), AUDIO_MANUAL);
     } else if (c1 == 'M' && c2 == 'S') {
       audioHentikan(true);
+    } else if (c1 == 'R' && c2 == 'L') {
+      setRelayManual(strtol(arg, nullptr, 10) != 0);
     }
 
     if (eeput == 1) {
@@ -470,11 +472,13 @@ void set_default_prm() {
 void set_default_time() { Rtc.SetDateTime(RtcDateTime(20, 01, 01, 12, 0, 0)); }
 
 void SendCon() {
+#if CORE_DEBUG_LEVEL > 0
   Serial.printf("PRM: stt=%u mode=%u bri=%u lat=%s lon=%s\n",
                 Prm.stt, getDisplayMode(), Prm.kecerahan,
                 String(Prm.latitude, 4).c_str(), String(Prm.longitude, 4).c_str());
   Serial.printf("JADWAL: %s %s %s %s %s %s\n",
                 imsak, subuh, duhur, asar, magrib, isya);
+#endif
 }
 
 // I2C_ClearBus menghindari gagal baca RTC (nilai 00 atau 165)

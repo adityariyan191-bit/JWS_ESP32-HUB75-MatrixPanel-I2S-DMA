@@ -1483,7 +1483,9 @@ bool loadJwsConfig() {
       jPw < 16 || jPw > 128 || jPh < 8 || jPh > 128 ||
       (gActivePcbType <= 4 &&
        ((doc["pcb_config"] | 0) != gActivePcbType ||
-        (doc["pins"]["buzz_on"] | -1) != ACTIVE_PIN.BUZZ_ON)) ||
+        (doc["pins"]["buzz_on"] | -1) != ACTIVE_PIN.BUZZ_ON ||
+        (doc["pins"]["txd2"] | -1) != ACTIVE_PIN.TXD2 ||
+        (doc["pins"]["rxd2"] | -1) != ACTIVE_PIN.RXD2)) ||
       doc["tema_warna"].isNull()) {
     perluSimpanLittleFs = true;
   }

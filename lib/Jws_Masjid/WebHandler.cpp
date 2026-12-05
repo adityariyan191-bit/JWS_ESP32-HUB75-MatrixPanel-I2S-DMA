@@ -464,6 +464,15 @@ void handleSetVolume() {
   kirimJsonStr(200, "{\"status\":\"ok\"}");
 }
 
+void handleManualRelay() {
+  if (!requireActivatedDevice()) return;
+  const String &body = serverHTTP.arg("plain");
+  const bool on = (body.indexOf("false") >= 0) ? false : ((body.indexOf("true") >= 0) ? true : !isRelayOn());
+  setRelayManual(on);
+  kirimJsonStr(200, isRelayOn() ? "{\"status\":\"ok\",\"relay_on\":true}"
+                                : "{\"status\":\"ok\",\"relay_on\":false}");
+}
+
 void handleGetCloudConfig() {
   String cloudUrl;
   bool autoOta = false;
@@ -542,6 +551,7 @@ void setupWebServer() {
       {"/api/play", HTTP_POST, handleManualPlay},
       {"/api/stop", HTTP_POST, handleManualStop},
       {"/api/volume", HTTP_POST, handleSetVolume},
+      {"/api/relay", HTTP_POST, handleManualRelay},
       {"/api/scan", HTTP_GET, handleScanWifi},
       {"/api/wifi", HTTP_POST, handlePostWifiConfig},
       {"/api/config", HTTP_GET, handleGetSettings},

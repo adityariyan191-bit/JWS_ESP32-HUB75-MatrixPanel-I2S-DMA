@@ -65,6 +65,7 @@ class _SubHalamanPemutarManualState extends State<SubHalamanPemutarManual> {
       builder: (context, _) {
         final info = widget.jws.deviceInfo;
         final isPlaying = info.audioState > 0;
+        final viaBusy = widget.jws.settings.pins.relay == -1;
         final vol = _pendingVol ?? widget.jws.audio.volume.toDouble();
 
         return ListView(
@@ -74,7 +75,8 @@ class _SubHalamanPemutarManualState extends State<SubHalamanPemutarManual> {
               child: SectionCard(
                 title: 'Pemutar Audio & Status Amplifier',
                 subtitle:
-                    'Status: ${labelStatusAudioEsp(info.audioState)} • Relay: ${info.relayOn ? "NYALA" : "MATI"}',
+                    'Status: ${labelStatusAudioEsp(info.audioState)} • Relay: ${info.relayOn ? "NYALA" : "MATI"} '
+                    '(${viaBusy ? "via BUSY DFPlayer" : "GPIO ${widget.jws.settings.pins.relay}"})',
                 trailing: StatusPill(
                   label: info.audioState > 0 ? 'AKTIF #${info.audioTrack}' : 'STANDBY',
                   color: info.audioState > 0
@@ -102,20 +104,16 @@ class _SubHalamanPemutarManualState extends State<SubHalamanPemutarManual> {
                           onPressed: widget.jws.canSync
                               ? () async {
                                   try {
-                                    if (isPlaying) {
-                                      await widget.jws.stopAudioTrack();
-                                    } else {
-                                      await widget.jws.playAudioTrack(_selectedTrack);
-                                    }
+                                    await widget.jws.playAudioTrack(_selectedTrack);
                                   } catch (e) {
                                     if (context.mounted) {
-                                      showAppSnackBar(context, 'Gagal: $e', isError: true);
+                                      showAppSnackBar(context, 'Gagal putar: $e', isError: true);
                                     }
                                   }
                                 }
                               : null,
-                          icon: Icon(isPlaying ? Icons.stop_rounded : Icons.play_arrow_rounded),
-                          label: Text(isPlaying ? 'Stop' : 'Putar'),
+                          icon: const Icon(Icons.play_arrow_rounded),
+                          label: Text(isPlaying ? 'Putar #$_selectedTrack' : 'Putar'),
                         ),
                         OutlinedButton.icon(
                           onPressed: widget.jws.canSync
@@ -130,7 +128,22 @@ class _SubHalamanPemutarManualState extends State<SubHalamanPemutarManual> {
                                 }
                               : null,
                           icon: const Icon(Icons.stop_circle_outlined),
-                          label: const Text('Hentikan Semua'),
+                          label: const Text('Stop Audio'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: widget.jws.canSync
+                              ? () async {
+                                  try {
+                                    await widget.jws.setRelayTest(!info.relayOn);
+                                  } catch (e) {
+                                    if (context.mounted) {
+                                      showAppSnackBar(context, 'Gagal kontrol relay: $e', isError: true);
+                                    }
+                                  }
+                                }
+                              : null,
+                          icon: Icon(info.relayOn ? Icons.power_off_rounded : Icons.power_rounded),
+                          label: Text(info.relayOn ? 'Matikan Relay' : 'Tes Relay'),
                         ),
                         IconButton.outlined(
                           onPressed: widget.jws.canSync
@@ -927,6 +940,11 @@ class _SubHalamanRelayMalamState extends State<SubHalamanRelayMalam> {
           _lastSynced = widget.jws.audio;
           _draft = widget.jws.audio;
         }
+        final info = widget.jws.deviceInfo;
+        final relayPin = widget.jws.settings.pins.relay;
+        final relayModeLabel = relayPin == -1
+            ? 'Otomatis lewat pin BUSY DFPlayer (nyala saat MP3 aktif)'
+            : 'Dikendalikan langsung lewat GPIO $relayPin + otomatis saat MP3';
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
@@ -937,8 +955,58 @@ class _SubHalamanRelayMalamState extends State<SubHalamanRelayMalam> {
                   SectionCard(
                     title: 'Amplifier Relay, Buzzer & Mode Malam Audio',
                     subtitle: 'Jeda pemanasan speaker agar kata pertama tidak terpotong',
+                    trailing: StatusPill(
+                      label: info.relayOn ? 'Relay NYALA' : 'Relay MATI',
+                      color: info.relayOn ? context.statusColors.success : context.statusColors.textMuted,
+                    ),
                     child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          margin: const EdgeInsets.only(bottom: 10),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: context.statusColors.border),
+                          ),
+                          child: Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              Text(relayModeLabel, style: const TextStyle(fontSize: 12.5)),
+                              FilledButton.tonalIcon(
+                                onPressed: widget.jws.canSync
+                                    ? () async {
+                                        try {
+                                          await widget.jws.setRelayTest(!info.relayOn);
+                                        } catch (e) {
+                                          if (context.mounted) {
+                                            showAppSnackBar(
+                                              context,
+                                              'Gagal uji relay: $e',
+                                              isError: true,
+                                            );
+                                          }
+                                        }
+                                      }
+                                    : null,
+                                icon: Icon(
+                                  info.relayOn ? Icons.power_off_rounded : Icons.power_rounded,
+                                  size: 18,
+                                ),
+                                label: Text(
+                                  info.relayOn
+                                      ? 'Matikan Relay'
+                                      : (relayPin == -1
+                                          ? 'Tes Relay (Putar MP3 #1)'
+                                          : 'Tes Relay Nyala'),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                         DropdownButtonFormField<int>(
                           key: ValueKey('warmup_${_draft.relayWarmupDs}'),
                           initialValue: const [0, 5, 10, 15, 20, 30, 50]

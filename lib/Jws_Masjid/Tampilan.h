@@ -30,6 +30,7 @@ void updateAudioScheduler();
 uint8_t getAudioStatusMode();
 uint8_t getAudioActiveTrack();
 bool isRelayOn();
+void setRelayManual(bool on);
 bool isJumatQoriActiveNow();
 void resetJumatManualStop();
 

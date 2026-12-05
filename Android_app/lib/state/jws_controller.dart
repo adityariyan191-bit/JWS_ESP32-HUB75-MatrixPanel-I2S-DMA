@@ -50,8 +50,8 @@ class JwsController extends ChangeNotifier {
   String _lastDeviceVersion = '';
   int _lastDeviceVersionCode = 0;
   PortalManifest? _portalManifest;
-  String _appVersion = '1.3.31';
-  int _appVersionCode = 36;
+  String _appVersion = '1.3.32';
+  int _appVersionCode = 37;
   Map<String, String> _savedWifiPasswords = {};
 
   bool _isWifiConnected = false;
@@ -199,8 +199,8 @@ class JwsController extends ChangeNotifier {
     client.port = _port;
 
     final appInfo = await platform.getAppVersionInfo();
-    _appVersion = appInfo['versionName']?.toString() ?? '1.3.31';
-    _appVersionCode = (appInfo['versionCode'] as num?)?.toInt() ?? 36;
+    _appVersion = appInfo['versionName']?.toString() ?? '1.3.32';
+    _appVersionCode = (appInfo['versionCode'] as num?)?.toInt() ?? 37;
 
     final rawWifi = _prefs.getString(_wifiPwKey);
     if (rawWifi != null && rawWifi.isNotEmpty) {
@@ -1296,7 +1296,7 @@ class JwsController extends ChangeNotifier {
 
   Future<void> playAudioTrack(int track) async {
     final prevInfo = _deviceInfo;
-    _deviceInfo = _deviceInfo.copyWith(audioState: 10, audioTrack: track);
+    _deviceInfo = _deviceInfo.copyWith(audioState: 10, audioTrack: track, relayOn: true);
     notifyListeners();
     try {
       await client.sendCommand(JwsProtocol.playTrack(track));
@@ -1313,13 +1313,36 @@ class JwsController extends ChangeNotifier {
 
   Future<void> stopAudioTrack() async {
     final prevInfo = _deviceInfo;
-    _deviceInfo = _deviceInfo.copyWith(audioState: 0, audioTrack: 0);
+    _deviceInfo = _deviceInfo.copyWith(audioState: 0, audioTrack: 0, relayOn: false);
     notifyListeners();
     try {
       await client.sendCommand(JwsProtocol.stopTrack);
     } catch (_) {
       try {
         await client.stopTrackHttp();
+      } catch (_) {
+        _deviceInfo = prevInfo;
+        notifyListeners();
+        rethrow;
+      }
+    }
+  }
+
+  /// Mengendalikan uji Relay amplifier (langsung via GPIO relay atau via play/stop BUSY DFPlayer pada PCB A).
+  Future<void> setRelayTest(bool on) async {
+    final prevInfo = _deviceInfo;
+    final viaBusy = _settings.pins.relay == -1;
+    _deviceInfo = _deviceInfo.copyWith(
+      relayOn: on,
+      audioState: viaBusy ? (on ? 10 : 0) : _deviceInfo.audioState,
+      audioTrack: viaBusy ? (on ? 1 : 0) : _deviceInfo.audioTrack,
+    );
+    notifyListeners();
+    try {
+      await client.sendCommand(JwsProtocol.setRelay(on));
+    } catch (_) {
+      try {
+        await client.setRelayHttp(on);
       } catch (_) {
         _deviceInfo = prevInfo;
         notifyListeners();

@@ -690,8 +690,10 @@ class JwsPinoutConfig {
           buzz: 12,
           buzzOn: 1,
           buzzOff: 0,
-          rxd2: 14,
-          txd2: 13,
+          sda: 32,
+          scl: 33,
+          rxd2: -1,
+          txd2: 1,
           relay: -1,
         ),
       3 => const JwsPinoutConfig(
@@ -1732,6 +1734,7 @@ class JwsDeviceInfo {
     int? panelChain,
     int? audioState,
     int? audioTrack,
+    bool? relayOn,
   }) =>
       JwsDeviceInfo(
         version: version,
@@ -1772,7 +1775,7 @@ class JwsDeviceInfo {
         nightModeActive: nightModeActive,
         audioState: audioState ?? this.audioState,
         audioTrack: audioTrack ?? this.audioTrack,
-        relayOn: relayOn,
+        relayOn: relayOn ?? this.relayOn,
         jfActive: jfActive,
       );
 }

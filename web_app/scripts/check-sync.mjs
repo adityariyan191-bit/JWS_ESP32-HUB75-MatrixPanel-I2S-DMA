@@ -29,6 +29,7 @@ const requiredFirmwareEndpoints = [
   '/api/play',
   '/api/stop',
   '/api/volume',
+  '/api/relay',
   '/api/cloud',
   '/api/cloud/ota',
   '/api/cloud/sync',

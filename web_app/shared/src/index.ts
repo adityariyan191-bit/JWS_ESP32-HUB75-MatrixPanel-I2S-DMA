@@ -411,7 +411,7 @@ export const PCB_TARGET_META: Record<
     id: '1',
     label: 'PCB A (Merah Microten)',
     shortLabel: 'PCB A',
-    hint: 'BUZZ=12 Active-HIGH, SDA=33, SCL=32, RXD2=14, TXD2=13',
+    hint: 'BUZZ=12 Active-HIGH, SDA=32, SCL=33, RXD2=-1, TXD2=1 (DF RX), Relay via BUSY DFPlayer',
   },
   '2': {
     id: '2',

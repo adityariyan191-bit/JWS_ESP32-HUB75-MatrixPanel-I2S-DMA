@@ -248,6 +248,7 @@ class JwsProtocol {
   static String playTrack(int track) => 'YMP${track.clamp(1, 20)}';
   static const String stopTrack = 'YMS';
   static String setVolume(int vol) => 'VOL|${vol.clamp(0, 30)}';
+  static String setRelay(bool on) => 'YRL${on ? 1 : 0}';
 
   /// Memverifikasi tanda tangan ECDSA P-256 (64 byte raw r||s) atas message menggunakan Public Key saja.
   static bool verifyEcdsaP256(

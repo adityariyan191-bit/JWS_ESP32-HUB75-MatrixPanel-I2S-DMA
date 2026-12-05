@@ -18,6 +18,7 @@ import 'package:jws_al_barokah/utils/prayer_calculator.dart';
 import 'package:jws_al_barokah/pages/aktivasi_page.dart';
 import 'package:jws_al_barokah/pages/app_update_page.dart';
 import 'package:jws_al_barokah/pages/audio_page.dart';
+import 'package:jws_al_barokah/pages/audio_subpages.dart';
 import 'package:jws_al_barokah/pages/auth_pages.dart';
 import 'package:jws_al_barokah/pages/dashboard_page.dart';
 import 'package:jws_al_barokah/pages/firmware_page.dart';
@@ -257,6 +258,11 @@ void main() {
       expect(JwsPinoutConfig.preset(1).buzz, 12);
       expect(JwsPinoutConfig.preset(1).buzzOn, 1);
       expect(JwsPinoutConfig.preset(1).buzzOff, 0);
+      expect(JwsPinoutConfig.preset(1).sda, 32);
+      expect(JwsPinoutConfig.preset(1).scl, 33);
+      expect(JwsPinoutConfig.preset(1).rxd2, -1);
+      expect(JwsPinoutConfig.preset(1).txd2, 1);
+      expect(JwsPinoutConfig.preset(1).relay, -1);
       expect(const JwsPinoutConfig(r1: 6).validate(), contains('Flash SPI'));
       expect(const JwsPinoutConfig(r1: 34).validate(), contains('input-only'));
       expect(const JwsPinoutConfig(r1: 2, g1: 2).validate(strictConflict: true), contains('Bentrok'));
@@ -2588,6 +2594,85 @@ void _registerExtraPanelLicenseTests() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
   });
+
+  testWidgets('AudioPage, Pemutar Manual & Tes Relay PCB A (BUSY DFPlayer) selaras protokol YRL',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final cmds = <String>[];
+    final client = _RelayTestClient(cmds);
+    final jws = JwsController(
+      prefs,
+      platformBridge: _StubBridge(),
+      jwsClient: client,
+    );
+    await tester.runAsync(() async {
+      await jws.init();
+      await jws.syncAll();
+    });
+
+    expect(JwsProtocol.setRelay(true), 'YRL1');
+    expect(JwsProtocol.setRelay(false), 'YRL0');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(body: SubHalamanRelayMalam(jws: jws)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('pin BUSY DFPlayer'), findsOneWidget);
+    expect(find.text('Tes Relay (Putar MP3 #1)'), findsOneWidget);
+
+    await tester.tap(find.text('Tes Relay (Putar MP3 #1)'));
+    await tester.pumpAndSettle();
+
+    expect(cmds, contains('YRL1'));
+    expect(jws.deviceInfo.relayOn, isTrue);
+    expect(jws.deviceInfo.audioState, 10);
+    expect(find.text('Matikan Relay'), findsOneWidget);
+
+    await tester.tap(find.text('Matikan Relay'));
+    await tester.pumpAndSettle();
+    expect(cmds, contains('YRL0'));
+    expect(jws.deviceInfo.relayOn, isFalse);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(body: SubHalamanPemutarManual(jws: jws)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Tes Relay'), findsOneWidget);
+    await tester.tap(find.text('Putar'));
+    await tester.pumpAndSettle();
+    expect(cmds, contains('YMP1'));
+    expect(jws.deviceInfo.relayOn, isTrue);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+}
+
+class _RelayTestClient extends _StubClient {
+  final List<String> cmds;
+
+  _RelayTestClient(this.cmds) : super(licensed: true);
+
+  @override
+  Future<JwsSettings> fetchSettings() async => JwsSettings(
+        apSsid: 'MSJ AL-BAROKAH_JWS-A4CF12-89B0',
+        pcbConfig: 1,
+        pins: JwsPinoutConfig.preset(1),
+      );
+
+  @override
+  Future<String?> sendCommand(String cmd) async {
+    cmds.add(cmd);
+    return 'OK';
+  }
 }
 
 class _MultiWifiSwitchTestBridge extends PlatformBridge {

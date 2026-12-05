@@ -21,7 +21,6 @@
 #include <web_sync.h>
 #include <wifi_portal.h>
 
-HardwareSerial mySerial(2); // Gunakan Serial2 untuk DFPlayer
 RtcDS3231<TwoWire> Rtc(Wire);
 #include <ESPmDNS.h>
 #include <EEPROM.h>
@@ -48,11 +47,11 @@ pin_config_t PCB_A = {
     26, 25, 22,
     // Pin Buzzer, logika NYALA, logika MATI
     12, HIGH, LOW,
-    // Pin I2C SDA, SCL
-    33, 32,
-    // Pin UART DFPlayer
-    14, 13,
-    // Pin Relay amplifier (lewat pin BUSY, -1 = nonaktif), Switch AP/STA
+    // Pin I2C SDA, SCL (PCB Merah: SDA=32, SCL=33)
+    32, 33,
+    // Pin UART DFPlayer (ESP32 RX=-1, ESP32 TX=1 -> RX DFPlayer)
+    -1, 1,
+    // Pin Relay amplifier (lewat pin BUSY DFPlayer, -1 = otomatis via audio), Switch AP/STA
     -1, MODE_SWITCH_PIN};
 
 // ===================================
@@ -331,10 +330,12 @@ void loadSystemConfig() {
   // Muat Konfigurasi PCB & Panel LED (NVS hw_cfg -> LittleFS -> Legacy EEPROM 940..964)
   uint8_t pcb = 1;
   loadHardwareConfig(pcb, ACTIVE_PIN);
+#if CORE_DEBUG_LEVEL > 0
   Serial.printf("PCB %d buzz=%d(%d/%d) i2c=%d/%d %dx%d (%dx%d=%d)\n", pcb,
                 ACTIVE_PIN.BUZZ, ACTIVE_PIN.BUZZ_ON, ACTIVE_PIN.BUZZ_OFF,
                 ACTIVE_PIN.SDA, ACTIVE_PIN.SCL,
                 cfg_panel_width, cfg_panel_height, cfg_panel_cols, cfg_panel_rows, cfg_panel_count);
+#endif
 
   // Muat Konfigurasi Audio dari EEPROM 1100
   EEPROM.get(1100, PrmAudio);
@@ -393,11 +394,18 @@ static bool ujiDs3231PadaPin(int sdaPin, int sclPin) {
 void setup() {
   startTime = millis();
   EEPROM.begin(2048);
-  Serial.begin(115200);
 
-  // 1. Muat konfigurasi sistem, NVS/LittleFS, dan status lisensi ECDSA sebelum HUB75 & WiFi
+  // 1. Muat konfigurasi sistem, NVS/LittleFS, dan status lisensi ECDSA sebelum HUB75 & UART
   beginStorage();
   loadSystemConfig();
+  const bool dfPakaiUart0 = (ACTIVE_PIN.RXD2 == 1 || ACTIVE_PIN.TXD2 == 1 ||
+                             ACTIVE_PIN.RXD2 == 3 || ACTIVE_PIN.TXD2 == 3);
+  if (dfPakaiUart0) {
+    // Lepaskan UART0 (GPIO 1/3) agar debug Serial tidak bentrok dengan TX DFPlayer (PCB A/D)
+    Serial.end();
+  } else {
+    Serial.begin(115200);
+  }
   if (ACTIVE_PIN.BUZZ != -1) {
     pinMode(ACTIVE_PIN.BUZZ, OUTPUT);
     digitalWrite(ACTIVE_PIN.BUZZ, ACTIVE_PIN.BUZZ_OFF);
@@ -419,11 +427,15 @@ void setup() {
   gpioSwitch.beginMode(runMode, !pinZeroDipakai(ACTIVE_PIN), 0);
 
   const uint32_t bootNum = recordBootMode(runMode);
+#if CORE_DEBUG_LEVEL > 0
   Serial.printf("%s|%s|lic=%d|boot=%lu\n",
                 runMode == JWS_MODE_STA ? "STA" : "AP",
                 licenseManager.getDeviceId().c_str(),
                 licenseManager.isActivated() ? 1 : 0,
                 (unsigned long)bootNum);
+#else
+  (void)bootNum;
+#endif
 
   // 4. Inisialisasi panel HUB75 lebih awal agar status koneksi & tes panel/lisensi langsung tampil
   if (cfg_panel_width < 16 || cfg_panel_width > 128) cfg_panel_width = PANEL_WIDTH;
@@ -546,8 +558,6 @@ void setup() {
     }
   }
 
-  Serial2.begin(9600, SERIAL_8N1, ACTIVE_PIN.RXD2, ACTIVE_PIN.TXD2);
-
   if (ACTIVE_PIN.RELAY != -1) {
     pinMode(ACTIVE_PIN.RELAY, OUTPUT);
     digitalWrite(ACTIVE_PIN.RELAY, LOW);
@@ -561,21 +571,29 @@ void setup() {
     Rtc.SetSquareWavePin(DS3231SquareWavePin_ModeNone);
   }
 
-  mySerial.begin(9600, SERIAL_8N1, ACTIVE_PIN.RXD2, ACTIVE_PIN.TXD2);
-  // Tunggu 600ms awal agar modul siap; loop 3x retry sudah memberi total hingga ~2,1s bila lambat
-  delay(600);
-  bool dfPlayerReady = false;
-  for (int i = 0; i < 3; i++) {
-    if (myDFPlayer.begin(mySerial)) {
-      Serial.println("DFPlayer OK");
-      dfPlayerReady = true;
-      break;
-    } else {
-      delay(500);
+  if (ACTIVE_PIN.RXD2 != -1 || ACTIVE_PIN.TXD2 != -1) {
+    Serial2.begin(9600, SERIAL_8N1, ACTIVE_PIN.RXD2, ACTIVE_PIN.TXD2);
+    delay(350);
+    const bool pakaiAck = (ACTIVE_PIN.RXD2 != -1);
+    bool dfPlayerReady = false;
+    if (pakaiAck) {
+      for (int i = 0; i < 2; i++) {
+        if (myDFPlayer.begin(Serial2, true, true)) {
+          dfPlayerReady = true;
+          break;
+        }
+        delay(250);
+      }
     }
-  }
-  if (!dfPlayerReady) {
-    Serial.println("DFPlayer gagal");
+    if (!dfPlayerReady) {
+      // Mode satu arah TX-only (RXD2 == -1 seperti PCB A pin 1) atau modul klon tanpa ACK
+      myDFPlayer.begin(Serial2, false, false);
+      myDFPlayer.reset();
+      delay(600);
+      dfPlayerReady = true;
+    }
+    myDFPlayer.volume(constrain((int)PrmAudio.vol, 0, 30));
+    (void)dfPlayerReady;
   }
 
   gRtcTerdeteksi = rtcTerdeteksi;
@@ -592,12 +610,14 @@ void setup() {
     // Tanpa modul RTC DS3231, gunakan jam siang awal 12:00 agar Mode Malam tidak mengunci kecerahan
     sinkronCadanganWaktuPerangkat(waktuAwal, false);
   }
+#if CORE_DEBUG_LEVEL > 0
   Serial.printf("RTC Boot: %02d/%02d/%04d %02d:%02d:%02d (det=%d val=%d err=%u)\n",
                 now.Day(), now.Month(), now.Year(),
                 now.Hour(), now.Minute(), now.Second(),
                 rtcTerdeteksi ? 1 : 0,
                 gPernahWaktuRtcValid ? 1 : 0,
                 (unsigned)Rtc.LastError());
+#endif
   SavePrm();
   SendCon();
   if (ACTIVE_PIN.BUZZ != -1) {

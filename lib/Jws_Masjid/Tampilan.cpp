@@ -2102,12 +2102,13 @@ static uint8_t gAudioPlayTrk = 0;
 static uint8_t gPendingTrk = 0;
 static uint8_t gPendingMode = AUDIO_IDLE;
 static bool gRelayOn = false;
+static bool gRelayManual = false;
 static uint32_t gWarmupStartMs = 0;
 static uint32_t gAudioStartMs = 0;
 static uint8_t gJfManualStopDay = 255;
 
 static void setRelayOutput(bool on) {
-  gRelayOn = on;
+  gRelayOn = (ACTIVE_PIN.RELAY != -1) ? on : false;
   if (ACTIVE_PIN.RELAY != -1) digitalWrite(ACTIVE_PIN.RELAY, on ? HIGH : LOW);
 }
 
@@ -2117,7 +2118,26 @@ void resetJumatManualStop() {
 
 uint8_t getAudioStatusMode() { return gAudioMode; }
 uint8_t getAudioActiveTrack() { return gAudioTrk; }
-bool isRelayOn() { return gRelayOn; }
+bool isRelayOn() {
+  if (ACTIVE_PIN.RELAY != -1) return gRelayOn;
+  // Pada PCB tanpa pin Relay khusus (mis. PCB A via pin BUSY DFPlayer), Relay aktif saat audio diputar
+  return (gAudioMode > AUDIO_WARMUP);
+}
+
+void setRelayManual(bool on) {
+  if (ACTIVE_PIN.RELAY != -1) {
+    gRelayManual = on;
+    setRelayOutput(on);
+    return;
+  }
+  // Relay terhubung ke pin BUSY DFPlayer (PCB A): kendali tes memakai putar/henti DFPlayer
+  if (on) {
+    audioMulaiTrack(1, AUDIO_MANUAL);
+  } else {
+    audioHentikan(true);
+  }
+}
+
 bool isJumatQoriActiveNow() {
   return gAudioMode == AUDIO_QORI_JUMAT ||
          (gAudioMode == AUDIO_WARMUP && gPendingMode == AUDIO_QORI_JUMAT);
@@ -2139,9 +2159,11 @@ void audioMulaiTrack(uint8_t trk, uint8_t modeSumber) {
   if (trk == 0) return;
   const uint32_t nowMs = millis();
   gAudioPlayTrk = trk;
-  gAlarmAudioAktif = true;
+  // Putar manual MP3 dilarang mengubah tampilan mode/menghilangkan kaligrafi panel
+  gAlarmAudioAktif = (modeSumber != AUDIO_MANUAL && modeSumber != AUDIO_IDLE);
   gAlarmAudioStartMs = nowMs;
   gAudioStartMs = nowMs;
+  gRelayManual = false;
   if (!gRelayOn && ACTIVE_PIN.RELAY != -1 && PrmAudioExt.warmup_ds > 0) {
     setRelayOutput(true);
     gPendingTrk = trk;
@@ -2164,6 +2186,7 @@ void audioHentikan(bool userStop) {
   gAudioPlayTrk = 0;
   gAudioMode = AUDIO_IDLE;
   gAlarmAudioAktif = false;
+  gRelayManual = false;
   setRelayOutput(false);
   if (userStop && harie == 5) gJfManualStopDay = now.Day();
 }
@@ -2182,7 +2205,7 @@ void updateAudioScheduler() {
 
   if (gAudioMode != AUDIO_IDLE && gAudioMode != AUDIO_WARMUP) {
     bool finished = false;
-    if (myDFPlayer.available()) {
+    if (ACTIVE_PIN.RXD2 != -1 && myDFPlayer.available()) {
       const uint8_t ev = myDFPlayer.readType();
       if (ev == DFPlayerPlayFinished) {
         if (gAudioMode == AUDIO_QORI_JUMAT && harie == 5 && PrmAudioExt.jf_mode != 0 &&

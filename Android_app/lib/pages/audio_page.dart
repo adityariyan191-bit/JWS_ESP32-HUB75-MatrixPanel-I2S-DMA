@@ -65,6 +65,23 @@ class AudioPage extends StatelessWidget {
                           icon: const Icon(Icons.play_arrow_rounded, size: 18),
                           label: const Text('Buka Pemutar MP3'),
                         ),
+                        if (jws.canSync)
+                          OutlinedButton.icon(
+                            onPressed: () async {
+                              try {
+                                await jws.setRelayTest(!info.relayOn);
+                              } catch (e) {
+                                if (context.mounted) {
+                                  showAppSnackBar(context, 'Gagal kontrol relay: $e', isError: true);
+                                }
+                              }
+                            },
+                            icon: Icon(
+                              info.relayOn ? Icons.power_off_rounded : Icons.power_rounded,
+                              size: 18,
+                            ),
+                            label: Text(info.relayOn ? 'Matikan Relay' : 'Tes Relay'),
+                          ),
                         if (jws.canSync && info.audioState > 0)
                           OutlinedButton.icon(
                             onPressed: () async {

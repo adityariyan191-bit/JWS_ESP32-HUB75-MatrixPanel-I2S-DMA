@@ -265,6 +265,10 @@ class JwsClient {
     await _postJson('/api/volume', {'vol': vol}, timeoutMs: 3000);
   }
 
+  Future<void> setRelayHttp(bool on) async {
+    await _postJson('/api/relay', {'on': on}, timeoutMs: 3000);
+  }
+
   /// Mengalirkan berkas biner firmware sebagai multipart/form-data ke POST /api/ota dengan progres byte akurat.
   Future<void> uploadOta({
     required File binFile,
