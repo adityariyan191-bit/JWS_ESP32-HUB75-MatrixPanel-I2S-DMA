@@ -16,6 +16,7 @@ class JwsController extends ChangeNotifier {
   static const String _portKey = 'jws_tcp_port';
   static const String _wifiPwKey = 'jws_wifi_passwords';
   static const String _portalUrlKey = 'jws_portal_url';
+  static const String _portalUrlHistoryKey = 'jws_portal_url_history';
   static const String _portalTokenKey = 'jws_portal_token';
   static const String _portalEmailKey = 'jws_portal_email';
   static const String _cachedFwPathKey = 'jws_cached_fw_path';
@@ -32,6 +33,7 @@ class JwsController extends ChangeNotifier {
   String _ipAddress = JwsProtocol.defaultIp;
   int _port = JwsProtocol.defaultPort;
   String _portalUrl = 'https://jws.aljannah.my.id';
+  List<String> _portalUrlHistory = [];
   String? _portalToken;
   String? _portalEmail;
   String? _cachedFirmwarePath;
@@ -41,8 +43,8 @@ class JwsController extends ChangeNotifier {
   String? _cachedFirmwareSha256;
   String _panelVerifiedSig = '';
   PortalManifest? _portalManifest;
-  String _appVersion = '1.3.23';
-  int _appVersionCode = 28;
+  String _appVersion = '1.3.24';
+  int _appVersionCode = 29;
   Map<String, String> _savedWifiPasswords = {};
 
   bool _isWifiConnected = false;
@@ -72,6 +74,7 @@ class JwsController extends ChangeNotifier {
   String get ipAddress => _ipAddress;
   int get port => _port;
   String get portalUrl => _portalUrl;
+  List<String> get portalUrlHistory => List.unmodifiable(_portalUrlHistory);
   String? get portalToken => _portalToken;
   String? get portalEmail => _portalEmail;
   bool get isPortalLoggedIn => _portalToken != null && _portalToken!.isNotEmpty;
@@ -145,6 +148,7 @@ class JwsController extends ChangeNotifier {
     _ipAddress = _prefs.getString(_ipKey) ?? JwsProtocol.defaultIp;
     _port = _prefs.getInt(_portKey) ?? JwsProtocol.defaultPort;
     _portalUrl = _prefs.getString(_portalUrlKey) ?? 'https://jws.aljannah.my.id';
+    _portalUrlHistory = List<String>.from(_prefs.getStringList(_portalUrlHistoryKey) ?? const []);
     _portalToken = _prefs.getString(_portalTokenKey);
     _portalEmail = _prefs.getString(_portalEmailKey);
     _cachedFirmwarePath = _prefs.getString(_cachedFwPathKey);
@@ -167,8 +171,8 @@ class JwsController extends ChangeNotifier {
     client.port = _port;
 
     final appInfo = await platform.getAppVersionInfo();
-    _appVersion = appInfo['versionName']?.toString() ?? '1.3.23';
-    _appVersionCode = (appInfo['versionCode'] as num?)?.toInt() ?? 28;
+    _appVersion = appInfo['versionName']?.toString() ?? '1.3.24';
+    _appVersionCode = (appInfo['versionCode'] as num?)?.toInt() ?? 29;
 
     final rawWifi = _prefs.getString(_wifiPwKey);
     if (rawWifi != null && rawWifi.isNotEmpty) {
@@ -1035,10 +1039,15 @@ class JwsController extends ChangeNotifier {
   }
 
   Future<void> setPortalUrl(String url) async {
-    final clean = url.trim();
+    final clean = url.trim().replaceAll(RegExp(r'/+$'), '');
     if (clean.isEmpty) return;
     _portalUrl = clean;
     await _prefs.setString(_portalUrlKey, clean);
+    _portalUrlHistory = [
+      clean,
+      ..._portalUrlHistory.where((u) => u != clean),
+    ].take(4).toList();
+    await _prefs.setStringList(_portalUrlHistoryKey, _portalUrlHistory);
     notifyListeners();
   }
 

@@ -702,10 +702,13 @@ void main() {
       final prefs = await SharedPreferences.getInstance();
       jws = JwsController(prefs, platformBridge: stubBridge, jwsClient: stubClient);
       await jws.init();
-      await jws.setPortalUrl('http://192.168.100.103:4000');
+      await jws.setPortalUrl('https://portal-lain.test');
+      await jws.setPortalUrl('http://192.168.100.103:4000/');
       updateCacheDir = await jws.platform.getUpdateCacheDir();
     });
     expect(updateCacheDir, isNull);
+    expect(jws.portalUrlHistory.first, 'http://192.168.100.103:4000');
+    expect(jws.portalUrlHistory, contains('https://portal-lain.test'));
 
     expect(
       jws.resolvePortalAppDownloadUrl(
@@ -748,6 +751,13 @@ void main() {
     await tester.pump();
     expect(find.text('Update Aplikasi Android (OTA)'), findsOneWidget);
     expect(find.text('Cek Versi Terbaru di Server'), findsOneWidget);
+    expect(find.text('Server Lokal LAN'), findsOneWidget);
+    await tester.tap(find.text('portal-lain.test'));
+    await tester.pump();
+    expect(tester.widget<TextField>(find.byType(TextField)).controller?.text, 'https://portal-lain.test');
+    await tester.tap(find.text('Server Lokal LAN'));
+    await tester.pump();
+    expect(tester.widget<TextField>(find.byType(TextField)).controller?.text, 'http://192.168.100.103:4000');
 
     // Cek saat server punya versi sama (1.3.0 build 5) -> tombol unduh nonaktif
     await tester.tap(find.text('Cek Versi Terbaru di Server'));

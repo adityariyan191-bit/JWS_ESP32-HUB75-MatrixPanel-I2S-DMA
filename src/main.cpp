@@ -605,11 +605,13 @@ void loop() {
   }
 #endif
 
-  // Batasi refresh buffer DMA ke ~60 FPS (16 ms); scan() & matrix_init() wajib di dalam blok ini
-  // karena matrix_init() memanggil Disp->clearScreen() ke back buffer sebelum menggambar ulang.
+  // Panel DMA tunggal (>8192 px) dibatasi ~30 FPS (33 ms) agar bebas kedip; <=8192 px tetap 60 FPS
   static uint32_t lastRenderMs = 0;
   const uint32_t nowMs = millis();
-  if ((nowMs - lastRenderMs) >= 16UL) {
+  const uint32_t totalPx =
+      (uint32_t)cfg_panel_width * cfg_panel_cols * cfg_panel_height * cfg_panel_rows;
+  const uint32_t jedaFrameMs = (totalPx > 8192UL) ? 33UL : 16UL;
+  if ((nowMs - lastRenderMs) >= jedaFrameMs) {
     lastRenderMs = nowMs;
 
     // Kunci perangkat jika belum teraktivasi atau tampilkan layar tes panel / banner

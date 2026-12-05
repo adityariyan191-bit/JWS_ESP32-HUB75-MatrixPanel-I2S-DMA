@@ -31,7 +31,7 @@ static WiFiClientSecure gTlsClient;
 // Baca payload HTTP ke JSON via satu templat String agar ukuran kode ArduinoJson tetap ringkas
 static DeserializationError parseHttpJson(HTTPClient &http, JsonDocument &doc) {
   String body = http.getString();
-  return deserializeJson(doc, body);
+  return deserializeJson(doc, body.c_str());
 }
 
 static bool beginHttpWithUrl(HTTPClient &http, const String &url, uint16_t timeoutMs = 5000) {

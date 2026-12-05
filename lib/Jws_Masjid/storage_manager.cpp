@@ -276,7 +276,7 @@ void loadHardwareConfig(uint8_t &pcbOut, pin_config_t &pinsOut) {
       String raw = f.readString();
       f.close();
       DynamicJsonDocument doc(6144);
-      if (deserializeJson(doc, raw) == DeserializationError::Ok) {
+      if (deserializeJson(doc, raw.c_str()) == DeserializationError::Ok) {
         bool punyaPinEksplisit = doc["pins"].is<JsonObjectConst>();
         int jsonPcb = doc["pcb_config"] | 0;
         bool adaSettingEksplisit =
@@ -932,12 +932,14 @@ void populateJwsConfigJson(DynamicJsonDocument &doc, bool includeNetwork) {
       s.size = 1;
       s.flags = 0;
     }
-    snprintf(k, sizeof(k), "%s_clr", slot.pfx); doc[k] = s.color;
-    snprintf(k, sizeof(k), "%s_fnt", slot.pfx); doc[k] = s.font;
-    snprintf(k, sizeof(k), "%s_eff", slot.pfx); doc[k] = s.effect;
-    snprintf(k, sizeof(k), "%s_spd", slot.pfx); doc[k] = s.speed;
-    snprintf(k, sizeof(k), "%s_sz", slot.pfx);  doc[k] = s.size;
-    snprintf(k, sizeof(k), "%s_flg", slot.pfx); doc[k] = s.flags;
+    static const char *const kStyleSuffix[5] = {"fnt", "eff", "spd", "sz", "flg"};
+    const uint8_t sVals[5] = {s.font, s.effect, s.speed, s.size, s.flags};
+    snprintf(k, sizeof(k), "%s_clr", slot.pfx);
+    doc[k] = s.color;
+    for (uint8_t si = 0; si < 5; si++) {
+      snprintf(k, sizeof(k), "%s_%s", slot.pfx, kStyleSuffix[si]);
+      doc[k] = sVals[si];
+    }
   }
   for (uint8_t i = 0; i < 5; i++) {
     doc[kJumatPasaranKeys[i]] = (const char *)gJumatPasaran[i];
@@ -947,7 +949,7 @@ void populateJwsConfigJson(DynamicJsonDocument &doc, bool includeNetwork) {
     WifiCreds wc;
     loadWifiCreds(wc);
     doc["ssid"] = wc.apSsid;
-    doc["password"] = licenseManager.isActivated() ? wc.apPassword : String("");
+    doc["password"] = licenseManager.isActivated() ? wc.apPassword.c_str() : "";
     doc["hide_ssid"] = wc.hideSsid ? 1 : 0;
     doc["ap_custom"] = wc.apCustom ? 1 : 0;
     doc["ap_pw_custom"] = wc.apPwCustom ? 1 : 0;
@@ -1235,11 +1237,14 @@ bool applyJsonSettingsPatch(
     if (vClr.isNull()) return;
     MessageStyle s;
     s.color = vClr.as<uint16_t>();
-    snprintf(k, sizeof(k), "%s_fnt", prefix); s.font = doc[k] | 1;
-    snprintf(k, sizeof(k), "%s_eff", prefix); s.effect = doc[k] | 0;
-    snprintf(k, sizeof(k), "%s_spd", prefix); s.speed = doc[k] | 50;
-    snprintf(k, sizeof(k), "%s_sz", prefix);  s.size = doc[k] | 1;
-    snprintf(k, sizeof(k), "%s_flg", prefix); s.flags = doc[k] | 0;
+    static const struct { const char *sfx; uint8_t defVal; } kStyMeta[5] = {
+        {"fnt", 1}, {"eff", 0}, {"spd", 50}, {"sz", 1}, {"flg", 0},
+    };
+    uint8_t *dsts[5] = {&s.font, &s.effect, &s.speed, &s.size, &s.flags};
+    for (uint8_t si = 0; si < 5; si++) {
+      snprintf(k, sizeof(k), "%s_%s", prefix, kStyMeta[si].sfx);
+      *(dsts[si]) = doc[k] | kStyMeta[si].defVal;
+    }
     memset(s.res, 0, sizeof(s.res));
     EEPROM.put(addr, s);
   };
@@ -1411,7 +1416,7 @@ bool loadJwsConfig() {
   DynamicJsonDocument doc(6144);
   String raw = f.readString();
   f.close();
-  DeserializationError err = deserializeJson(doc, raw);
+  DeserializationError err = deserializeJson(doc, raw.c_str());
   if (err) {
     Serial.printf("LittleFS JSON parse failed: %s\n", err.c_str());
     loadDefaultConfig();

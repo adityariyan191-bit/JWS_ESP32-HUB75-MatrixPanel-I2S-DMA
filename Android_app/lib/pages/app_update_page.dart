@@ -177,6 +177,24 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
                             ? null
                             : () => setState(() => _urlCtrl.text = _defaultPortalUrl),
                       ),
+                      ActionChip(
+                        avatar: const Icon(Icons.lan_rounded, size: 16),
+                        label: const Text('Server Lokal LAN'),
+                        onPressed: busy
+                            ? null
+                            : () => setState(() => _urlCtrl.text = 'http://192.168.100.103:4000'),
+                      ),
+                      for (final urlHist in widget.jws.portalUrlHistory.where(
+                        (u) => u != _defaultPortalUrl && u != 'http://192.168.100.103:4000',
+                      ))
+                        ActionChip(
+                          avatar: const Icon(Icons.history_rounded, size: 16),
+                          label: Text(
+                            urlHist.replaceFirst(RegExp(r'^https?://'), ''),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          onPressed: busy ? null : () => setState(() => _urlCtrl.text = urlHist),
+                        ),
                     ],
                   ),
                   const SizedBox(height: 10),

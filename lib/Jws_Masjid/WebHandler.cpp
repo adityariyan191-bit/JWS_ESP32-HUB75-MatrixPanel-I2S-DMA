@@ -53,7 +53,7 @@ static bool bacaBodyJsonDoc(DynamicJsonDocument &doc) {
     kirimJsonStr(400, "{\"error\":\"Body not received\"}");
     return false;
   }
-  if (deserializeJson(doc, serverHTTP.arg("plain"))) {
+  if (deserializeJson(doc, serverHTTP.arg("plain").c_str())) {
     kirimJsonStr(400, "{\"error\":\"Invalid JSON\"}");
     return false;
   }
@@ -75,23 +75,29 @@ static const char *salinAmanJson(char *dst, size_t cap, const char *src) {
 
 void handleScanWifi() {
   int n = WiFi.scanNetworks();
-  char buf[1536];
-  int pos = snprintf(buf, sizeof(buf), "{\"networks\":[");
+  const size_t cap = 1536;
+  char *buf = (char *)malloc(cap);
+  if (!buf) {
+    kirimJsonStr(503, "{\"error\":\"OOM\"}");
+    return;
+  }
+  int pos = snprintf(buf, cap, "{\"networks\":[");
   char sSsid[40];
-  for (int i = 0; i < n && pos > 0 && pos + 80 < (int)sizeof(buf); ++i) {
+  for (int i = 0; i < n && pos > 0 && pos + 80 < (int)cap; ++i) {
     salinAmanJson(sSsid, sizeof(sSsid), WiFi.SSID(i).c_str());
     pos += snprintf(
-        buf + pos, sizeof(buf) - (size_t)pos,
+        buf + pos, cap - (size_t)pos,
         "%s{\"ssid\":\"%s\",\"rssi\":%d,\"secure\":%s}",
         (i == 0) ? "" : ",", sSsid, (int)WiFi.RSSI(i),
         (WiFi.encryptionType(i) != WIFI_AUTH_OPEN) ? "true" : "false");
   }
-  if (pos > 0 && pos + 3 < (int)sizeof(buf)) {
+  if (pos > 0 && pos + 3 < (int)cap) {
     buf[pos++] = ']';
     buf[pos++] = '}';
     buf[pos] = '\0';
   }
   kirimJsonStr(200, buf);
+  free(buf);
 }
 
 void handlePostWifiConfig() {
@@ -280,9 +286,14 @@ void handleGetInfo() {
   const char *modeStr = (gpioSwitch.initialMode() == JWS_MODE_STA) ? "STA" : "AP";
   const char *nextStr = (wc.hasStaCreds && wc.staModeEnabled) ? "STA" : "AP";
 
-  char buf[1600];
+  const size_t cap = 1600;
+  char *buf = (char *)malloc(cap);
+  if (!buf) {
+    kirimJsonStr(503, "{\"error\":\"OOM\"}");
+    return;
+  }
   int pos = snprintf(
-      buf, sizeof(buf),
+      buf, cap,
       "{\"version\":\"%s\",\"version_code\":%d,\"hardware_variant\":\"%s\","
       "\"pcb_config\":%d,\"uptime\":%lu,\"free_heap\":%u,\"flash_size\":%u,"
       "\"ssid\":\"%s\",\"ap_custom\":%s,\"ap_pw_custom\":%s,\"default_ap_ssid\":\"%s\","
@@ -299,9 +310,9 @@ void handleGetInfo() {
       licenseManager.getDeviceId().c_str(), aktif ? "true" : "false",
       licenseManager.getTier().c_str(), (unsigned long)licenseManager.getLicenseEpoch());
 
-  if (pos > 0 && pos < (int)sizeof(buf)) {
+  if (pos > 0 && pos < (int)cap) {
     pos += snprintf(
-        buf + pos, sizeof(buf) - (size_t)pos,
+        buf + pos, cap - (size_t)pos,
         "\"panel_width\":%u,\"panel_height\":%u,\"panel_cols\":%u,\"panel_rows\":%u,"
         "\"panel_count\":%u,\"panel_scan\":%u,\"panel_driver\":%u,\"panel_chain\":%u,"
         "\"panel_dma_fallback\":%s,\"cloud_url\":\"%s\",\"auto_ota\":%d,\"sta_connected\":%s,"
@@ -320,19 +331,20 @@ void handleGetInfo() {
 
   static const char *const pNames[] = {
       "Imsak", "Subuh", "Terbit", "Dhuha", "Dzuhur", "Ashar", "Maghrib", "Isya"};
-  for (int i = 0; i < 8 && pos > 0 && pos < (int)sizeof(buf); ++i) {
+  for (int i = 0; i < 8 && pos > 0 && pos < (int)cap; ++i) {
     const float jamEff = getWaktuSholatEfektif((uint8_t)i);
     pos += snprintf(
-        buf + pos, sizeof(buf) - (size_t)pos,
+        buf + pos, cap - (size_t)pos,
         "%s{\"n\":\"%s\",\"t\":%.4f}",
         (i == 0) ? "" : ",", pNames[i], isfinite(jamEff) ? jamEff : 0.0f);
   }
-  if (pos > 0 && pos + 2 < (int)sizeof(buf)) {
+  if (pos > 0 && pos + 2 < (int)cap) {
     buf[pos++] = ']';
     buf[pos++] = '}';
     buf[pos] = '\0';
   }
   kirimJsonStr(200, buf);
+  free(buf);
 }
 
 void handleOTAUpdate() {

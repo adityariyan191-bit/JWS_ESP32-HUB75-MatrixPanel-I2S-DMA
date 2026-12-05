@@ -35,104 +35,107 @@ void SerialWifi() {
 
   bool solved = false;
 
-  // 1. Tangani Perintah Deskriptif (SAVE_*, VOL, PLAY, STOP, YNM, YAD, YJQ, YTW)
+  // 1. Tangani Perintah Deskriptif (SAVE_*, VOL, PLAY, STOP, YNM, YAD, YJQ, YTW) memakai token in-place
   if (cmd.startsWith("SAVE_") || cmd.startsWith("VOL") || cmd.startsWith("PLAY") ||
       cmd.startsWith("STOP") || cmd.startsWith("YNM") || cmd.startsWith("YAD") ||
       cmd.startsWith("YJQ") || cmd.startsWith("YTW")) {
     solved = true;
-    
-    // Pemecah token sederhana
-    String tokens[15];
+
+    snprintf(CH_Prm, sizeof(CH_Prm), "%s", cmd.c_str());
+    const char *tok[15];
     int tokenCount = 0;
-    int lastPos = 0;
-    int pos = cmd.indexOf('|');
-    while (pos != -1 && tokenCount < 14) {
-      tokens[tokenCount++] = cmd.substring(lastPos, pos);
-      lastPos = pos + 1;
-      pos = cmd.indexOf('|', lastPos);
+    char *p = CH_Prm;
+    tok[tokenCount++] = p;
+    while (tokenCount < 15) {
+      char *sep = strchr(p, '|');
+      if (!sep) break;
+      *sep = '\0';
+      p = sep + 1;
+      tok[tokenCount++] = p;
     }
-    tokens[tokenCount++] = cmd.substring(lastPos);
 
-    String action = tokens[0];
+    const char *action = tok[0];
+    auto tokInt = [](const char *s) -> long { return strtol(s, nullptr, 10); };
 
-    if (action == "SAVE_WAKTU") {
+    if (strcmp(action, "SAVE_WAKTU") == 0) {
         if (tokenCount >= 7) {
-            Prm.kecerahan = tokens[1].toInt();
-            Prm.ihyati = tokens[2].toInt();
-            Prm.ch = tokens[3].toInt();
-            Prm.buzzer = tokens[4].toInt();
-            Prm.SO = tokens[5].toInt();
-            Prm.JM = tokens[6].toInt();
-            // Iqomah opsional (token 7-11)
+            Prm.kecerahan = tokInt(tok[1]);
+            Prm.ihyati = tokInt(tok[2]);
+            Prm.ch = tokInt(tok[3]);
+            Prm.buzzer = tokInt(tok[4]);
+            Prm.SO = tokInt(tok[5]);
+            Prm.JM = tokInt(tok[6]);
             if (tokenCount >= 12) {
-                Iqomah[1] = tokens[7].toInt();
-                Iqomah[4] = tokens[8].toInt();
-                Iqomah[5] = tokens[9].toInt();
-                Iqomah[6] = tokens[10].toInt();
-                Iqomah[7] = tokens[11].toInt();
+                Iqomah[1] = tokInt(tok[7]);
+                Iqomah[4] = tokInt(tok[8]);
+                Iqomah[5] = tokInt(tok[9]);
+                Iqomah[6] = tokInt(tok[10]);
+                Iqomah[7] = tokInt(tok[11]);
             }
         }
     } 
-    else if (action == "SAVE_IQO") {
+    else if (strcmp(action, "SAVE_IQO") == 0) {
         if (tokenCount >= 6) {
             static const uint8_t kIqo[5] = {1, 4, 5, 6, 7};
-            for (int j = 0; j < 5; j++) Iqomah[kIqo[j]] = tokens[j + 1].toInt();
+            for (int j = 0; j < 5; j++) Iqomah[kIqo[j]] = tokInt(tok[j + 1]);
         }
     }
-    else if (action == "SAVE_MSG_V2" && tokenCount >= 3) {
-        for (int i = 0; i < 139; i++) EEPROM.write(100 + i, (i < (int)tokens[1].length()) ? tokens[1][i] : '\0');
-        Prm.kecepatan = tokens[2].toInt();
+    else if (strcmp(action, "SAVE_MSG_V2") == 0 && tokenCount >= 3) {
+        const size_t tLen = strlen(tok[1]);
+        for (int i = 0; i < 139; i++) EEPROM.write(100 + i, (i < (int)tLen) ? tok[1][i] : '\0');
+        Prm.kecepatan = tokInt(tok[2]);
     }
-    else if (action == "SAVE_SYS" && tokenCount >= 6) {
-        auto tulisStr = [](int base, int n, const String &v) {
-            for (int i = 0; i < n; i++) EEPROM.write(base + i, (i < (int)v.length()) ? v[i] : '\0');
+    else if (strcmp(action, "SAVE_SYS") == 0 && tokenCount >= 6) {
+        auto tulisStr = [](int base, int n, const char *v) {
+            const size_t vLen = strlen(v);
+            for (int i = 0; i < n; i++) EEPROM.write(base + i, (i < (int)vLen) ? v[i] : '\0');
         };
-        tulisStr(800, 31, tokens[1]);
-        tulisStr(850, 63, tokens[2]);
-        EEPROM.put(960, (uint8_t)tokens[3].toInt());
-        EEPROM.put(961, (uint8_t)tokens[4].toInt());
-        EEPROM.put(963, (uint8_t)tokens[5].toInt());
+        tulisStr(800, 31, tok[1]);
+        tulisStr(850, 63, tok[2]);
+        EEPROM.put(960, (uint8_t)tokInt(tok[3]));
+        EEPROM.put(961, (uint8_t)tokInt(tok[4]));
+        EEPROM.put(963, (uint8_t)tokInt(tok[5]));
         EEPROM.commit();
         ESP.restart();
     }
-    else if (action == "SAVE_AUDIO") {
+    else if (strcmp(action, "SAVE_AUDIO") == 0) {
         if (tokenCount >= 2) {
-            PrmAudio.vol = tokens[1].toInt();
+            PrmAudio.vol = tokInt(tok[1]);
             myDFPlayer.volume(PrmAudio.vol);
         }
     }
-    else if (action == "SAVE_ALARM") {
+    else if (strcmp(action, "SAVE_ALARM") == 0) {
         if (tokenCount >= 6) {
-            PrmAudio.al_h = tokens[1].toInt();
-            PrmAudio.al_m = tokens[2].toInt();
-            PrmAudio.al_trk = tokens[3].toInt();
-            PrmAudio.al_en = tokens[4].toInt();
-            PrmAudio.vol = tokens[5].toInt();
+            PrmAudio.al_h = tokInt(tok[1]);
+            PrmAudio.al_m = tokInt(tok[2]);
+            PrmAudio.al_trk = tokInt(tok[3]);
+            PrmAudio.al_en = tokInt(tok[4]);
+            PrmAudio.vol = tokInt(tok[5]);
         }
     }
-    else if (action == "VOL") {
+    else if (strcmp(action, "VOL") == 0) {
         if (tokenCount >= 2) {
-            PrmAudio.vol = tokens[1].toInt();
+            PrmAudio.vol = tokInt(tok[1]);
             myDFPlayer.volume(PrmAudio.vol);
         }
     }
-    else if (action == "PLAY") {
+    else if (strcmp(action, "PLAY") == 0) {
         if (tokenCount >= 2) {
-            String trk = tokens[1];
-            uint8_t nTrk = (trk == "QORI") ? 1 : (trk == "TARKHIM" ? 2 : (trk == "ADZAN1" ? 3 : (uint8_t)constrain((int)trk.toInt(), 1, 99)));
+            const char *trk = tok[1];
+            uint8_t nTrk = (strcmp(trk, "QORI") == 0) ? 1 : (strcmp(trk, "TARKHIM") == 0 ? 2 : (strcmp(trk, "ADZAN1") == 0 ? 3 : (uint8_t)constrain((int)tokInt(trk), 1, 99)));
             audioMulaiTrack(nTrk, AUDIO_MANUAL);
         }
     }
-    else if (action == "STOP") {
+    else if (strcmp(action, "STOP") == 0) {
         audioHentikan(true);
     }
-    else if (action == "YNM") {
+    else if (strcmp(action, "YNM") == 0) {
         if (tokenCount >= 6) {
-            const bool nEn = tokens[1].toInt() == 1;
-            const uint8_t nSh = (uint8_t)constrain((int)tokens[2].toInt(), 0, 23);
-            const uint8_t nSm = (uint8_t)constrain((int)tokens[3].toInt(), 0, 59);
-            const uint8_t nEh = (uint8_t)constrain((int)tokens[4].toInt(), 0, 23);
-            const uint8_t nEm = (uint8_t)constrain((int)tokens[5].toInt(), 0, 59);
+            const bool nEn = tokInt(tok[1]) == 1;
+            const uint8_t nSh = (uint8_t)constrain((int)tokInt(tok[2]), 0, 23);
+            const uint8_t nSm = (uint8_t)constrain((int)tokInt(tok[3]), 0, 59);
+            const uint8_t nEh = (uint8_t)constrain((int)tokInt(tok[4]), 0, 23);
+            const uint8_t nEm = (uint8_t)constrain((int)tokInt(tok[5]), 0, 59);
             setNightModeSchedule(nEn, nSh, nSm, nEh, nEm);
             EEPROM.write(970, nEn ? 1 : 0);
             EEPROM.write(971, nSh);
@@ -142,50 +145,50 @@ void SerialWifi() {
             EEPROM.write(975, 0xA5);
         }
     }
-    else if (action == "YAD") {
+    else if (strcmp(action, "YAD") == 0) {
         if (tokenCount >= 2) {
-            const uint32_t autoSec = (uint32_t)constrain(tokens[1].toInt(), 3L, 86400L);
+            const uint32_t autoSec = (uint32_t)constrain(tokInt(tok[1]), 3L, 86400L);
             setAutoModeCycleSeconds(autoSec);
             EEPROM.put(976, autoSec);
             EEPROM.write(980, 0xA6);
         }
     }
-    else if (action == "YJQ") {
+    else if (strcmp(action, "YJQ") == 0) {
         // Format: YJQ|<mode>|<trk>|<trkEnd>|<lead>|<fixH>|<fixM>|<stopH>|<stopM>|<fixAdhan>|<loop>
         if (tokenCount >= 11) {
-            PrmAudioExt.jf_mode = (uint8_t)constrain((int)tokens[1].toInt(), 0, 2);
-            PrmAudioExt.jf_trk = (uint8_t)constrain((int)tokens[2].toInt(), 1, 99);
-            PrmAudioExt.jf_trk_end = (uint8_t)constrain((int)tokens[3].toInt(), 0, 99);
-            PrmAudioExt.jf_lead = (uint8_t)constrain((int)tokens[4].toInt(), 1, 120);
-            PrmAudioExt.jf_fix_h = (uint8_t)constrain((int)tokens[5].toInt(), 0, 23);
-            PrmAudioExt.jf_fix_m = (uint8_t)constrain((int)tokens[6].toInt(), 0, 59);
-            PrmAudioExt.jf_stop_h = (uint8_t)constrain((int)tokens[7].toInt(), 0, 23);
-            PrmAudioExt.jf_stop_m = (uint8_t)constrain((int)tokens[8].toInt(), 0, 59);
-            PrmAudioExt.jf_fix_adhan = (uint8_t)(tokens[9].toInt() == 1 ? 1 : 0);
-            PrmAudioExt.jf_loop = (uint8_t)(tokens[10].toInt() == 1 ? 1 : 0);
+            PrmAudioExt.jf_mode = (uint8_t)constrain((int)tokInt(tok[1]), 0, 2);
+            PrmAudioExt.jf_trk = (uint8_t)constrain((int)tokInt(tok[2]), 1, 99);
+            PrmAudioExt.jf_trk_end = (uint8_t)constrain((int)tokInt(tok[3]), 0, 99);
+            PrmAudioExt.jf_lead = (uint8_t)constrain((int)tokInt(tok[4]), 1, 120);
+            PrmAudioExt.jf_fix_h = (uint8_t)constrain((int)tokInt(tok[5]), 0, 23);
+            PrmAudioExt.jf_fix_m = (uint8_t)constrain((int)tokInt(tok[6]), 0, 59);
+            PrmAudioExt.jf_stop_h = (uint8_t)constrain((int)tokInt(tok[7]), 0, 23);
+            PrmAudioExt.jf_stop_m = (uint8_t)constrain((int)tokInt(tok[8]), 0, 59);
+            PrmAudioExt.jf_fix_adhan = (uint8_t)(tokInt(tok[9]) == 1 ? 1 : 0);
+            PrmAudioExt.jf_loop = (uint8_t)(tokInt(tok[10]) == 1 ? 1 : 0);
             saveAudioExtToEeprom(false);
             resetJumatManualStop();
         }
     }
-    else if (action == "YTW") {
+    else if (strcmp(action, "YTW") == 0) {
         // Format: YTW|RST | YTW|ALL|<mode>|<clr565>|<delayMs> | YTW|ICN|<...> | YTW|<idx>|<...>
-        if (tokenCount >= 2 && tokens[1] == "RST") {
+        if (tokenCount >= 2 && strcmp(tok[1], "RST") == 0) {
             setDefaultTemaWarna();
             saveTemaWarnaToEeprom(false);
         } else if (tokenCount >= 5) {
             int sIdx = -1, eIdx = -1;
-            if (tokens[1] == "ALL") {
+            if (strcmp(tok[1], "ALL") == 0) {
                 sIdx = 0; eIdx = JUMLAH_WARNA_TEMA - 1;
-            } else if (tokens[1] == "ICN") {
+            } else if (strcmp(tok[1], "ICN") == 0) {
                 sIdx = WARNA_BMP_KIRI; eIdx = JUMLAH_WARNA_TEMA - 1;
             } else {
-                const int idx = tokens[1].toInt();
+                const int idx = tokInt(tok[1]);
                 if (idx >= 0 && idx < JUMLAH_WARNA_TEMA) sIdx = eIdx = idx;
             }
             if (sIdx >= 0) {
-                const uint8_t m = (uint8_t)constrain((int)tokens[2].toInt(), 0, 2);
-                const uint16_t c = (uint16_t)tokens[3].toInt();
-                const uint16_t d = (uint16_t)constrain((int)tokens[4].toInt(), 10, 10000);
+                const uint8_t m = (uint8_t)constrain((int)tokInt(tok[2]), 0, 2);
+                const uint16_t c = (uint16_t)tokInt(tok[3]);
+                const uint16_t d = (uint16_t)constrain((int)tokInt(tok[4]), 10, 10000);
                 for (int k = sIdx; k <= eIdx; k++) {
                     gTemaWarna.el[k] = {m, c, d, 0};
                 }
@@ -457,8 +460,9 @@ void set_default_prm() {
 void set_default_time() { Rtc.SetDateTime(RtcDateTime(20, 01, 01, 12, 0, 0)); }
 
 void SendCon() {
-  Serial.printf("PRM: stt=%u mode=%u bri=%u lat=%.4f lon=%.4f\n",
-                Prm.stt, getDisplayMode(), Prm.kecerahan, Prm.latitude, Prm.longitude);
+  Serial.printf("PRM: stt=%u mode=%u bri=%u lat=%s lon=%s\n",
+                Prm.stt, getDisplayMode(), Prm.kecerahan,
+                String(Prm.latitude, 4).c_str(), String(Prm.longitude, 4).c_str());
   Serial.printf("JADWAL: %s %s %s %s %s %s\n",
                 imsak, subuh, duhur, asar, magrib, isya);
 }
