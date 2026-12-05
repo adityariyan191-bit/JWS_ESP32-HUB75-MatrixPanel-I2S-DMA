@@ -9,11 +9,13 @@ import '../widgets/common_widgets.dart';
 class WifiPage extends StatefulWidget {
   final JwsController jws;
   final VoidCallback? onOpenActivation;
+  final VoidCallback? onEnterPortal;
 
   const WifiPage({
     super.key,
     required this.jws,
     this.onOpenActivation,
+    this.onEnterPortal,
   });
 
   @override
@@ -81,6 +83,16 @@ class _WifiPageState extends State<WifiPage> {
     }
   }
 
+  void _arahkanSetelahSinkron() {
+    final jws = widget.jws;
+    if (!jws.isConnected || !jws.isDataLoaded) return;
+    if (jws.deviceInfo.isLicensed) {
+      widget.onEnterPortal?.call();
+    } else {
+      widget.onOpenActivation?.call();
+    }
+  }
+
   Future<void> _onTapNetwork(WifiNetworkItem item) async {
     final savedPw = widget.jws.savedWifiPasswords[item.ssid];
     if (!item.secure) {
@@ -92,6 +104,7 @@ class _WifiPageState extends State<WifiPage> {
       if (!mounted) return;
       if (ok) {
         showAppSnackBar(context, 'Terhubung ke ${item.ssid} & data tersinkron', isSuccess: true);
+        _arahkanSetelahSinkron();
         return;
       }
       // Hapus sandi lama yang tersimpan agar dialog input sandi baru otomatis terbuka
@@ -113,6 +126,7 @@ class _WifiPageState extends State<WifiPage> {
       if (!mounted) return;
       if (ok) {
         showAppSnackBar(context, 'Terhubung otomatis ke ${item.ssid}', isSuccess: true);
+        _arahkanSetelahSinkron();
         return;
       }
       showAppSnackBar(
@@ -142,6 +156,7 @@ class _WifiPageState extends State<WifiPage> {
     if (!mounted) return;
     if (ok) {
       showAppSnackBar(context, 'Terhubung ke $ssid & data tersinkron', isSuccess: true);
+      _arahkanSetelahSinkron();
     } else {
       showAppSnackBar(context, 'Gagal tersambung ke $ssid', isError: true);
     }
@@ -153,22 +168,42 @@ class _WifiPageState extends State<WifiPage> {
       listenable: widget.jws,
       builder: (context, _) {
         final jws = widget.jws;
+        final terhubungPenuh = jws.isConnected && jws.isDataLoaded;
+        final teraktivasi = terhubungPenuh && jws.deviceInfo.isLicensed;
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            if (!jws.isConnected || !jws.deviceInfo.isLicensed) ...[
+            if (teraktivasi && widget.onEnterPortal != null) ...[
               SectionCard(
-                title: jws.isConnected
+                title: 'Controller Tersambung & Siap Dikelola',
+                subtitle: 'ID ${jws.deviceInfo.deviceId.isEmpty ? "-" : jws.deviceInfo.deviceId} • WiFi ${jws.connectedSsid ?? jws.settings.apSsid}',
+                trailing: StatusPill(
+                  label: 'Berlisensi',
+                  color: context.statusColors.success,
+                ),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: widget.onEnterPortal,
+                    icon: const Icon(Icons.dashboard_rounded),
+                    label: const Text('Masuk ke Portal Menu'),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+            ] else if (!terhubungPenuh || !jws.deviceInfo.isLicensed) ...[
+              SectionCard(
+                title: terhubungPenuh
                     ? 'Langkah Berikutnya: Atur Panel & Aktivasi'
                     : 'Langkah 1: Sambungkan WiFi Perangkat JWS',
-                subtitle: jws.isConnected
+                subtitle: terhubungPenuh
                     ? 'Controller tersambung (${jws.deviceInfo.deviceId}), wajib atur ukuran panel LED lalu aktivasi lisensi.'
                     : 'Pindai WiFi lalu ketuk SSID JWS (<Masjid>_JWS-XXXXXX-XXXX). Aplikasi otomatis memakai sandi WiFi standar perangkat.',
                 trailing: StatusPill(
-                  label: jws.isConnected ? 'Butuh Panel & Lisensi' : 'Terkunci',
+                  label: terhubungPenuh ? 'Butuh Panel & Lisensi' : 'Terkunci',
                   color: context.statusColors.warning,
                 ),
-                child: widget.onOpenActivation != null
+                child: terhubungPenuh && !jws.deviceInfo.isLicensed && widget.onOpenActivation != null
                     ? SizedBox(
                         width: double.infinity,
                         child: FilledButton.icon(
@@ -257,33 +292,40 @@ class _WifiPageState extends State<WifiPage> {
                             : () async {
                                 final ok = await jws.bindExistingWifiAndSync();
                                 if (!context.mounted) return;
+                                final tersambung = ok && jws.isConnected && jws.isDataLoaded;
                                 showAppSnackBar(
                                   context,
                                   ok
-                                      ? 'WiFi aktif diikat (${jws.connectedSsid ?? "-"})'
+                                      ? (tersambung
+                                          ? 'WiFi aktif diikat (${jws.connectedSsid ?? "-"})'
+                                          : 'WiFi tersambung (${jws.connectedSsid ?? "-"}), controller belum merespons')
                                       : 'Ponsel tidak tersambung ke WiFi',
-                                  isSuccess: ok,
-                                  isError: !ok,
+                                  isSuccess: tersambung,
+                                  isError: !tersambung,
                                 );
+                                if (tersambung) _arahkanSetelahSinkron();
                               },
                         icon: const Icon(Icons.link_rounded, size: 18),
                         label: const Text('Bind WiFi Aktif'),
                       ),
                       FilledButton.icon(
-                        onPressed: (jws.isWifiConnected && !jws.isBusy)
-                            ? () async {
+                        onPressed: jws.isBusy
+                            ? null
+                            : () async {
                                 final port = int.tryParse(_portCtrl.text.trim()) ?? JwsProtocol.defaultPort;
                                 await jws.setConnectionTarget(_ipCtrl.text, port);
                                 final ok = await jws.syncAll();
                                 if (!context.mounted) return;
                                 showAppSnackBar(
                                   context,
-                                  ok ? 'Cek & sinkronisasi berhasil' : 'Controller tidak merespons',
+                                  ok
+                                      ? 'Cek & sinkronisasi berhasil'
+                                      : (jws.lastError ?? 'Controller tidak merespons'),
                                   isSuccess: ok,
                                   isError: !ok,
                                 );
-                              }
-                            : null,
+                                if (ok) _arahkanSetelahSinkron();
+                              },
                         icon: const Icon(Icons.sync_rounded, size: 18),
                         label: const Text('Cek & Sinkronkan'),
                       ),

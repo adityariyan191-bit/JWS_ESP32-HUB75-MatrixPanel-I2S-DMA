@@ -9,15 +9,23 @@ class JwsClient {
   String ip;
   int port;
 
-  // Gunakan ulang satu HttpClient untuk memangkas biaya inisialisasi socket & handshake TLS Portal
-  final HttpClient _http = HttpClient()
-    ..connectionTimeout = const Duration(seconds: 10)
-    ..idleTimeout = const Duration(seconds: 15);
+  // Gunakan ulang satu HttpClient yang dapat direset saat jaringan WiFi berubah/rebind
+  HttpClient _http = _buatHttpClient();
+
+  static HttpClient _buatHttpClient() => HttpClient()
+    ..connectionTimeout = const Duration(seconds: 6)
+    ..idleTimeout = const Duration(seconds: 10);
 
   JwsClient({
     this.ip = JwsProtocol.defaultIp,
     this.port = JwsProtocol.defaultPort,
   });
+
+  /// Memutus soket idle/nyangkut pasca restart controller atau perpindahan binding jaringan.
+  void resetConnectionPool() {
+    _http.close(force: true);
+    _http = _buatHttpClient();
+  }
 
   void dispose() {
     _http.close(force: true);
@@ -151,7 +159,7 @@ class JwsClient {
   }
 
   Future<JwsSettings> fetchSettings() async {
-    final json = await _getJson('/api/settings', timeoutMs: 5000);
+    final json = await _getJson('/api/settings', timeoutMs: 6000);
     return JwsSettings.fromJson(json);
   }
 

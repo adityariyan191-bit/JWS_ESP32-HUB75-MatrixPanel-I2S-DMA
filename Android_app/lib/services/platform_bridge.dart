@@ -38,11 +38,17 @@ class PlatformBridge {
   static const EventChannel _compass = EventChannel('com.albarokah.jws/compass');
 
   VoidCallback? onWifiLost;
+  void Function(String? ssid)? onWifiAvailable;
+  VoidCallback? onAppResumed;
 
   PlatformBridge() {
     _method.setMethodCallHandler((call) async {
       if (call.method == 'onWifiLost') {
         onWifiLost?.call();
+      } else if (call.method == 'onWifiAvailable') {
+        onWifiAvailable?.call(call.arguments?.toString());
+      } else if (call.method == 'onAppResumed') {
+        onAppResumed?.call();
       }
     });
   }
@@ -179,14 +185,14 @@ class PlatformBridge {
       final raw = await _method.invokeMethod<Map<dynamic, dynamic>>('getAppVersionInfo');
       if (raw != null) {
         return {
-          'versionName': raw['versionName']?.toString() ?? '1.3.26',
-          'versionCode': (raw['versionCode'] as num?)?.toInt() ?? 31,
+          'versionName': raw['versionName']?.toString() ?? '1.3.27',
+          'versionCode': (raw['versionCode'] as num?)?.toInt() ?? 32,
         };
       }
     } on MissingPluginException {
       // Abaikan pada environment tes unit/desktop
     }
-    return const {'versionName': '1.3.26', 'versionCode': 31};
+    return const {'versionName': '1.3.27', 'versionCode': 32};
   }
 
   /// Mengambil direktori cache aman untuk menyimpan APK update sesuai FileProvider `<cache-path>`.

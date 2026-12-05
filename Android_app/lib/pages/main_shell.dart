@@ -47,7 +47,26 @@ class MainShell extends StatefulWidget {
   State<MainShell> createState() => _MainShellState();
 }
 
-class _MainShellState extends State<MainShell> {
+class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      widget.jws.refreshConnectionOnResume();
+    }
+  }
+
   static const List<_NavItem> _allItems = [
     _NavItem(
       id: 0,
@@ -136,13 +155,18 @@ class _MainShellState extends State<MainShell> {
     if (_activeId == 1) {
       return WifiPage(
         jws: widget.jws,
-        onOpenActivation: butuhAktivasi ? () => _navigateTo(11) : null,
+        onOpenActivation: () => _navigateTo(11),
+        onEnterPortal: () => _navigateTo(0),
       );
     }
     if (!teraktivasi) {
       return butuhAktivasi
           ? AktivasiPage(jws: widget.jws, onOpenWifi: () => _navigateTo(1))
-          : WifiPage(jws: widget.jws);
+          : WifiPage(
+              jws: widget.jws,
+              onOpenActivation: () => _navigateTo(11),
+              onEnterPortal: () => _navigateTo(0),
+            );
     }
     return switch (_activeId) {
       0 => DashboardPage(

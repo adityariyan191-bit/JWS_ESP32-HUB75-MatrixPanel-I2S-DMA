@@ -39,6 +39,7 @@ import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.FileOutputStream
+import java.net.Inet4Address
 import java.net.InetAddress
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -61,6 +62,8 @@ class MainActivity : FlutterActivity() {
     private var pendingFileResult: MethodChannel.Result? = null
     private var pendingSaveContent: String? = null
     private var activeNetworkCallback: ConnectivityManager.NetworkCallback? = null
+    private var specifierNetwork: Network? = null
+    private var wifiMonitorCallback: ConnectivityManager.NetworkCallback? = null
     private var activeScanReceiver: BroadcastReceiver? = null
     private var compassListener: SensorEventListener? = null
 
@@ -129,6 +132,7 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+        startWifiMonitor()
 
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, COMPASS_CHANNEL)
             .setStreamHandler(object : EventChannel.StreamHandler {
@@ -273,23 +277,43 @@ class MainActivity : FlutterActivity() {
 
             val callback = object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {
+                    if (activeNetworkCallback !== this) return
+                    specifierNetwork = network
                     connectivityManager.bindProcessToNetwork(network)
                     if (replied.compareAndSet(false, true)) {
                         mainHandler.post { result.success(true) }
+                    } else {
+                        mainHandler.post {
+                            methodChannel?.invokeMethod("onWifiAvailable", getCurrentSsid())
+                        }
                     }
                 }
 
                 override fun onUnavailable() {
-                    connectivityManager.bindProcessToNetwork(null)
+                    if (activeNetworkCallback !== this) return
+                    activeNetworkCallback = null
+                    specifierNetwork = null
+                    bindCurrentWifi()
                     if (replied.compareAndSet(false, true)) {
                         mainHandler.post { result.success(false) }
                     }
                 }
 
                 override fun onLost(network: Network) {
-                    connectivityManager.bindProcessToNetwork(null)
-                    mainHandler.post {
-                        methodChannel?.invokeMethod("onWifiLost", null)
+                    if (specifierNetwork == network) specifierNetwork = null
+                    if (activeNetworkCallback === this && replied.get()) {
+                        // Lepas permintaan specifier agar tidak membajak koneksi WiFi sistem pasca restart controller
+                        activeNetworkCallback = null
+                        try {
+                            connectivityManager.unregisterNetworkCallback(this)
+                        } catch (_: Exception) {
+                        }
+                    }
+                    if (!bindCurrentWifi()) {
+                        connectivityManager.bindProcessToNetwork(null)
+                        mainHandler.post {
+                            methodChannel?.invokeMethod("onWifiLost", null)
+                        }
                     }
                 }
             }
@@ -367,15 +391,43 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun networkWifiLayak(net: Network): Boolean {
+        val caps = connectivityManager.getNetworkCapabilities(net) ?: return false
+        if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
+            !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_SUSPENDED)
+        ) {
+            return false
+        }
+        return true
+    }
+
+    private fun punyaIpv4(net: Network): Boolean {
+        val lp = connectivityManager.getLinkProperties(net) ?: return false
+        return lp.linkAddresses.any { it.address is Inet4Address }
+    }
+
     private fun findWifiNetwork(): Network? {
         @Suppress("DEPRECATION")
-        for (net in connectivityManager.allNetworks) {
-            val caps = connectivityManager.getNetworkCapabilities(net) ?: continue
-            if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+        val all = connectivityManager.allNetworks
+        val spec = specifierNetwork
+        if (spec != null && all.any { it == spec } && networkWifiLayak(spec)) {
+            return spec
+        }
+        var fallbackIpv4: Network? = null
+        var fallbackWifi: Network? = null
+        for (net in all) {
+            if (!networkWifiLayak(net)) continue
+            fallbackWifi = fallbackWifi ?: net
+            val lp = connectivityManager.getLinkProperties(net) ?: continue
+            val ips = lp.linkAddresses.mapNotNull { it.address as? Inet4Address }
+            if (ips.isEmpty()) continue
+            if (ips.any { it.hostAddress?.startsWith("11.11.11.") == true }) {
                 return net
             }
+            fallbackIpv4 = fallbackIpv4 ?: net
         }
-        return null
+        return fallbackIpv4 ?: fallbackWifi
     }
 
     private fun bindCurrentWifi(): Boolean {
@@ -384,12 +436,79 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun unbindWifi() {
+        specifierNetwork = null
         connectivityManager.bindProcessToNetwork(null)
         val cb = activeNetworkCallback ?: return
         activeNetworkCallback = null
         try {
             connectivityManager.unregisterNetworkCallback(cb)
         } catch (_: Exception) {
+        }
+    }
+
+    private fun startWifiMonitor() {
+        stopWifiMonitor()
+        val request = NetworkRequest.Builder()
+            .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+            .build()
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                if (specifierNetwork == null && punyaIpv4(network)) {
+                    connectivityManager.bindProcessToNetwork(network)
+                }
+                mainHandler.post {
+                    methodChannel?.invokeMethod("onWifiAvailable", getCurrentSsid())
+                }
+            }
+
+            override fun onLinkPropertiesChanged(
+                network: Network,
+                linkProperties: android.net.LinkProperties
+            ) {
+                if (linkProperties.linkAddresses.any { it.address is Inet4Address }) {
+                    if (specifierNetwork == null) {
+                        connectivityManager.bindProcessToNetwork(network)
+                    }
+                    mainHandler.post {
+                        methodChannel?.invokeMethod("onWifiAvailable", getCurrentSsid())
+                    }
+                }
+            }
+
+            override fun onLost(network: Network) {
+                if (specifierNetwork == network) specifierNetwork = null
+                if (!bindCurrentWifi()) {
+                    connectivityManager.bindProcessToNetwork(null)
+                    mainHandler.post {
+                        methodChannel?.invokeMethod("onWifiLost", null)
+                    }
+                }
+            }
+        }
+        wifiMonitorCallback = cb
+        try {
+            connectivityManager.registerNetworkCallback(request, cb)
+        } catch (_: Exception) {
+            wifiMonitorCallback = null
+        }
+    }
+
+    private fun stopWifiMonitor() {
+        val cb = wifiMonitorCallback ?: return
+        wifiMonitorCallback = null
+        try {
+            connectivityManager.unregisterNetworkCallback(cb)
+        } catch (_: Exception) {
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (findWifiNetwork() != null) {
+            bindCurrentWifi()
+        }
+        mainHandler.post {
+            methodChannel?.invokeMethod("onAppResumed", null)
         }
     }
 
@@ -741,6 +860,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        stopWifiMonitor()
         unregisterScanReceiver()
         unbindWifi()
         stopCompass()

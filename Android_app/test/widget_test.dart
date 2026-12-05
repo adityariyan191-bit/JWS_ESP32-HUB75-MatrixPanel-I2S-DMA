@@ -2265,6 +2265,75 @@ void _registerExtraPanelLicenseTests() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
   });
+
+  testWidgets('Cek & Sinkronkan tetap aktif dan masuk portal menu setelah controller restart dan rekoneksi WiFi',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final auth = AuthController(prefs);
+    final bridge = _StubBridge();
+    final client = _RestartReconnectClient();
+    final jws = JwsController(
+      prefs,
+      platformBridge: bridge,
+      jwsClient: client,
+    );
+    await tester.runAsync(() async {
+      await auth.init();
+      await auth.login(AuthController.superAdminEmail, 'admin1234');
+      await jws.init();
+      await jws.syncAll();
+    });
+
+    await tester.pumpWidget(JwsAlBarokahApp(auth: auth, jws: jws));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    // Pastikan masuk Dashboard pasca aktivasi awal
+    expect(find.text('Dashboard'), findsOneWidget);
+
+    // Simulasikan controller restart -> WiFi putus, kembali ke halaman WiFi
+    bridge.onWifiLost?.call();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(jws.isWifiConnected, isFalse);
+    expect(find.text('Langkah 1: Sambungkan WiFi Perangkat JWS'), findsOneWidget);
+
+    // Simulasikan percobaan HTTP pertama sempat putus pasca-restart sebelum percobaan ulang berhasil
+    client.failNextSettingsOnce = true;
+
+    // Tombol Cek & Sinkronkan wajib tetap aktif walau isWifiConnected masih false, lalu masuk Dashboard
+    await tester.ensureVisible(find.text('Cek & Sinkronkan'));
+    await tester.tap(find.text('Cek & Sinkronkan'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(jws.isConnected, isTrue);
+    expect(jws.isDataLoaded, isTrue);
+    expect(find.text('Dashboard'), findsOneWidget);
+    expect(find.text('Kontrol Cepat Panel'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+}
+
+class _RestartReconnectClient extends _StubClient {
+  bool failNextSettingsOnce = false;
+
+  _RestartReconnectClient() : super(licensed: true);
+
+  @override
+  Future<JwsSettings> fetchSettings() async {
+    if (failNextSettingsOnce) {
+      failNextSettingsOnce = false;
+      throw const SocketException('Soket lama pasca restart');
+    }
+    return super.fetchSettings();
+  }
 }
 
 class _ReaktivitasTestClient extends _StubClient {
