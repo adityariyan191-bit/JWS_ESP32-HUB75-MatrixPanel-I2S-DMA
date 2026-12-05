@@ -749,7 +749,11 @@ class _SubHalamanHardwarePanelState extends State<SubHalamanHardwarePanel> {
     _panelChain = s.panelChain;
   }
 
-  bool _adaPerubahanGeometriPanel(JwsDeviceInfo info) =>
+  bool _adaPerubahanHardwareKritis(JwsDeviceInfo info) =>
+      _pcbType != info.pcbConfig ||
+      (_pcbType == 5 &&
+          _customPins.toJson().toString() !=
+              widget.jws.settings.pins.toJson().toString()) ||
       _panelWidth != info.panelWidth ||
       _panelHeight != info.panelHeight ||
       _panelCols != info.panelCols ||
@@ -760,7 +764,7 @@ class _SubHalamanHardwarePanelState extends State<SubHalamanHardwarePanel> {
 
   Future<bool> _konfirmasiGantiPanel() async {
     final info = widget.jws.deviceInfo;
-    if (!info.isLicensed || !_adaPerubahanGeometriPanel(info)) {
+    if (!info.isLicensed || !_adaPerubahanHardwareKritis(info)) {
       return true;
     }
     final res = await showDialog<bool>(
@@ -768,10 +772,11 @@ class _SubHalamanHardwarePanelState extends State<SubHalamanHardwarePanel> {
       builder: (ctx) => AlertDialog(
         title: const Text('Peringatan Cabut Lisensi'),
         content: Text(
-          'Mengubah konfigurasi panel (${info.panelWidth}×${info.panelHeight} ${info.panelCols}×${info.panelRows} → '
+          'Mengganti tipe PCB (${info.pcbConfig} → $_pcbType) atau konfigurasi panel '
+          '(${info.panelWidth}×${info.panelHeight} ${info.panelCols}×${info.panelRows} → '
           '$_panelWidth×$_panelHeight $_panelCols×$_panelRows) akan OTOMATIS mencabut lisensi aktif saat ini '
           'dan menaikkan sesi ke #${info.licEpoch + 1}.\n\n'
-          'Kode aktivasi lama tidak akan pernah bisa dipakai lagi meskipun kembali ke ukuran panel semula.',
+          'Kode aktivasi lama tidak akan pernah bisa dipakai lagi meskipun kembali ke konfigurasi semula.',
         ),
         actions: [
           TextButton(
@@ -790,7 +795,7 @@ class _SubHalamanHardwarePanelState extends State<SubHalamanHardwarePanel> {
 
   Future<void> _saveHardware() async {
     final prevInfo = widget.jws.deviceInfo;
-    final geomDiubah = _adaPerubahanGeometriPanel(prevInfo);
+    final kritisDiubah = _adaPerubahanHardwareKritis(prevInfo);
     final okLanjut = await _konfirmasiGantiPanel();
     if (!okLanjut || !mounted) return;
     try {
@@ -811,9 +816,9 @@ class _SubHalamanHardwarePanelState extends State<SubHalamanHardwarePanel> {
       if (!mounted) return;
       showAppSnackBar(
         context,
-        geomDiubah
-            ? 'Panel disimpan & ESP32 restart untuk TES PANEL. Sambung ulang WiFi lalu aktivasi lisensi.'
-            : 'Tipe PCB disimpan & ESP32 sedang restart. Sambung ulang WiFi lalu ketuk Cek & Sinkronkan.',
+        kritisDiubah
+            ? 'Hardware/panel disimpan & ESP32 restart terkunci (TES PANEL). Sambung ulang WiFi lalu aktivasi lisensi baru.'
+            : 'Pengaturan disimpan & ESP32 sedang restart. Sambung ulang WiFi lalu ketuk Cek & Sinkronkan.',
         isSuccess: true,
       );
       if (Navigator.of(context).canPop()) {
@@ -868,7 +873,7 @@ class _SubHalamanHardwarePanelState extends State<SubHalamanHardwarePanel> {
                         Expanded(
                           child: Text(
                             info.isLicensed
-                                ? 'PERINGATAN LISENSI: Mengganti ukuran/jumlah/scan panel akan otomatis mencabut lisensi aktif (Sesi #${info.licEpoch}). Lisensi lama tidak berlaku lagi walau kembali ke ukuran panel lama.'
+                                ? 'PERINGATAN LISENSI: Mengganti tipe PCB atau ukuran/jumlah/scan panel akan otomatis mencabut lisensi aktif (Sesi #${info.licEpoch}). Lisensi lama tidak berlaku lagi walau kembali ke setelan semula.'
                                 : 'Bagian teknisi/perakit: atur modul panel & jumlah kolom×baris (1×1 s.d. 6×6) lalu simpan agar LED menampilkan batas TES PANEL.',
                             style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
                           ),

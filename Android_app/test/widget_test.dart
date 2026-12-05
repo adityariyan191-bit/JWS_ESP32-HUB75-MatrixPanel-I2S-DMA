@@ -2320,15 +2320,16 @@ void _registerExtraPanelLicenseTests() {
     await tester.pump();
   });
 
-  testWidgets('SubHalamanHardwarePanel menutup sub-halaman saat simpan PCB lalu Cek & Sinkronkan kembali masuk portal',
+  testWidgets('SubHalamanHardwarePanel mencabut lisensi saat ganti tipe PCB lalu Cek & Sinkronkan buka halaman aktivasi',
       (tester) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     final auth = AuthController(prefs);
+    final client = _PanelLicTestClient(licensed: true);
     final jws = JwsController(
       prefs,
       platformBridge: _StubBridge(),
-      jwsClient: _ReaktivitasTestClient(),
+      jwsClient: client,
     );
     await tester.runAsync(() async {
       await auth.init();
@@ -2350,7 +2351,7 @@ void _registerExtraPanelLicenseTests() {
     await tester.pumpAndSettle();
     expect(find.text('Simpan Panel & Restart'), findsOneWidget);
 
-    // Ubah PCB B -> PCB A lalu simpan
+    // Ubah PCB B -> PCB A lalu simpan -> dialog peringatan cabut lisensi wajib muncul
     await tester.tap(find.byType(DropdownButtonFormField<int>).first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('PCB Tipe A (Microten)').last);
@@ -2361,14 +2362,20 @@ void _registerExtraPanelLicenseTests() {
     await tester.ensureVisible(find.text('Simpan Panel & Restart'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Simpan Panel & Restart'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Peringatan Cabut Lisensi'), findsOneWidget);
+    await tester.tap(find.text('Tetap Ubah & Cabut Lisensi'));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
     await tester.pumpAndSettle();
 
-    // Sub-halaman tertutup bersih kembali ke layar WiFi menunggu ESP32 selesai restart
+    // Sub-halaman tertutup, lisensi dicabut, dan kembali ke layar WiFi menunggu ESP32 selesai restart
     expect(find.text('Simpan Panel & Restart'), findsNothing);
+    expect(jws.deviceInfo.isLicensed, isFalse);
+    expect(jws.deviceInfo.licEpoch, 2);
     expect(find.text('Langkah 1: Sambungkan WiFi Perangkat JWS'), findsOneWidget);
 
-    // Setelah ESP32 nyala lagi, ketuk Cek & Sinkronkan langsung masuk Dashboard lagi
+    // Setelah ESP32 nyala lagi sebagai unit terkunci, ketuk Cek & Sinkronkan langsung masuk halaman Aktivasi
     ScaffoldMessenger.of(tester.element(find.byType(Scaffold).first)).clearSnackBars();
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Cek & Sinkronkan'));
@@ -2376,7 +2383,7 @@ void _registerExtraPanelLicenseTests() {
     await tester.tap(find.text('Cek & Sinkronkan'));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
     await tester.pumpAndSettle();
-    expect(find.text('Dashboard'), findsOneWidget);
+    expect(find.text('Langkah 1 (Wajib): Atur & Uji Ukuran Panel LED'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();

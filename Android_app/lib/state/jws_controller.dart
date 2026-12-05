@@ -44,8 +44,8 @@ class JwsController extends ChangeNotifier {
   String? _cachedFirmwareSha256;
   String _panelVerifiedSig = '';
   PortalManifest? _portalManifest;
-  String _appVersion = '1.3.28';
-  int _appVersionCode = 33;
+  String _appVersion = '1.3.29';
+  int _appVersionCode = 34;
   Map<String, String> _savedWifiPasswords = {};
 
   bool _isWifiConnected = false;
@@ -175,8 +175,8 @@ class JwsController extends ChangeNotifier {
     client.port = _port;
 
     final appInfo = await platform.getAppVersionInfo();
-    _appVersion = appInfo['versionName']?.toString() ?? '1.3.28';
-    _appVersionCode = (appInfo['versionCode'] as num?)?.toInt() ?? 33;
+    _appVersion = appInfo['versionName']?.toString() ?? '1.3.29';
+    _appVersionCode = (appInfo['versionCode'] as num?)?.toInt() ?? 34;
 
     final rawWifi = _prefs.getString(_wifiPwKey);
     if (rawWifi != null && rawWifi.isNotEmpty) {
@@ -1003,6 +1003,14 @@ class JwsController extends ChangeNotifier {
                 driver != _deviceInfo.panelDriver ||
                 effChain != _deviceInfo.panelChain));
 
+    final curPcb = _deviceInfo.deviceId.isNotEmpty
+        ? _deviceInfo.pcbConfig
+        : _settings.pcbConfig;
+    final pcbBerubah = pcbConfig != curPcb ||
+        (pcbConfig == 5 &&
+            pins != null &&
+            jsonEncode(pins.toJson()) != jsonEncode(_settings.pins.toJson()));
+
     _setBusy(true);
     try {
       // Hanya kirim /api/settings bila lisensi aktif; endpoint sistem mengizinkan setel panel pra-aktivasi
@@ -1025,7 +1033,7 @@ class JwsController extends ChangeNotifier {
         sysPayload['pins'] = pins.toJson();
       }
       await client.saveSystem(sysPayload);
-      if (geomBerubah) {
+      if (geomBerubah || pcbBerubah) {
         _panelVerifiedSig = '';
         await _prefs.remove(_panelVerifiedKey);
       }
@@ -1044,7 +1052,7 @@ class JwsController extends ChangeNotifier {
         panelDriver: driver,
         panelChain: effChain,
       );
-      final resetLisensi = geomBerubah && _deviceInfo.isLicensed;
+      final resetLisensi = (geomBerubah || pcbBerubah) && _deviceInfo.isLicensed;
       _deviceInfo = _deviceInfo.copyWith(
         pcbConfig: pcbConfig,
         panelWidth: width,

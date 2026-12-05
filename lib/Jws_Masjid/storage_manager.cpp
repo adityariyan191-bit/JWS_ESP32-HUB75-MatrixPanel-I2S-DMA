@@ -1108,6 +1108,8 @@ bool applyJsonSettingsPatch(
   }
 
   // Validasi hardware/pinout terlebih dahulu sebelum memodifikasi konfigurasi apa pun
+  const uint8_t oldPcb = gActivePcbType;
+  const pin_config_t oldPins = ACTIVE_PIN;
   uint8_t nextPcb = gActivePcbType;
   pin_config_t nextPins = ACTIVE_PIN;
   bool hwChanged = false;
@@ -1171,10 +1173,13 @@ bool applyJsonSettingsPatch(
         (cfg_panel_cols != oldPanel[2]) || (cfg_panel_rows != oldPanel[3]) ||
         (cfg_panel_scan != oldPanel[4]) || (cfg_panel_driver != oldPanel[5]) ||
         (cfg_panel_chain != oldPanel[6]);
+    const bool pcbDiubah =
+        (nextPcb != oldPcb) ||
+        (nextPcb == 5 && memcmp(&nextPins, &oldPins, sizeof(pin_config_t)) != 0);
     if (hwChanged) {
       ACTIVE_PIN = nextPins;
       if (persist) {
-        if (panelDiubah) licenseManager.bumpEpochAndRevoke();
+        if (panelDiubah || pcbDiubah) licenseManager.bumpEpochAndRevoke();
         saveHardwareConfig(nextPcb, nextPins, useDefaultPcb);
       } else {
         gActivePcbType = nextPcb;
