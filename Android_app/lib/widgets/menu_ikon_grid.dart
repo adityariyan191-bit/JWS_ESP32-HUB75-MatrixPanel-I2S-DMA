@@ -171,6 +171,7 @@ Future<void> bukaSubHalaman(
   required String judul,
   required Widget Function(BuildContext context) builder,
   Widget? tombolBawah,
+  Listenable? listenable,
 }) {
   return Navigator.of(context).push<void>(
     MaterialPageRoute<void>(
@@ -182,7 +183,14 @@ Future<void> bukaSubHalaman(
             overflow: TextOverflow.ellipsis,
           ),
         ),
-        body: SafeArea(child: builder(subCtx)),
+        body: SafeArea(
+          child: listenable != null
+              ? ListenableBuilder(
+                  listenable: listenable,
+                  builder: (listCtx, _) => builder(listCtx),
+                )
+              : builder(subCtx),
+        ),
         bottomNavigationBar: tombolBawah == null
             ? null
             : SafeArea(

@@ -224,6 +224,7 @@ class _ScheduleCard extends StatelessWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: DropdownButtonFormField<int>(
+                  key: ValueKey('alarm_trk_${title}_${track.clamp(1, 20)}'),
                   initialValue: track.clamp(1, 20),
                   isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Track'),

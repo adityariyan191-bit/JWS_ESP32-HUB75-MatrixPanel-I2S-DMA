@@ -52,9 +52,28 @@ class _SubHalamanIdentitasCloudState extends State<SubHalamanIdentitasCloud> {
   @override
   void initState() {
     super.initState();
+    widget.jws.addListener(_onJwsChanged);
     _masjidCtrl = TextEditingController();
     _cloudUrlCtrl = TextEditingController(text: widget.jws.portalUrl);
     _isiDariPengaturan(widget.jws.settings);
+  }
+
+  void _onJwsChanged() {
+    if (!mounted) return;
+    if (!identical(_lastSynced, widget.jws.settings)) {
+      _isiDariPengaturan(widget.jws.settings);
+      setState(() {});
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant SubHalamanIdentitasCloud oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.jws != widget.jws) {
+      oldWidget.jws.removeListener(_onJwsChanged);
+      widget.jws.addListener(_onJwsChanged);
+      _isiDariPengaturan(widget.jws.settings);
+    }
   }
 
   void _isiDariPengaturan(JwsSettings s) {
@@ -67,6 +86,7 @@ class _SubHalamanIdentitasCloudState extends State<SubHalamanIdentitasCloud> {
 
   @override
   void dispose() {
+    widget.jws.removeListener(_onJwsChanged);
     _masjidCtrl.dispose();
     _cloudUrlCtrl.dispose();
     super.dispose();
@@ -105,9 +125,6 @@ class _SubHalamanIdentitasCloudState extends State<SubHalamanIdentitasCloud> {
     return ListenableBuilder(
       listenable: widget.jws,
       builder: (context, _) {
-        if (!identical(_lastSynced, widget.jws.settings) && widget.jws.isDataLoaded) {
-          _isiDariPengaturan(widget.jws.settings);
-        }
         final devId = widget.jws.deviceInfo.deviceId;
         final previewSsid = devId.isNotEmpty
             ? JwsProtocol.buildDefaultApSsid(
@@ -134,6 +151,7 @@ class _SubHalamanIdentitasCloudState extends State<SubHalamanIdentitasCloud> {
                         TextField(
                           controller: _masjidCtrl,
                           maxLength: 69,
+                          onChanged: (_) => setState(() {}),
                           decoration: const InputDecoration(labelText: 'Nama Masjid / Mushola'),
                         ),
                         if (previewSsid.isNotEmpty) ...[
@@ -200,11 +218,30 @@ class _SubHalamanWifiHotspotRouterState extends State<SubHalamanWifiHotspotRoute
   @override
   void initState() {
     super.initState();
+    widget.jws.addListener(_onWifiJwsChanged);
     _apSsidCtrl = TextEditingController();
     _apPwCtrl = TextEditingController();
     _staSsidCtrl = TextEditingController();
     _staPwCtrl = TextEditingController();
     _isiDariPengaturan(widget.jws.settings);
+  }
+
+  void _onWifiJwsChanged() {
+    if (!mounted) return;
+    if (!identical(_lastSynced, widget.jws.settings)) {
+      _isiDariPengaturan(widget.jws.settings);
+      setState(() {});
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant SubHalamanWifiHotspotRouter oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.jws != widget.jws) {
+      oldWidget.jws.removeListener(_onWifiJwsChanged);
+      widget.jws.addListener(_onWifiJwsChanged);
+      _isiDariPengaturan(widget.jws.settings);
+    }
   }
 
   void _isiDariPengaturan(JwsSettings s) {
@@ -221,6 +258,7 @@ class _SubHalamanWifiHotspotRouterState extends State<SubHalamanWifiHotspotRoute
 
   @override
   void dispose() {
+    widget.jws.removeListener(_onWifiJwsChanged);
     _apSsidCtrl.dispose();
     _apPwCtrl.dispose();
     _staSsidCtrl.dispose();
@@ -267,18 +305,16 @@ class _SubHalamanWifiHotspotRouterState extends State<SubHalamanWifiHotspotRoute
       return;
     }
     try {
-      final res = await widget.jws.client.saveWifiConfig(
+      final res = await widget.jws.saveWifiConfiguration(
         apSsid: apSsid,
         apPassword: apPw,
+        hideSsid: _hideSsid,
         staSsid: staSsid.isNotEmpty ? staSsid : null,
         staPassword: _staPwCtrl.text,
         restartNow: restartNow,
         apSsidAuto: !_apCustomManual,
         apPwAuto: !_apPwCustomManual,
       );
-      if (_hideSsid != widget.jws.settings.hideSsid && !restartNow) {
-        await widget.jws.client.saveSystem({'hide_ssid': _hideSsid ? 1 : 0});
-      }
       if (mounted) {
         final nextMode = res['next_boot_mode']?.toString() ?? (staSsid.isNotEmpty ? 'STA' : 'AP');
         showAppSnackBar(
@@ -301,9 +337,6 @@ class _SubHalamanWifiHotspotRouterState extends State<SubHalamanWifiHotspotRoute
     return ListenableBuilder(
       listenable: widget.jws,
       builder: (context, _) {
-        if (!identical(_lastSynced, widget.jws.settings) && widget.jws.isDataLoaded) {
-          _isiDariPengaturan(widget.jws.settings);
-        }
         final devId = widget.jws.deviceInfo.deviceId;
         final namaRef = widget.jws.settings.messages['n_masjid'] ?? JwsProtocol.defaultMasjidName;
         final autoSsidPreview = devId.isNotEmpty
@@ -425,6 +458,7 @@ class _SubHalamanWifiHotspotRouterState extends State<SubHalamanWifiHotspotRoute
                     ],
                     if (_espNetworks.isNotEmpty) ...[
                       DropdownButtonFormField<String>(
+                        key: ValueKey('esp_sta_${_staSsidCtrl.text}_${_espNetworks.length}'),
                         initialValue:
                             _espNetworks.where((n) => n.ssid == _staSsidCtrl.text).length == 1
                                 ? _staSsidCtrl.text
@@ -451,6 +485,7 @@ class _SubHalamanWifiHotspotRouterState extends State<SubHalamanWifiHotspotRoute
                     TextField(
                       controller: _staSsidCtrl,
                       maxLength: 32,
+                      onChanged: (_) => setState(() {}),
                       decoration: const InputDecoration(labelText: 'SSID Router WiFi (Mode STA)'),
                     ),
                     const SizedBox(height: 8),
@@ -790,7 +825,7 @@ class _SubHalamanHardwarePanelState extends State<SubHalamanHardwarePanel> {
     return ListenableBuilder(
       listenable: widget.jws,
       builder: (context, _) {
-        if (!identical(_lastSynced, widget.jws.settings) && widget.jws.isDataLoaded) {
+        if (!identical(_lastSynced, widget.jws.settings)) {
           _isiDariPengaturan(widget.jws.settings);
         }
         final status = context.statusColors;
@@ -848,6 +883,7 @@ class _SubHalamanHardwarePanelState extends State<SubHalamanHardwarePanel> {
                           onChanged: (v) => setState(() => _buzzer = v),
                         ),
                         DropdownButtonFormField<int>(
+                          key: ValueKey('hw_pcb_$_pcbType'),
                           initialValue: _pcbType,
                           isExpanded: true,
                           decoration: const InputDecoration(labelText: 'Tipe PCB & Pinout GPIO'),

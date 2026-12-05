@@ -15,7 +15,8 @@ description: >-
    - Terapkan penjagaan ganda pada `FirmwarePage`, `AccountManagerPage`, dan `SistemPage`.
    - Selalu periksa `mounted` / `context.mounted` setelah `await` dan panggil `dispose()` pada timer maupun controller.
    - Tulis seluruh komentar, docstring, teks antarmuka pengguna, serta nama tes dalam Bahasa Indonesia (`.agents/rules/05-bahasa-indonesia-wajib.md`).
-3. **Pemeriksaan Responsif & Anti-Overflow**:
+3. **Reaktivitas, Pemeriksaan Responsif & Anti-Overflow**:
+   - Patuhi `.agents/rules/08-reaktivitas-state-ui.md`: semua halaman, kartu, dialog, dan sub-halaman (`bukaSubHalaman`) wajib memakai `ListenableBuilder` sendiri, aksi cepat melakukan pembaruan optimistik + rollback di `JwsController`, dan `DropdownButtonFormField` memakai `ValueKey` dinamis.
    - Gunakan `LayoutBuilder`, `Wrap`, `Flexible`, dan `SingleChildScrollView` agar bebas galat `RenderFlex overflow` pada layar HP kompak (`360x780`) hingga tablet/lanskap (`1024x768`).
    - Pastikan pengujian widget memverifikasi semua halaman pada ukuran layar kecil maupun besar.
 4. **Analisis Statis & Pengujian**:

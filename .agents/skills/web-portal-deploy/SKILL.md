@@ -19,8 +19,8 @@ description: >-
    npm run check:sync
    npm run bundle
    ```
-3. **Audit UI Layar Penuh Responsif**:
-   - Wajib terapkan `.agents/rules/04-responsive-ui-and-viewport.md` dan `.agents/skills/responsive-ui-audit/SKILL.md`.
+3. **Audit UI Layar Penuh & Reaktivitas State**:
+   - Wajib terapkan `.agents/rules/04-responsive-ui-and-viewport.md`, `.agents/rules/08-reaktivitas-state-ui.md` (refresh state usai mutasi, hindari refetch saat opsi lokal berubah, loading/retry eksplisit), serta `.agents/skills/responsive-ui-audit/SKILL.md`.
    - Uji di peramban headless untuk ukuran HP (`360x800`), Tablet (`768x1024`), Laptop (`1366x768`), dan Desktop (`1920x1080`): nol scroll horizontal, tinggi penuh `100dvh`, dan nol elemen bertumpuk.
 4. **Verifikasi Bundel Build-Only**:
    - Periksa `web_app/deploy-bundle/` — wajib hanya berisi berkas hasil kompilasi `dist/` JS/CSS/HTML, `package.json`, `ecosystem.config.cjs`, serta `nginx/` (dilarang menyertakan sumber mentah `.ts`/`.tsx`).

@@ -10,6 +10,7 @@ interface Props {
   initialModules: JwsModuleAddon[];
   onRefresh: () => Promise<void>;
   onToast: (pesan: string) => void;
+  onError?: (pesan: string) => void;
 }
 
 export function PanelHarga({
@@ -18,9 +19,11 @@ export function PanelHarga({
   initialModules,
   onRefresh,
   onToast,
+  onError,
 }: Props) {
   const [packages, setPackages] = useState<JwsPackageItem[]>(initialPackages);
   const [modules, setModules] = useState<JwsModuleAddon[]>(initialModules);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     setPackages(initialPackages);
@@ -34,10 +37,19 @@ export function PanelHarga({
         <button
           type="button"
           className="btn btn-primary"
+          disabled={busy}
           onClick={async () => {
-            await portalApi.savePricing(token, packages, modules);
-            onToast('Harga paket dan modul diperbarui');
-            await onRefresh();
+            setBusy(true);
+            onError?.('');
+            try {
+              await portalApi.savePricing(token, packages, modules);
+              onToast('Harga paket dan modul diperbarui');
+              await onRefresh();
+            } catch (err) {
+              onError?.(err instanceof Error ? err.message : 'Gagal menyimpan daftar harga');
+            } finally {
+              setBusy(false);
+            }
           }}
         >
           <Save size={16} /> Simpan Semua Harga

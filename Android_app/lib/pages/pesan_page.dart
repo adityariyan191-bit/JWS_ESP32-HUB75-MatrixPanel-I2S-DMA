@@ -43,6 +43,7 @@ class _PesanPageState extends State<PesanPage> {
   @override
   void initState() {
     super.initState();
+    widget.jws.addListener(_onJwsChanged);
     _selectedIdx = _indexForSlotKey(widget.initialSlotKey) ?? 0;
     _ctrls = MessageSlotDef.firmwareSlots
         .map((s) => TextEditingController(text: widget.jws.settings.messages[s.jsonKey] ?? ''))
@@ -53,9 +54,21 @@ class _PesanPageState extends State<PesanPage> {
     _lastSynced = widget.jws.settings;
   }
 
+  void _onJwsChanged() {
+    if (!mounted) return;
+    if (!identical(_lastSynced, widget.jws.settings)) {
+      _reloadFromController();
+    }
+  }
+
   @override
   void didUpdateWidget(covariant PesanPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.jws != widget.jws) {
+      oldWidget.jws.removeListener(_onJwsChanged);
+      widget.jws.addListener(_onJwsChanged);
+      _reloadFromController();
+    }
     if (widget.focusSeq != oldWidget.focusSeq || widget.initialSlotKey != oldWidget.initialSlotKey) {
       final idx = _indexForSlotKey(widget.initialSlotKey);
       if (idx != null && idx != _selectedIdx) {
@@ -77,6 +90,7 @@ class _PesanPageState extends State<PesanPage> {
 
   @override
   void dispose() {
+    widget.jws.removeListener(_onJwsChanged);
     for (final c in _ctrls) {
       c.dispose();
     }
@@ -105,14 +119,6 @@ class _PesanPageState extends State<PesanPage> {
     return ListenableBuilder(
       listenable: widget.jws,
       builder: (context, _) {
-        if (!identical(_lastSynced, widget.jws.settings) && widget.jws.isDataLoaded) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted && !identical(_lastSynced, widget.jws.settings)) {
-              _reloadFromController();
-            }
-          });
-        }
-
         final slot = MessageSlotDef.firmwareSlots[_selectedIdx];
         final jumatIdx = MessageSlotDef.firmwareSlots.indexWhere((s) => s.jsonKey == 'teks_jumat');
         final upcomingJumat = PrayerCalculator.nextJumatInfo(

@@ -78,6 +78,9 @@ export function AdminTab({
     setSection(next);
   };
   const [toast, setToast] = useState<string>('');
+  const [errToast, setErrToast] = useState<string>('');
+  const [busyAction, setBusyAction] = useState<boolean>(false);
+  const [domainLoadErr, setDomainLoadErr] = useState<string>('');
 
   // State unggah & tinjauan rilis
   const [allFirmwares, setAllFirmwares] = useState<Array<FirmwareRelease & { downloadUrl: string }>>([]);
@@ -108,6 +111,7 @@ export function AdminTab({
   const loadAdminData = useCallback(async () => {
     if (!token || user?.role !== 'SUPER_ADMIN') return;
     try {
+      setDomainLoadErr('');
       const [d, dev, ord, fws, usrs, lics] = await Promise.all([
         portalApi.getDomain(token),
         portalApi.getDevices(token),
@@ -123,8 +127,10 @@ export function AdminTab({
       setAllFirmwares(fws.firmwares);
       setUsers(usrs.users);
       setLicenses(lics.licenses);
-    } catch {
-      // Kesalahan ditangani di tingkat pemanggilan aksi
+    } catch (err) {
+      const pesan = err instanceof Error ? err.message : 'Gagal memuat data admin';
+      setDomainLoadErr(pesan);
+      setErrToast(pesan);
     }
   }, [token, user]);
 
@@ -183,36 +189,53 @@ export function AdminTab({
 
   const uploadFw = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!fwFile) return;
-    const fd = new FormData();
-    fd.append('version', fwVersion);
-    fd.append('versionCode', fwVersionCode);
-    fd.append('minLicensedTier', fwTier);
-    fd.append('channel', fwChannel);
-    fd.append('pcbType', fwPcb);
-    fd.append('minAppVersion', fwMinApp);
-    fd.append('changelog', fwLog);
-    fd.append('file', fwFile);
-    await portalApi.uploadFirmware(token, fd);
-    setFwFile(null);
-    setToast('Firmware OTA diterbitkan (PUBLISHED)');
-    await loadAdminData();
-    await onRefresh();
+    if (!fwFile || busyAction) return;
+    setBusyAction(true);
+    setToast('');
+    setErrToast('');
+    try {
+      const fd = new FormData();
+      fd.append('version', fwVersion);
+      fd.append('versionCode', fwVersionCode);
+      fd.append('minLicensedTier', fwTier);
+      fd.append('channel', fwChannel);
+      fd.append('pcbType', fwPcb);
+      fd.append('minAppVersion', fwMinApp);
+      fd.append('changelog', fwLog);
+      fd.append('file', fwFile);
+      await portalApi.uploadFirmware(token, fd);
+      setFwFile(null);
+      setToast('Firmware OTA diterbitkan (PUBLISHED)');
+      await Promise.all([loadAdminData(), onRefresh()]);
+    } catch (err) {
+      setErrToast(err instanceof Error ? err.message : 'Gagal menerbitkan firmware');
+    } finally {
+      setBusyAction(false);
+    }
   };
 
   const uploadApk = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!apkFile) return;
-    const fd = new FormData();
-    fd.append('versionName', apkVerName);
-    fd.append('versionCode', apkVerCode);
-    fd.append('minFirmwareVersion', apkMinFw);
-    fd.append('changelog', apkLog);
-    fd.append('file', apkFile);
-    await portalApi.uploadApp(token, fd);
-    setApkFile(null);
-    setToast('APK Android berhasil diunggah');
-    await onRefresh();
+    if (!apkFile || busyAction) return;
+    setBusyAction(true);
+    setToast('');
+    setErrToast('');
+    try {
+      const fd = new FormData();
+      fd.append('versionName', apkVerName);
+      fd.append('versionCode', apkVerCode);
+      fd.append('minFirmwareVersion', apkMinFw);
+      fd.append('changelog', apkLog);
+      fd.append('file', apkFile);
+      await portalApi.uploadApp(token, fd);
+      setApkFile(null);
+      setToast('APK Android berhasil diunggah');
+      await onRefresh();
+    } catch (err) {
+      setErrToast(err instanceof Error ? err.message : 'Gagal mengunggah APK');
+    } finally {
+      setBusyAction(false);
+    }
   };
 
   return (
@@ -263,6 +286,11 @@ export function AdminTab({
       {toast && (
         <div className="alert" style={{ color: 'var(--success)' }}>
           {toast}
+        </div>
+      )}
+      {errToast && (
+        <div className="alert" style={{ color: 'var(--danger)' }}>
+          {errToast}
         </div>
       )}
 
@@ -324,7 +352,7 @@ export function AdminTab({
                 <label>File Biner ESP32 (.bin — otomatis dienkripsi .jwspkg)</label>
                 <input className="input" type="file" accept=".bin" onChange={(e) => setFwFile(e.target.files?.[0] || null)} required />
               </div>
-              <button type="submit" className="btn btn-primary" disabled={!fwFile}>
+              <button type="submit" className="btn btn-primary" disabled={!fwFile || busyAction}>
                 <Upload size={16} /> Terbitkan Langsung (PUBLISHED)
               </button>
             </form>
@@ -376,11 +404,19 @@ export function AdminTab({
                       <button
                         type="button"
                         className="btn btn-primary"
+                        disabled={busyAction}
                         onClick={async () => {
-                          await portalApi.updateFirmwareStatus(token, fw.id, 'PUBLISHED');
-                          setToast(`${fw.version} disetujui menjadi PUBLISHED`);
-                          await loadAdminData();
-                          await onRefresh();
+                          setBusyAction(true);
+                          setErrToast('');
+                          try {
+                            await portalApi.updateFirmwareStatus(token, fw.id, 'PUBLISHED');
+                            setToast(`${fw.version} disetujui menjadi PUBLISHED`);
+                            await Promise.all([loadAdminData(), onRefresh()]);
+                          } catch (err) {
+                            setErrToast(err instanceof Error ? err.message : 'Gagal approve firmware');
+                          } finally {
+                            setBusyAction(false);
+                          }
                         }}
                       >
                         <CheckCircle2 size={15} /> Approve &amp; Publish
@@ -390,10 +426,19 @@ export function AdminTab({
                       <button
                         type="button"
                         className="btn"
+                        disabled={busyAction}
                         onClick={async () => {
-                          await portalApi.updateFirmwareStatus(token, fw.id, 'DEPRECATED');
-                          await loadAdminData();
-                          await onRefresh();
+                          setBusyAction(true);
+                          setErrToast('');
+                          try {
+                            await portalApi.updateFirmwareStatus(token, fw.id, 'DEPRECATED');
+                            setToast(`${fw.version} diarsipkan (DEPRECATED)`);
+                            await Promise.all([loadAdminData(), onRefresh()]);
+                          } catch (err) {
+                            setErrToast(err instanceof Error ? err.message : 'Gagal mengarsipkan firmware');
+                          } finally {
+                            setBusyAction(false);
+                          }
                         }}
                       >
                         Arsipkan (DEPRECATED)
@@ -402,10 +447,19 @@ export function AdminTab({
                     <button
                       type="button"
                       className="btn btn-danger"
+                      disabled={busyAction}
                       onClick={async () => {
-                        await portalApi.deleteFirmware(token, fw.id);
-                        await loadAdminData();
-                        await onRefresh();
+                        setBusyAction(true);
+                        setErrToast('');
+                        try {
+                          await portalApi.deleteFirmware(token, fw.id);
+                          setToast(`${fw.version} dihapus`);
+                          await Promise.all([loadAdminData(), onRefresh()]);
+                        } catch (err) {
+                          setErrToast(err instanceof Error ? err.message : 'Gagal menghapus firmware');
+                        } finally {
+                          setBusyAction(false);
+                        }
                       }}
                     >
                       <Trash2 size={15} />
@@ -441,7 +495,7 @@ export function AdminTab({
                 <label>File APK (.apk)</label>
                 <input className="input" type="file" accept=".apk" onChange={(e) => setApkFile(e.target.files?.[0] || null)} required />
               </div>
-              <button type="submit" className="btn btn-primary" disabled={!apkFile}>
+              <button type="submit" className="btn btn-primary" disabled={!apkFile || busyAction}>
                 <Upload size={16} /> Terbitkan APK Android
               </button>
             </form>
@@ -458,9 +512,19 @@ export function AdminTab({
                   <button
                     type="button"
                     className="btn btn-danger"
+                    disabled={busyAction}
                     onClick={async () => {
-                      await portalApi.deleteApp(token, app.id);
-                      await onRefresh();
+                      setBusyAction(true);
+                      setErrToast('');
+                      try {
+                        await portalApi.deleteApp(token, app.id);
+                        setToast(`APK v${app.versionName} dihapus`);
+                        await onRefresh();
+                      } catch (err) {
+                        setErrToast(err instanceof Error ? err.message : 'Gagal menghapus APK');
+                      } finally {
+                        setBusyAction(false);
+                      }
                     }}
                   >
                     <Trash2 size={15} />
@@ -480,6 +544,7 @@ export function AdminTab({
           licenses={licenses}
           onReload={loadAdminData}
           onToast={setToast}
+          onError={setErrToast}
         />
       )}
 
@@ -490,21 +555,31 @@ export function AdminTab({
           initialModules={manifest.catalog.modules}
           onRefresh={onRefresh}
           onToast={setToast}
+          onError={setErrToast}
         />
       )}
 
-      {section === 'domain' && domainCfg && (
-        <PanelDomain
-          token={token}
-          domainCfg={domainCfg}
-          nginxConfig={nginxConfig}
-          onUpdateDomain={(d, ng) => {
-            setDomainCfg(d);
-            if (ng !== undefined) setNginxConfig(ng);
-          }}
-          onToast={setToast}
-        />
-      )}
+      {section === 'domain' &&
+        (domainCfg ? (
+          <PanelDomain
+            token={token}
+            domainCfg={domainCfg}
+            nginxConfig={nginxConfig}
+            onUpdateDomain={(d, ng) => {
+              setDomainCfg(d);
+              if (ng !== undefined) setNginxConfig(ng);
+            }}
+            onToast={setToast}
+            onError={setErrToast}
+          />
+        ) : (
+          <div className="card row between">
+            <span>{domainLoadErr || 'Memuat konfigurasi domain & Cloudflare...'}</span>
+            <button type="button" className="btn btn-primary" onClick={() => void loadAdminData()}>
+              Muat Ulang
+            </button>
+          </div>
+        ))}
 
       {section === 'fleet' && (
         <PanelArmada
@@ -515,6 +590,7 @@ export function AdminTab({
           onUpdateDevices={setDevices}
           onUpdateOrders={setOrders}
           onToast={setToast}
+          onError={setErrToast}
         />
       )}
     </div>

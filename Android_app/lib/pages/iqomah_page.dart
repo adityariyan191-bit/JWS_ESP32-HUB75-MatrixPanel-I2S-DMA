@@ -62,7 +62,7 @@ class _IqomahPageState extends State<IqomahPage> {
     return ListenableBuilder(
       listenable: widget.jws,
       builder: (context, _) {
-        if (!identical(_lastSynced, widget.jws.settings) && widget.jws.isDataLoaded) {
+        if (!identical(_lastSynced, widget.jws.settings)) {
           _loadFromSettings(widget.jws.settings);
         }
 

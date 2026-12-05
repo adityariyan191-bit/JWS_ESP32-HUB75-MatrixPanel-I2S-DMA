@@ -18,9 +18,11 @@ interface Props {
   licenses: DeviceLicense[];
   onReload: () => Promise<void>;
   onToast: (pesan: string) => void;
+  onError?: (pesan: string) => void;
 }
 
-export function PanelAkses({ token, currentUserId, users, licenses, onReload, onToast }: Props) {
+export function PanelAkses({ token, currentUserId, users, licenses, onReload, onToast, onError }: Props) {
+  const [busy, setBusy] = useState(false);
   const [newUserName, setNewUserName] = useState('');
   const [newUserEmail, setNewUserEmail] = useState('');
   const [newUserPw, setNewUserPw] = useState('');
@@ -45,18 +47,27 @@ export function PanelAkses({ token, currentUserId, users, licenses, onReload, on
           className="stack"
           onSubmit={async (e) => {
             e.preventDefault();
-            await portalApi.createUser(token, {
-              name: newUserName,
-              email: newUserEmail,
-              password: newUserPw,
-              role: newUserRole,
-              licenseQuota: Number.parseInt(newUserQuota, 10) || 3,
-            });
-            setNewUserName('');
-            setNewUserEmail('');
-            setNewUserPw('');
-            onToast('Akun baru berhasil dibuat');
-            await onReload();
+            if (busy) return;
+            setBusy(true);
+            onError?.('');
+            try {
+              await portalApi.createUser(token, {
+                name: newUserName,
+                email: newUserEmail,
+                password: newUserPw,
+                role: newUserRole,
+                licenseQuota: Number.parseInt(newUserQuota, 10) || 3,
+              });
+              setNewUserName('');
+              setNewUserEmail('');
+              setNewUserPw('');
+              onToast('Akun baru berhasil dibuat');
+              await onReload();
+            } catch (err) {
+              onError?.(err instanceof Error ? err.message : 'Gagal membuat akun baru');
+            } finally {
+              setBusy(false);
+            }
           }}
         >
           <div className="grid-2">
@@ -115,7 +126,7 @@ export function PanelAkses({ token, currentUserId, users, licenses, onReload, on
               />
             </div>
           </div>
-          <button type="submit" className="btn btn-primary">
+          <button type="submit" className="btn btn-primary" disabled={busy}>
             <Plus size={16} /> Tambah User
           </button>
         </form>
@@ -152,12 +163,20 @@ export function PanelAkses({ token, currentUserId, users, licenses, onReload, on
                     <button
                       type="button"
                       className="btn"
-                      disabled={u.licenseQuota <= 0}
+                      disabled={busy || u.licenseQuota <= 0}
                       onClick={async () => {
-                        await portalApi.updateUser(token, u.id, {
-                          licenseQuota: Math.max(0, u.licenseQuota - 1),
-                        });
-                        await onReload();
+                        setBusy(true);
+                        onError?.('');
+                        try {
+                          await portalApi.updateUser(token, u.id, {
+                            licenseQuota: Math.max(0, u.licenseQuota - 1),
+                          });
+                          await onReload();
+                        } catch (err) {
+                          onError?.(err instanceof Error ? err.message : 'Gagal mengurangi kuota');
+                        } finally {
+                          setBusy(false);
+                        }
                       }}
                     >
                       -1 Kuota
@@ -165,11 +184,20 @@ export function PanelAkses({ token, currentUserId, users, licenses, onReload, on
                     <button
                       type="button"
                       className="btn btn-primary"
+                      disabled={busy}
                       onClick={async () => {
-                        await portalApi.updateUser(token, u.id, {
-                          licenseQuota: u.licenseQuota + 1,
-                        });
-                        await onReload();
+                        setBusy(true);
+                        onError?.('');
+                        try {
+                          await portalApi.updateUser(token, u.id, {
+                            licenseQuota: u.licenseQuota + 1,
+                          });
+                          await onReload();
+                        } catch (err) {
+                          onError?.(err instanceof Error ? err.message : 'Gagal menambah kuota');
+                        } finally {
+                          setBusy(false);
+                        }
                       }}
                     >
                       +1 Kuota
@@ -177,7 +205,7 @@ export function PanelAkses({ token, currentUserId, users, licenses, onReload, on
                     <button
                       type="button"
                       className={`btn ${isDisabled ? 'btn-primary' : 'btn-danger'}`}
-                      disabled={isProtected}
+                      disabled={busy || isProtected}
                       title={
                         isProtected
                           ? 'Akun Super Admin utama / sedang login tidak dapat dimatikan'
@@ -186,6 +214,8 @@ export function PanelAkses({ token, currentUserId, users, licenses, onReload, on
                             : 'Matikan user agar tidak dapat login'
                       }
                       onClick={async () => {
+                        setBusy(true);
+                        onError?.('');
                         try {
                           await portalApi.updateUser(token, u.id, { disabled: !isDisabled });
                           onToast(
@@ -195,7 +225,9 @@ export function PanelAkses({ token, currentUserId, users, licenses, onReload, on
                           );
                           await onReload();
                         } catch (err) {
-                          onToast(err instanceof Error ? err.message : 'Gagal mengubah status akun');
+                          onError?.(err instanceof Error ? err.message : 'Gagal mengubah status akun');
+                        } finally {
+                          setBusy(false);
                         }
                       }}
                     >
@@ -219,21 +251,30 @@ export function PanelAkses({ token, currentUserId, users, licenses, onReload, on
           className="stack"
           onSubmit={async (e) => {
             e.preventDefault();
-            const res = await portalApi.overrideLicense(token, {
-              deviceId: ovDevId,
-              deviceName: ovDevName || `JWS ${ovDevId}`,
-              tier: ovTier,
-              ownerEmail: ovOwnerEmail || undefined,
-              panelWidth: Number.parseInt(ovPanelW, 10) || 64,
-              panelHeight: Number.parseInt(ovPanelH, 10) || 32,
-              panelCols: Number.parseInt(ovPanelCols, 10) || 2,
-              panelRows: Number.parseInt(ovPanelRows, 10) || 1,
-              licenseEpoch: Number.parseInt(ovEpoch, 10) || 1,
-            });
-            setOvDevId('');
-            setOvDevName('');
-            onToast(`Kode aktivasi ${res.license.deviceId}: ${res.license.activationCode}`);
-            await onReload();
+            if (busy) return;
+            setBusy(true);
+            onError?.('');
+            try {
+              const res = await portalApi.overrideLicense(token, {
+                deviceId: ovDevId,
+                deviceName: ovDevName || `JWS ${ovDevId}`,
+                tier: ovTier,
+                ownerEmail: ovOwnerEmail || undefined,
+                panelWidth: Number.parseInt(ovPanelW, 10) || 64,
+                panelHeight: Number.parseInt(ovPanelH, 10) || 32,
+                panelCols: Number.parseInt(ovPanelCols, 10) || 2,
+                panelRows: Number.parseInt(ovPanelRows, 10) || 1,
+                licenseEpoch: Number.parseInt(ovEpoch, 10) || 1,
+              });
+              setOvDevId('');
+              setOvDevName('');
+              onToast(`Kode aktivasi ${res.license.deviceId}: ${res.license.activationCode}`);
+              await onReload();
+            } catch (err) {
+              onError?.(err instanceof Error ? err.message : 'Gagal membuat lisensi override');
+            } finally {
+              setBusy(false);
+            }
           }}
         >
           <div className="grid-2">
@@ -365,7 +406,7 @@ export function PanelAkses({ token, currentUserId, users, licenses, onReload, on
               />
             </div>
           </div>
-          <button type="submit" className="btn btn-primary">
+          <button type="submit" className="btn btn-primary" disabled={busy}>
             <KeyRound size={16} /> Generate Kode Aktivasi (Admin Override)
           </button>
         </form>
@@ -395,9 +436,23 @@ export function PanelAkses({ token, currentUserId, users, licenses, onReload, on
               <button
                 type="button"
                 className={`btn ${lic.revoked ? 'btn-primary' : 'btn-danger'}`}
+                disabled={busy}
                 onClick={async () => {
-                  await portalApi.revokeLicense(token, lic.deviceId, !lic.revoked, lic.activationCode);
-                  await onReload();
+                  setBusy(true);
+                  onError?.('');
+                  try {
+                    await portalApi.revokeLicense(token, lic.deviceId, !lic.revoked, lic.activationCode);
+                    onToast(
+                      lic.revoked
+                        ? `Lisensi ${lic.deviceId} diaktifkan kembali`
+                        : `Lisensi ${lic.deviceId} dicabut`,
+                    );
+                    await onReload();
+                  } catch (err) {
+                    onError?.(err instanceof Error ? err.message : 'Gagal mengubah status lisensi');
+                  } finally {
+                    setBusy(false);
+                  }
                 }}
               >
                 {lic.revoked ? 'Aktifkan Kembali' : 'Cabut Lisensi (Revoke)'}

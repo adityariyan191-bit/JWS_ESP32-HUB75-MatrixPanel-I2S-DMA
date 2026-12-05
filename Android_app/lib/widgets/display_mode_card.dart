@@ -37,14 +37,29 @@ class _DisplayModeSelectorCardState extends State<DisplayModeSelectorCard> {
   @override
   void initState() {
     super.initState();
+    widget.jws.addListener(_onJwsChanged);
     final cur = widget.jws.settings.displayMode.clamp(0, 11);
     if (cur != 5) _lastManualMode = cur;
     _sinkronInputJeda(widget.jws.settings.autoModeCycleSeconds);
   }
 
+  void _onJwsChanged() {
+    if (!mounted) return;
+    final cur = widget.jws.settings.displayMode.clamp(0, 11);
+    if (cur != 5) _lastManualMode = cur;
+    final autoSec = widget.jws.settings.autoModeCycleSeconds;
+    if (autoSec != _lastSyncedAutoSec) {
+      setState(() => _sinkronInputJeda(autoSec));
+    }
+  }
+
   @override
   void didUpdateWidget(covariant DisplayModeSelectorCard oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.jws != widget.jws) {
+      oldWidget.jws.removeListener(_onJwsChanged);
+      widget.jws.addListener(_onJwsChanged);
+    }
     final cur = widget.jws.settings.displayMode.clamp(0, 11);
     if (cur != 5) _lastManualMode = cur;
     final autoSec = widget.jws.settings.autoModeCycleSeconds;
@@ -55,6 +70,7 @@ class _DisplayModeSelectorCardState extends State<DisplayModeSelectorCard> {
 
   @override
   void dispose() {
+    widget.jws.removeListener(_onJwsChanged);
     _jedaController.dispose();
     super.dispose();
   }
@@ -203,19 +219,23 @@ class _DisplayModeSelectorCardState extends State<DisplayModeSelectorCard> {
 
   @override
   Widget build(BuildContext context) {
-    final jws = widget.jws;
-    final activeId = jws.settings.displayMode.clamp(0, 11);
-    final isAuto = activeId == 5;
-    final activeOpt = JwsDisplayModeOption.presets.where((o) => o.id == activeId).firstOrNull ??
-        JwsDisplayModeOption.presets.first;
-    final manualPresets = JwsDisplayModeOption.presets.where((o) => o.id != 5);
-    final masjidName = jws.settings.messages['n_masjid']?.trim().isNotEmpty == true
-        ? jws.settings.messages['n_masjid']!.trim()
-        : 'MASJID AL-JANNAH';
-    final panelStripOtomatis = jws.settings.totalHeightPx <= 20;
-    final pratinjauStrip16 = _overrideStrip16 ?? panelStripOtomatis;
+    // Bungkus dengan ListenableBuilder agar kartu selalu reaktif meski dibuka lewat bukaSubHalaman
+    return ListenableBuilder(
+      listenable: widget.jws,
+      builder: (context, _) {
+        final jws = widget.jws;
+        final activeId = jws.settings.displayMode.clamp(0, 11);
+        final isAuto = activeId == 5;
+        final activeOpt = JwsDisplayModeOption.presets.where((o) => o.id == activeId).firstOrNull ??
+            JwsDisplayModeOption.presets.first;
+        final manualPresets = JwsDisplayModeOption.presets.where((o) => o.id != 5);
+        final masjidName = jws.settings.messages['n_masjid']?.trim().isNotEmpty == true
+            ? jws.settings.messages['n_masjid']!.trim()
+            : 'MASJID AL-JANNAH';
+        final panelStripOtomatis = jws.settings.totalHeightPx <= 20;
+        final pratinjauStrip16 = _overrideStrip16 ?? panelStripOtomatis;
 
-    return SectionCard(
+        return SectionCard(
       title: 'Mode Tampilan Panel LED',
       subtitle: 'Ganti tata letak panel LED secara instan tanpa restart',
       trailing: StatusPill(
@@ -520,6 +540,8 @@ class _DisplayModeSelectorCardState extends State<DisplayModeSelectorCard> {
           ],
         ],
       ),
+    );
+      },
     );
   }
 

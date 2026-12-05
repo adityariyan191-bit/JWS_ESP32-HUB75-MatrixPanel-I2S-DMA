@@ -13,6 +13,7 @@ Panduan langkah demi langkah bagi agen AI saat menyunting `web_app/` (`shared`, 
   - `/api/public/device/sync`: kembalikan `pendingConfig` **sekaligus** objek `license` agar ESP32 cukup 1 kali handshake HTTPS per siklus.
   - Cache statis produksi: `/assets/*` memakai `maxAge: '7d', immutable: true`, sedangkan `index.html` memakai `Cache-Control: no-cache`.
 - `web_app/frontend/` (`@jws/frontend`): React 19 + Vite SPA:
+  - Patuhi `.agents/rules/08-reaktivitas-state-ui.md`: seluruh mutasi data memakai `try/catch/finally` + state `busy`, langsung segarkan data lokal/`manifest`, jangan memicu ulang fetch API saat opsi dropdown lokal berubah, dan tampilkan indikator muat/ulangi saat data belum tersedia.
   - Gunakan `React.lazy` + `<Suspense>` di `App.tsx` untuk tab sekunder (`PortalWorkspaceTab`, `AdminTab`, `PricingTab`, `SyncTab`).
   - Topbar (`App.tsx` + `styles.css`): susunan SaaS 3 zona (`brand` kiri, rel pill `.nav-cluster` 4 menu halaman di tengah, aksi interaktif `Masuk` / `Daftar` CTA / menu profil `.account-popover` & riwayat akun `jws_saved_accounts` di kanan) + `.mobile-drawer` responsif di `<= 1040px`.
   - Pecah panel kompleks Admin Studio ke `components/admin/` (`PanelAkses.tsx`, `PanelHarga.tsx`, `PanelDomain.tsx`, `PanelArmada.tsx`).

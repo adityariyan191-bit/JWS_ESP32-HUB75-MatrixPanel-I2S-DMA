@@ -194,12 +194,54 @@ class _SubHalamanGayaTeksState extends State<SubHalamanGayaTeks> {
   ];
 
   late MessageStyle _style;
+  late String _teksDraft;
+  JwsSettings? _lastSynced;
+  bool _dirty = false;
   int _previewReplayKey = 0;
 
   @override
   void initState() {
     super.initState();
     _style = widget.gayaAwal;
+    _teksDraft = widget.teksSaatIni;
+    _lastSynced = widget.jws.settings;
+    widget.jws.addListener(_onJwsChanged);
+  }
+
+  void _onJwsChanged() {
+    if (!mounted) return;
+    if (!identical(_lastSynced, widget.jws.settings)) {
+      _lastSynced = widget.jws.settings;
+      if (!_dirty) {
+        setState(() {
+          _style = widget.jws.settings.messageStyles[widget.slot.jsonKey] ?? _style;
+          final msg = widget.jws.settings.messages[widget.slot.jsonKey];
+          if (msg != null && msg.isNotEmpty) _teksDraft = msg;
+        });
+      }
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant SubHalamanGayaTeks oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.jws != widget.jws) {
+      oldWidget.jws.removeListener(_onJwsChanged);
+      widget.jws.addListener(_onJwsChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.jws.removeListener(_onJwsChanged);
+    super.dispose();
+  }
+
+  void _ubahStyle(MessageStyle next) {
+    setState(() {
+      _dirty = true;
+      _style = next;
+    });
   }
 
   Widget _sliderRgb(String label, int value, Color activeColor, ValueChanged<int> onChanged) {
@@ -227,8 +269,8 @@ class _SubHalamanGayaTeksState extends State<SubHalamanGayaTeks> {
   }
 
   Future<void> _simpanDanKirim() async {
-    final teks = widget.teksSaatIni.trim().isNotEmpty
-        ? widget.teksSaatIni.trim()
+    final teks = _teksDraft.trim().isNotEmpty
+        ? _teksDraft.trim()
         : (widget.jws.settings.messages[widget.slot.jsonKey] ?? '');
     if (teks.isEmpty) {
       showAppSnackBar(
@@ -241,6 +283,7 @@ class _SubHalamanGayaTeksState extends State<SubHalamanGayaTeks> {
     try {
       await widget.jws.saveMessageSlot(widget.slot, teks, _style);
       if (mounted) {
+        setState(() => _dirty = false);
         showAppSnackBar(
           context,
           'Gaya & animasi ${widget.slot.label} dikirim ke panel',
@@ -254,15 +297,18 @@ class _SubHalamanGayaTeksState extends State<SubHalamanGayaTeks> {
 
   @override
   Widget build(BuildContext context) {
-    final hue = HSVColor.fromColor(_style.color).hue;
-    final rVal = (((_style.color565 >> 11) & 0x1F) * 255 / 31).round();
-    final gVal = (((_style.color565 >> 5) & 0x3F) * 255 / 63).round();
-    final bVal = ((_style.color565 & 0x1F) * 255 / 31).round();
-    final hexRgb =
-        '#${rVal.toRadixString(16).padLeft(2, '0')}${gVal.toRadixString(16).padLeft(2, '0')}${bVal.toRadixString(16).padLeft(2, '0')}'
-            .toUpperCase();
+    return ListenableBuilder(
+      listenable: widget.jws,
+      builder: (context, _) {
+        final hue = HSVColor.fromColor(_style.color).hue;
+        final rVal = (((_style.color565 >> 11) & 0x1F) * 255 / 31).round();
+        final gVal = (((_style.color565 >> 5) & 0x3F) * 255 / 63).round();
+        final bVal = ((_style.color565 & 0x1F) * 255 / 31).round();
+        final hexRgb =
+            '#${rVal.toRadixString(16).padLeft(2, '0')}${gVal.toRadixString(16).padLeft(2, '0')}${bVal.toRadixString(16).padLeft(2, '0')}'
+                .toUpperCase();
 
-    return ListView(
+        return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         wadahKontenResponsif(
@@ -280,9 +326,9 @@ class _SubHalamanGayaTeksState extends State<SubHalamanGayaTeks> {
                   key: ValueKey(
                     'sub-$_previewReplayKey-${_style.font}-${_style.effect}-${_style.speed}-${_style.size}-${_style.flags}',
                   ),
-                  text: widget.teksSaatIni.isEmpty
+                  text: _teksDraft.isEmpty
                       ? 'Pratinjau Teks ${widget.slot.label}'
-                      : widget.teksSaatIni,
+                      : _teksDraft,
                   style: _style,
                 ),
               ),
@@ -336,7 +382,7 @@ class _SubHalamanGayaTeksState extends State<SubHalamanGayaTeks> {
                         final c565 = MessageStyle.colorToRgb565(c);
                         final selected = _style.color565 == c565;
                         return GestureDetector(
-                          onTap: () => setState(() => _style = _style.copyWith(color565: c565)),
+                          onTap: () => _ubahStyle(_style.copyWith(color565: c565)),
                           child: Container(
                             width: 32,
                             height: 32,
@@ -366,6 +412,7 @@ class _SubHalamanGayaTeksState extends State<SubHalamanGayaTeks> {
                             onChanged: (v) {
                               final c = HSVColor.fromAHSV(1, v, 1, 1).toColor();
                               setState(() {
+                                _dirty = true;
                                 _style = _style.copyWith(color565: MessageStyle.colorToRgb565(c));
                               });
                             },
@@ -376,23 +423,33 @@ class _SubHalamanGayaTeksState extends State<SubHalamanGayaTeks> {
                     _sliderRgb('R', rVal, Colors.redAccent, (nextR) {
                       final c565 =
                           MessageStyle.colorToRgb565(Color.fromARGB(255, nextR, gVal, bVal));
-                      setState(() => _style = _style.copyWith(color565: c565));
+                      setState(() {
+                        _dirty = true;
+                        _style = _style.copyWith(color565: c565);
+                      });
                     }),
                     _sliderRgb('G', gVal, Colors.green, (nextG) {
                       final c565 =
                           MessageStyle.colorToRgb565(Color.fromARGB(255, rVal, nextG, bVal));
-                      setState(() => _style = _style.copyWith(color565: c565));
+                      setState(() {
+                        _dirty = true;
+                        _style = _style.copyWith(color565: c565);
+                      });
                     }),
                     _sliderRgb('B', bVal, Colors.blueAccent, (nextB) {
                       final c565 =
                           MessageStyle.colorToRgb565(Color.fromARGB(255, rVal, gVal, nextB));
-                      setState(() => _style = _style.copyWith(color565: c565));
+                      setState(() {
+                        _dirty = true;
+                        _style = _style.copyWith(color565: c565);
+                      });
                     }),
                     const SizedBox(height: 8),
                     Row(
                       children: [
                         Expanded(
                           child: DropdownButtonFormField<int>(
+                            key: ValueKey('gaya_font_${_style.font.clamp(0, 7)}'),
                             initialValue: _style.font.clamp(0, 7),
                             isExpanded: true,
                             decoration: const InputDecoration(labelText: 'Font Panel'),
@@ -431,13 +488,14 @@ class _SubHalamanGayaTeksState extends State<SubHalamanGayaTeks> {
                               ),
                             ],
                             onChanged: (v) {
-                              if (v != null) setState(() => _style = _style.copyWith(font: v));
+                              if (v != null) _ubahStyle(_style.copyWith(font: v));
                             },
                           ),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: DropdownButtonFormField<int>(
+                            key: ValueKey('gaya_size_${_style.size.clamp(1, 4)}'),
                             initialValue: _style.size.clamp(1, 4),
                             isExpanded: true,
                             decoration: const InputDecoration(labelText: 'Ukuran Teks'),
@@ -460,7 +518,7 @@ class _SubHalamanGayaTeksState extends State<SubHalamanGayaTeks> {
                               ),
                             ],
                             onChanged: (v) {
-                              if (v != null) setState(() => _style = _style.copyWith(size: v));
+                              if (v != null) _ubahStyle(_style.copyWith(size: v));
                             },
                           ),
                         ),
@@ -468,6 +526,7 @@ class _SubHalamanGayaTeksState extends State<SubHalamanGayaTeks> {
                     ),
                     const SizedBox(height: 10),
                     DropdownButtonFormField<int>(
+                      key: ValueKey('gaya_effect_${_style.effect.clamp(0, 3)}'),
                       initialValue: _style.effect.clamp(0, 3),
                       isExpanded: true,
                       decoration: const InputDecoration(labelText: 'Efek Gerak'),
@@ -490,7 +549,7 @@ class _SubHalamanGayaTeksState extends State<SubHalamanGayaTeks> {
                         ),
                       ],
                       onChanged: (v) {
-                        if (v != null) setState(() => _style = _style.copyWith(effect: v));
+                        if (v != null) _ubahStyle(_style.copyWith(effect: v));
                       },
                     ),
                     const SizedBox(height: 10),
@@ -502,7 +561,7 @@ class _SubHalamanGayaTeksState extends State<SubHalamanGayaTeks> {
                             value: _style.speed.clamp(10, 120).toDouble(),
                             min: 10,
                             max: 120,
-                            onChanged: (v) => setState(() => _style = _style.copyWith(speed: v.round())),
+                            onChanged: (v) => _ubahStyle(_style.copyWith(speed: v.round())),
                           ),
                         ),
                         Text('${_style.speed} ms'),
@@ -514,7 +573,7 @@ class _SubHalamanGayaTeksState extends State<SubHalamanGayaTeks> {
                       value: _style.isBold,
                       onChanged: (v) {
                         final nextFlags = v ? (_style.flags | 1) : (_style.flags & ~1);
-                        setState(() => _style = _style.copyWith(flags: nextFlags));
+                        _ubahStyle(_style.copyWith(flags: nextFlags));
                       },
                     ),
                     SwitchListTile(
@@ -524,7 +583,7 @@ class _SubHalamanGayaTeksState extends State<SubHalamanGayaTeks> {
                       value: _style.isRainbow,
                       onChanged: (v) {
                         final nextFlags = v ? (_style.flags | 2) : (_style.flags & ~2);
-                        setState(() => _style = _style.copyWith(flags: nextFlags));
+                        _ubahStyle(_style.copyWith(flags: nextFlags));
                       },
                     ),
                     SwitchListTile(
@@ -534,7 +593,7 @@ class _SubHalamanGayaTeksState extends State<SubHalamanGayaTeks> {
                       value: _style.hasBorder,
                       onChanged: (v) {
                         final nextFlags = v ? (_style.flags | 4) : (_style.flags & ~4);
-                        setState(() => _style = _style.copyWith(flags: nextFlags));
+                        _ubahStyle(_style.copyWith(flags: nextFlags));
                       },
                     ),
                   ],
@@ -550,6 +609,8 @@ class _SubHalamanGayaTeksState extends State<SubHalamanGayaTeks> {
           ),
         ),
       ],
+    );
+      },
     );
   }
 }

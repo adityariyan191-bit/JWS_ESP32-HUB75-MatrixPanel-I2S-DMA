@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -21,7 +22,9 @@ import 'package:jws_al_barokah/pages/auth_pages.dart';
 import 'package:jws_al_barokah/pages/dashboard_page.dart';
 import 'package:jws_al_barokah/pages/firmware_page.dart';
 import 'package:jws_al_barokah/pages/pesan_page.dart';
+import 'package:jws_al_barokah/pages/pesan_subpages.dart';
 import 'package:jws_al_barokah/pages/sistem_page.dart';
+import 'package:jws_al_barokah/pages/sistem_subpages.dart';
 import 'package:jws_al_barokah/pages/tema_warna_page.dart';
 import 'package:jws_al_barokah/pages/waktu_page.dart';
 import 'package:jws_al_barokah/pages/wifi_page.dart';
@@ -2024,4 +2027,271 @@ void _registerExtraPanelLicenseTests() {
     expect(jws.deviceInfo.licEpoch, oldEpoch + 1);
     expect(jws.isPanelVerifiedForActivation, isFalse);
   });
+
+  testWidgets(
+      'DisplayModeSelectorCard di dalam bukaSubHalaman langsung memperbarui centang & mode real-time tanpa keluar halaman',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final client = _ReaktivitasTestClient();
+    final jws = JwsController(
+      prefs,
+      platformBridge: _StubBridge(),
+      jwsClient: client,
+    );
+    await tester.runAsync(() async {
+      await jws.init();
+      await jws.syncAll();
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: Builder(
+            builder: (ctx) => Center(
+              child: FilledButton(
+                onPressed: () => bukaSubHalaman(
+                  ctx,
+                  judul: 'Mode Tampilan & Mode Malam',
+                  builder: (_) => ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: [DisplayModeSelectorCard(jws: jws)],
+                  ),
+                ),
+                child: const Text('Buka Pengaturan Mode'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Buka Pengaturan Mode'));
+    await tester.pumpAndSettle();
+
+    // Awalnya Mode 0 aktif
+    expect(
+      tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '0. Kaligrafi & Jadwal')).selected,
+      isTrue,
+    );
+
+    // Ketuk Mode 1 & Mode 3: centang ChoiceChip harus langsung berpindah tanpa keluar halaman
+    await tester.ensureVisible(find.widgetWithText(ChoiceChip, '1. Bingkai Emas'));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(ChoiceChip, '1. Bingkai Emas'));
+    await tester.pump();
+    expect(jws.settings.displayMode, 1);
+    expect(
+      tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '1. Bingkai Emas')).selected,
+      isTrue,
+    );
+    expect(
+      tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '0. Kaligrafi & Jadwal')).selected,
+      isFalse,
+    );
+
+    await tester.ensureVisible(find.widgetWithText(ChoiceChip, "3. Kufi & Petugas Jum'at"));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(ChoiceChip, "3. Kufi & Petugas Jum'at"));
+    await tester.pump();
+    expect(jws.settings.displayMode, 3);
+    expect(
+      tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, "3. Kufi & Petugas Jum'at")).selected,
+      isTrue,
+    );
+
+    // Centang Mode Otomatis: jeda dan status checkbox langsung tampil & aktif
+    final autoCb = find.byType(CheckboxListTile);
+    await tester.ensureVisible(autoCb);
+    await tester.pump();
+    await tester.tap(autoCb);
+    await tester.pump();
+    expect(jws.settings.displayMode, 5);
+    expect(tester.widget<CheckboxListTile>(autoCb).value, isTrue);
+    expect(find.text('30 dtk'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('30 dtk'));
+    await tester.pump();
+    await tester.tap(find.text('30 dtk'));
+    await tester.pump();
+    expect(jws.settings.autoModeCycleSeconds, 30);
+
+    // Matikan lagi dan cek Mode Malam aktif langsung menampilkan tombol jam mulai
+    await tester.ensureVisible(find.byType(SwitchListTile));
+    await tester.pump();
+    await tester.tap(find.byType(SwitchListTile));
+    await tester.pump();
+    expect(jws.settings.nightModeEnabled, isTrue);
+    expect(find.text('Mulai: 22:00'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  testWidgets(
+      'SubHalamanPetugasJumat & SubHalamanGayaTeks di bukaSubHalaman reaktif real-time terhadap sync & isBusy',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final client = _ReaktivitasTestClient();
+    final jws = JwsController(
+      prefs,
+      platformBridge: _StubBridge(),
+      jwsClient: client,
+    );
+    await tester.runAsync(() async {
+      await jws.init();
+      await jws.syncAll();
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: Builder(
+            builder: (ctx) => Column(
+              children: [
+                FilledButton(
+                  onPressed: () => bukaSubHalaman(
+                    ctx,
+                    judul: 'Petugas Jumat',
+                    builder: (_) => SubHalamanPetugasJumat(jws: jws),
+                  ),
+                  child: const Text('Buka Jumat'),
+                ),
+                FilledButton(
+                  onPressed: () => bukaSubHalaman(
+                    ctx,
+                    judul: 'Gaya Teks',
+                    builder: (_) => SubHalamanGayaTeks(
+                      jws: jws,
+                      slot: MessageSlotDef.firmwareSlots.first,
+                      teksSaatIni: 'MASJID AL-JANNAH',
+                      gayaAwal: const MessageStyle(),
+                    ),
+                  ),
+                  child: const Text('Buka Gaya'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // Uji SubHalamanPetugasJumat
+    await tester.tap(find.text('Buka Jumat'));
+    await tester.pumpAndSettle();
+
+    client.remoteKhatib = 'Ust. Ahmad Sync';
+    await tester.runAsync(() => jws.syncAll());
+    await tester.pump();
+    expect(find.textContaining('Ust. Ahmad Sync'), findsWidgets);
+
+    Navigator.of(tester.element(find.byType(SubHalamanPetugasJumat))).pop();
+    await tester.pumpAndSettle();
+
+    // Uji SubHalamanGayaTeks isBusy real-time
+    await tester.tap(find.text('Buka Gaya'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    client.holdSave = Completer<void>();
+    final simpanFinder = find.text('Simpan Gaya & Kirim Utama / Masjid');
+    final gayaScroll = find.descendant(
+      of: find.byType(SubHalamanGayaTeks),
+      matching: find.byType(Scrollable),
+    );
+    await tester.scrollUntilVisible(simpanFinder, 250, scrollable: gayaScroll);
+    await tester.ensureVisible(simpanFinder);
+    await tester.pump();
+    await tester.tap(simpanFinder);
+    await tester.pump();
+    expect(jws.isBusy, isTrue);
+
+    final tombolSaatBusy = tester.widget<FilledButton>(
+      find.ancestor(of: simpanFinder, matching: find.byType(FilledButton)),
+    );
+    expect(tombolSaatBusy.onPressed, isNull);
+
+    client.holdSave!.complete();
+    await tester.runAsync(() async => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pump();
+    expect(jws.isBusy, isFalse);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  testWidgets('SubHalamanIdentitasCloud memperbarui pratinjau SSID langsung saat nama masjid diketik',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final auth = AuthController(prefs);
+    final jws = JwsController(
+      prefs,
+      platformBridge: _StubBridge(),
+      jwsClient: _ReaktivitasTestClient(),
+    );
+    await tester.runAsync(() async {
+      await auth.init();
+      await auth.login(AuthController.superAdminEmail, 'admin1234');
+      await jws.init();
+      await jws.syncAll();
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: SubHalamanIdentitasCloud(jws: jws, auth: auth),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Nama Masjid / Mushola'),
+      'Masjid Agung',
+    );
+    await tester.pump();
+    expect(
+      find.textContaining(
+        JwsProtocol.buildDefaultApSsid('Masjid Agung', deviceId: 'JWS-A4CF12-89B0'),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+}
+
+class _ReaktivitasTestClient extends _StubClient {
+  String remoteKhatib = 'Khatib Awal';
+  Completer<void>? holdSave;
+
+  _ReaktivitasTestClient() : super(licensed: true);
+
+  @override
+  Future<JwsSettings> fetchSettings() async => JwsSettings(
+        apSsid: 'MSJ AL-BAROKAH_JWS-A4CF12-89B0',
+        jumatPasaranSchedules: {
+          'jumat_legi': 'Khatib : $remoteKhatib | Imam : Ust. Imam',
+          'jumat_pahing': 'Khatib : $remoteKhatib | Imam : Ust. Imam',
+          'jumat_pon': 'Khatib : $remoteKhatib | Imam : Ust. Imam',
+          'jumat_wage': 'Khatib : $remoteKhatib | Imam : Ust. Imam',
+          'jumat_kliwon': 'Khatib : $remoteKhatib | Imam : Ust. Imam',
+        },
+      );
+
+  @override
+  Future<String?> sendCommand(String cmd) async => 'OK';
+
+  @override
+  Future<void> saveSettings(Map<String, dynamic> payload) async {
+    if (holdSave != null) {
+      await holdSave!.future;
+    }
+  }
 }

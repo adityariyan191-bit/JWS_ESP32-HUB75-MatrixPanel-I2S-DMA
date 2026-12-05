@@ -153,7 +153,10 @@ class ConnectionStatusBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final status = context.statusColors;
+    return ListenableBuilder(
+      listenable: jws,
+      builder: (context, _) {
+        final status = context.statusColors;
 
     final Color accent;
     final IconData icon;
@@ -232,6 +235,8 @@ class ConnectionStatusBanner extends StatelessWidget {
           ),
         ],
       ),
+    );
+      },
     );
   }
 }

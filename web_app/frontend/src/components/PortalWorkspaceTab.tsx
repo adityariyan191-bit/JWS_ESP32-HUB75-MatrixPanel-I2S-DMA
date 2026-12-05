@@ -181,8 +181,8 @@ export function PortalWorkspaceTab({
       setDevices(devData.devices);
       setQuotaUsed(devData.quotaUsed);
       setLicenseQuota(devData.licenseQuota);
-      if (devData.licenses.length > 0 && !selectedDevId) {
-        setSelectedDevId(devData.licenses[0].deviceId);
+      if (devData.licenses.length > 0) {
+        setSelectedDevId((prev) => prev || devData.licenses[0].deviceId);
       }
       if (user.role === 'PROGRAMMER' || user.role === 'SUPER_ADMIN') {
         const fwRes = await portalApi.getProgrammerFirmwares(token);
@@ -194,7 +194,7 @@ export function PortalWorkspaceTab({
     } catch {
       // Kesalahan ditangani pada tiap aksi pengguna
     }
-  }, [token, user, selectedDevId]);
+  }, [token, user]);
 
   useEffect(() => {
     void loadWorkspace();
@@ -252,6 +252,8 @@ export function PortalWorkspaceTab({
 
   const registerDevice = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (busy) return;
+    setBusy(true);
     setToast('');
     setErrToast('');
     try {
@@ -272,12 +274,15 @@ export function PortalWorkspaceTab({
       await loadWorkspace();
     } catch (err) {
       setErrToast(err instanceof Error ? err.message : 'Gagal mendaftarkan Device_ID');
+    } finally {
+      setBusy(false);
     }
   };
 
   const pushConfig = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedDevId) return;
+    if (!selectedDevId || busy) return;
+    setBusy(true);
     setToast('');
     setErrToast('');
     try {
@@ -297,6 +302,8 @@ export function PortalWorkspaceTab({
       await loadWorkspace();
     } catch (err) {
       setErrToast(err instanceof Error ? err.message : 'Gagal mengirim konfigurasi');
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -442,7 +449,8 @@ export function PortalWorkspaceTab({
 
   const uploadDraftFw = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!fwFile) return;
+    if (!fwFile || busy) return;
+    setBusy(true);
     setToast('');
     setErrToast('');
     try {
@@ -458,10 +466,11 @@ export function PortalWorkspaceTab({
       await portalApi.uploadDraftFirmware(token, fd);
       setFwFile(null);
       setToast('Firmware diunggah sebagai DRAFT menunggu review Super Admin.');
-      await loadWorkspace();
-      await onRefreshManifest();
+      await Promise.all([loadWorkspace(), onRefreshManifest()]);
     } catch (err) {
       setErrToast(err instanceof Error ? err.message : 'Upload gagal');
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -591,7 +600,7 @@ export function PortalWorkspaceTab({
                 />
               </div>
             </div>
-            <button type="submit" className="btn btn-primary" disabled={!fwFile}>
+            <button type="submit" className="btn btn-primary" disabled={!fwFile || busy}>
               <Upload size={16} /> Kirim ke Review Super Admin (DRAFT)
             </button>
           </form>
@@ -737,7 +746,7 @@ export function PortalWorkspaceTab({
               </strong>
               {' '}• Mengganti panel setelah aktivasi akan mencabut kode lama permanen dan memotong kuota baru.
             </div>
-            <button type="submit" className="btn btn-primary">
+            <button type="submit" className="btn btn-primary" disabled={busy}>
               <Plus size={16} /> Daftarkan &amp; Buat Kode Aktivasi
             </button>
           </form>
@@ -1154,7 +1163,7 @@ export function PortalWorkspaceTab({
               </div>
             )}
             <div className="row" style={{ gap: 8 }}>
-              <button type="submit" className="btn btn-primary" disabled={!selectedDevId}>
+              <button type="submit" className="btn btn-primary" disabled={!selectedDevId || busy}>
                 <Send size={16} /> Antrekan Sinkronisasi Web -&gt; STA
               </button>
               <label className="btn" style={{ cursor: 'pointer' }}>

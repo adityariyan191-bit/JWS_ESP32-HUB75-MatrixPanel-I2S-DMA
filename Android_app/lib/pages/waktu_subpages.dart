@@ -444,7 +444,26 @@ class _SubHalamanParameterHisabState extends State<SubHalamanParameterHisab> {
   @override
   void initState() {
     super.initState();
+    widget.jws.addListener(_onJwsChanged);
     _initFromSettings(widget.jws.settings);
+  }
+
+  void _onJwsChanged() {
+    if (!mounted) return;
+    if (!identical(_lastSynced, widget.jws.settings)) {
+      _syncControllersIfChanged(widget.jws.settings);
+      setState(() {});
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant SubHalamanParameterHisab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.jws != widget.jws) {
+      oldWidget.jws.removeListener(_onJwsChanged);
+      widget.jws.addListener(_onJwsChanged);
+      _syncControllersIfChanged(widget.jws.settings);
+    }
   }
 
   void _initFromSettings(JwsSettings s) {
@@ -482,6 +501,7 @@ class _SubHalamanParameterHisabState extends State<SubHalamanParameterHisab> {
 
   @override
   void dispose() {
+    widget.jws.removeListener(_onJwsChanged);
     _altCtrl.dispose();
     _ihyatiCtrl.dispose();
     _chCtrl.dispose();
@@ -521,8 +541,6 @@ class _SubHalamanParameterHisabState extends State<SubHalamanParameterHisab> {
     return ListenableBuilder(
       listenable: widget.jws,
       builder: (context, _) {
-        _syncControllersIfChanged(widget.jws.settings);
-
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
@@ -536,6 +554,7 @@ class _SubHalamanParameterHisabState extends State<SubHalamanParameterHisab> {
                     child: Column(
                       children: [
                         DropdownButtonFormField<double>(
+                          key: ValueKey('hisab_tz_$_timezone'),
                           initialValue: [7.0, 8.0, 9.0].contains(_timezone) ? _timezone : 7.0,
                           isExpanded: true,
                           decoration: const InputDecoration(labelText: 'Zona Waktu'),

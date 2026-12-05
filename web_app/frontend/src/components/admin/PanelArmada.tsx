@@ -1,4 +1,5 @@
 // Panel pemantauan armada perangkat ESP32 tersinkron dan pesanan pembelian JWS
+import { useState } from 'react';
 import type { JwsOrder, SyncedDevice } from '@jws/shared';
 import { formatIdr, portalApi, type PublicManifest } from '../../api';
 
@@ -10,6 +11,7 @@ interface Props {
   onUpdateDevices: (devices: SyncedDevice[]) => void;
   onUpdateOrders: (orders: JwsOrder[]) => void;
   onToast: (pesan: string) => void;
+  onError?: (pesan: string) => void;
 }
 
 export function PanelArmada({
@@ -20,7 +22,9 @@ export function PanelArmada({
   onUpdateDevices,
   onUpdateOrders,
   onToast,
+  onError,
 }: Props) {
+  const [busyId, setBusyId] = useState<string | null>(null);
   return (
     <div className="grid-2">
       <div className="card stack">
@@ -44,12 +48,20 @@ export function PanelArmada({
               <button
                 type="button"
                 className="btn btn-primary"
-                disabled={!manifest.latestFirmware}
+                disabled={!manifest.latestFirmware || busyId === d.deviceId}
                 onClick={async () => {
-                  await portalApi.triggerDeviceOta(token, d.deviceId, manifest.latestFirmware?.version);
-                  const updated = await portalApi.getDevices(token);
-                  onUpdateDevices(updated.devices);
-                  onToast(`OTA ${manifest.latestFirmware?.version} dijadwalkan untuk ${d.deviceId}`);
+                  setBusyId(d.deviceId);
+                  onError?.('');
+                  try {
+                    await portalApi.triggerDeviceOta(token, d.deviceId, manifest.latestFirmware?.version);
+                    const updated = await portalApi.getDevices(token);
+                    onUpdateDevices(updated.devices);
+                    onToast(`OTA ${manifest.latestFirmware?.version} dijadwalkan untuk ${d.deviceId}`);
+                  } catch (err) {
+                    onError?.(err instanceof Error ? err.message : 'Gagal menjadwalkan Cloud OTA');
+                  } finally {
+                    setBusyId(null);
+                  }
                 }}
               >
                 Jadwalkan Cloud OTA
@@ -77,10 +89,21 @@ export function PanelArmada({
               <select
                 className="select"
                 value={ord.status}
+                disabled={busyId === ord.id}
                 onChange={async (e) => {
-                  await portalApi.updateOrderStatus(token, ord.id, e.target.value as JwsOrder['status']);
-                  const list = await portalApi.getOrders(token);
-                  onUpdateOrders(list.orders);
+                  const nextStatus = e.target.value as JwsOrder['status'];
+                  setBusyId(ord.id);
+                  onError?.('');
+                  try {
+                    await portalApi.updateOrderStatus(token, ord.id, nextStatus);
+                    const list = await portalApi.getOrders(token);
+                    onUpdateOrders(list.orders);
+                    onToast(`Status pesanan ${ord.id} diubah ke ${nextStatus}`);
+                  } catch (err) {
+                    onError?.(err instanceof Error ? err.message : 'Gagal memperbarui status pesanan');
+                  } finally {
+                    setBusyId(null);
+                  }
                 }}
               >
                 <option value="Baru">Baru</option>

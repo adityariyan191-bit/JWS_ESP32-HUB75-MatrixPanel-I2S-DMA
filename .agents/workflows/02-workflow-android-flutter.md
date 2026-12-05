@@ -14,7 +14,7 @@ Panduan kerja terperinci bagi agen AI untuk seluruh pengembangan di `Android_app
 4. `lib/state/` (`auth_controller.dart`, `jws_controller.dart`):
    - Pengelola state (`ChangeNotifier`) + persistensi `SharedPreferences`.
    - Widget di `lib/pages/` & `lib/widgets/` **DILARANG** membuka `Socket`, `HttpClient`, atau `MethodChannel` langsung — semua harus lewat controller.
-5. `lib/pages/` & `lib/widgets/`: antarmuka Material 3 (`#FDBA21` Terang/Gelap). Pecah komponen besar (> ~400 baris) ke `lib/widgets/` (contoh: `pinout_config_section.dart`, `app_update_sheet.dart`).
+5. `lib/pages/` & `lib/widgets/`: antarmuka Material 3 (`#FDBA21` Terang/Gelap). Pecah komponen besar (> ~400 baris) ke `lib/widgets/` (contoh: `pinout_config_section.dart`, `app_update_sheet.dart`). Setiap widget/sub-halaman yang membaca controller (`bukaSubHalaman`/`Navigator.push`) WAJIB patuh pada `.agents/rules/08-reaktivitas-state-ui.md` (bungkus `ListenableBuilder`, optimistik + rollback di controller, `ValueKey` pada dropdown, sinkron draft via `addListener`).
 
 ---
 

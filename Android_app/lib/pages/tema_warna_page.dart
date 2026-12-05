@@ -34,6 +34,7 @@ class _SubHalamanTemaWarnaState extends State<SubHalamanTemaWarna> {
   static const List<int> _presetJedaMs = [30, 60, 150, 500, 1000, 2500];
 
   late TemaWarnaPanel _draft;
+  JwsSettings? _lastSynced;
   int _filterKategori = 0; // 0 = Semua, 1 = Jam & Teks, 2 = Bitmap & Ikon
   int _jedaGlobalMs = 40;
   Timer? _rgbTimer;
@@ -43,13 +44,39 @@ class _SubHalamanTemaWarnaState extends State<SubHalamanTemaWarna> {
   @override
   void initState() {
     super.initState();
-    _draft = widget.jws.settings.temaWarna;
+    widget.jws.addListener(_onJwsChanged);
+    _muatDariSettings(widget.jws.settings);
+  }
+
+  void _muatDariSettings(JwsSettings s) {
+    _lastSynced = s;
+    _draft = s.temaWarna;
     _jedaGlobalMs = _draft.element('jam').delayMs;
     _sinkronTimerAutoRgb();
   }
 
+  void _onJwsChanged() {
+    if (!mounted) return;
+    if (!identical(_lastSynced, widget.jws.settings)) {
+      setState(() => _muatDariSettings(widget.jws.settings));
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant SubHalamanTemaWarna oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.jws != widget.jws) {
+      oldWidget.jws.removeListener(_onJwsChanged);
+      widget.jws.addListener(_onJwsChanged);
+      if (!identical(_lastSynced, widget.jws.settings)) {
+        _muatDariSettings(widget.jws.settings);
+      }
+    }
+  }
+
   @override
   void dispose() {
+    widget.jws.removeListener(_onJwsChanged);
     _rgbTimer?.cancel();
     super.dispose();
   }

@@ -90,13 +90,47 @@ class _SubHalamanLangkah1UnduhState extends State<SubHalamanLangkah1Unduh> {
   @override
   void initState() {
     super.initState();
+    widget.jws.addListener(_onLangkah1Changed);
     _portalUrlCtrl = TextEditingController(text: widget.jws.portalUrl);
     _portalEmailCtrl = TextEditingController(text: widget.jws.portalEmail ?? '');
     _portalPwCtrl = TextEditingController();
+    _sinkronAwalDariPerangkat();
+  }
+
+  void _sinkronAwalDariPerangkat() {
+    final jws = widget.jws;
+    if (!_urlSynced && jws.isDataLoaded && jws.deviceInfo.cloudUrl.isNotEmpty) {
+      _portalUrlCtrl.text = jws.deviceInfo.cloudUrl;
+      _urlSynced = true;
+    }
+    if (!_pcbSynced && jws.isDataLoaded && jws.deviceInfo.pcbConfig >= 1 && jws.deviceInfo.pcbConfig <= 4) {
+      _selectedPcb = jws.deviceInfo.pcbConfig;
+      _pcbSynced = true;
+    }
+  }
+
+  void _onLangkah1Changed() {
+    if (!mounted) return;
+    final prevPcb = _selectedPcb;
+    _sinkronAwalDariPerangkat();
+    if (_selectedPcb != prevPcb) {
+      setState(() {});
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant SubHalamanLangkah1Unduh oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.jws != widget.jws) {
+      oldWidget.jws.removeListener(_onLangkah1Changed);
+      widget.jws.addListener(_onLangkah1Changed);
+      _sinkronAwalDariPerangkat();
+    }
   }
 
   @override
   void dispose() {
+    widget.jws.removeListener(_onLangkah1Changed);
     _portalUrlCtrl.dispose();
     _portalEmailCtrl.dispose();
     _portalPwCtrl.dispose();
@@ -143,14 +177,6 @@ class _SubHalamanLangkah1UnduhState extends State<SubHalamanLangkah1Unduh> {
       listenable: widget.jws,
       builder: (builderCtx, _) {
         final jws = widget.jws;
-        if (!_urlSynced && jws.isDataLoaded && jws.deviceInfo.cloudUrl.isNotEmpty) {
-          _portalUrlCtrl.text = jws.deviceInfo.cloudUrl;
-          _urlSynced = true;
-        }
-        if (!_pcbSynced && jws.isDataLoaded && jws.deviceInfo.pcbConfig >= 1 && jws.deviceInfo.pcbConfig <= 4) {
-          _selectedPcb = jws.deviceInfo.pcbConfig;
-          _pcbSynced = true;
-        }
         final manifest = jws.portalManifest;
         final latestFw = manifest?.firmwareUntukPcb(_selectedPcb);
         final step1Done = jws.hasValidFirmwareCapsule;
@@ -177,6 +203,7 @@ class _SubHalamanLangkah1UnduhState extends State<SubHalamanLangkah1Unduh> {
                     ),
                     const SizedBox(height: 10),
                     DropdownButtonFormField<int>(
+                      key: ValueKey('fw_target_pcb_$_selectedPcb'),
                       initialValue: _selectedPcb,
                       decoration: const InputDecoration(
                         labelText: 'Target PCB ESP32 (agar kapsul OTA tidak salah pin)',
@@ -719,16 +746,47 @@ class SubHalamanDiagnostikCloudOta extends StatefulWidget {
 class _SubHalamanDiagnostikCloudOtaState extends State<SubHalamanDiagnostikCloudOta> {
   late final TextEditingController _portalUrlCtrl;
   bool _autoOta = false;
-  bool _autoOtaInitialized = false;
+  JwsDeviceInfo? _lastSyncedInfo;
 
   @override
   void initState() {
     super.initState();
+    widget.jws.addListener(_onDiagChanged);
     _portalUrlCtrl = TextEditingController(text: widget.jws.portalUrl);
+    _sinkronInfo();
+  }
+
+  void _sinkronInfo() {
+    final info = widget.jws.deviceInfo;
+    if (identical(_lastSyncedInfo, info)) return;
+    _lastSyncedInfo = info;
+    _autoOta = info.autoOta;
+    if (info.cloudUrl.isNotEmpty) {
+      _portalUrlCtrl.text = info.cloudUrl;
+    }
+  }
+
+  void _onDiagChanged() {
+    if (!mounted) return;
+    if (!identical(_lastSyncedInfo, widget.jws.deviceInfo)) {
+      _sinkronInfo();
+      setState(() {});
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant SubHalamanDiagnostikCloudOta oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.jws != widget.jws) {
+      oldWidget.jws.removeListener(_onDiagChanged);
+      widget.jws.addListener(_onDiagChanged);
+      _sinkronInfo();
+    }
   }
 
   @override
   void dispose() {
+    widget.jws.removeListener(_onDiagChanged);
     _portalUrlCtrl.dispose();
     super.dispose();
   }
@@ -742,13 +800,6 @@ class _SubHalamanDiagnostikCloudOtaState extends State<SubHalamanDiagnostikCloud
       builder: (builderCtx, _) {
         final jws = widget.jws;
         final info = jws.deviceInfo;
-        if (!_autoOtaInitialized && jws.isDataLoaded) {
-          _autoOta = info.autoOta;
-          if (info.cloudUrl.isNotEmpty) {
-            _portalUrlCtrl.text = info.cloudUrl;
-          }
-          _autoOtaInitialized = true;
-        }
 
         return ListView(
           padding: const EdgeInsets.all(16),

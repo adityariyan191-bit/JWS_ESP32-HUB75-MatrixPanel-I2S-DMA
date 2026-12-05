@@ -21,14 +21,17 @@ class UpcomingJumatBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final info = PrayerCalculator.nextJumatInfo(
-      now,
-      koreksi: jws.settings.koreksiHijriah,
-    );
-    final rawSchedule = jws.settings.resolveJumatSchedule(info.pasaranIndex);
-    final duty = JumatPasaranDuty.fromRaw(rawSchedule);
+    return ListenableBuilder(
+      listenable: jws,
+      builder: (context, _) {
+        final info = PrayerCalculator.nextJumatInfo(
+          now,
+          koreksi: jws.settings.koreksiHijriah,
+        );
+        final rawSchedule = jws.settings.resolveJumatSchedule(info.pasaranIndex);
+        final duty = JumatPasaranDuty.fromRaw(rawSchedule);
 
-    return SectionCard(
+        return SectionCard(
       title: 'Info Jum\'at Mendatang',
       subtitle: '${info.formattedDate} • ${info.hijri.formatted}',
       trailing: StatusPill(
@@ -87,6 +90,8 @@ class UpcomingJumatBanner extends StatelessWidget {
         ],
       ),
     );
+      },
+    );
   }
 
   Widget _dutyChip(BuildContext context, String role, String name) {
@@ -141,6 +146,7 @@ class _JumatPasaranEditorCardState extends State<JumatPasaranEditorCard> {
   @override
   void initState() {
     super.initState();
+    widget.jws.addListener(_onJwsChanged);
     final upcoming = PrayerCalculator.nextJumatInfo(
       DateTime.now(),
       koreksi: widget.jws.settings.koreksiHijriah,
@@ -151,6 +157,26 @@ class _JumatPasaranEditorCardState extends State<JumatPasaranEditorCard> {
     _muadzinCtrls = List.generate(5, (_) => TextEditingController());
     _bilalCtrls = List.generate(5, (_) => TextEditingController());
     _syncFromSettings();
+  }
+
+  void _onJwsChanged() {
+    if (!mounted) return;
+    if (!identical(_lastSynced, widget.jws.settings)) {
+      _syncFromSettings();
+      setState(() {});
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant JumatPasaranEditorCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.jws != widget.jws) {
+      oldWidget.jws.removeListener(_onJwsChanged);
+      widget.jws.addListener(_onJwsChanged);
+      if (!identical(_lastSynced, widget.jws.settings)) {
+        _syncFromSettings();
+      }
+    }
   }
 
   void _syncFromSettings() {
@@ -168,6 +194,7 @@ class _JumatPasaranEditorCardState extends State<JumatPasaranEditorCard> {
 
   @override
   void dispose() {
+    widget.jws.removeListener(_onJwsChanged);
     for (var i = 0; i < 5; i++) {
       _khatibCtrls[i].dispose();
       _imamCtrls[i].dispose();
@@ -217,22 +244,17 @@ class _JumatPasaranEditorCardState extends State<JumatPasaranEditorCard> {
 
   @override
   Widget build(BuildContext context) {
-    if (!identical(_lastSynced, widget.jws.settings) && widget.jws.isDataLoaded) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !identical(_lastSynced, widget.jws.settings)) {
-          setState(_syncFromSettings);
-        }
-      });
-    }
+    return ListenableBuilder(
+      listenable: widget.jws,
+      builder: (context, _) {
+        final upcoming = PrayerCalculator.nextJumatInfo(
+          DateTime.now(),
+          koreksi: widget.jws.settings.koreksiHijriah,
+        );
+        final slot = JumatPasaranSlot.presets[_selectedPasaranIdx];
+        final previewRaw = _composeForIndex(_selectedPasaranIdx);
 
-    final upcoming = PrayerCalculator.nextJumatInfo(
-      DateTime.now(),
-      koreksi: widget.jws.settings.koreksiHijriah,
-    );
-    final slot = JumatPasaranSlot.presets[_selectedPasaranIdx];
-    final previewRaw = _composeForIndex(_selectedPasaranIdx);
-
-    return SectionCard(
+        return SectionCard(
       title: 'Jadwal Petugas Jum\'at (5 Pasaran)',
       subtitle: 'Otomatis berganti tiap pekan mengikuti kalender pasaran Jawa',
       trailing: StatusPill(
@@ -397,6 +419,8 @@ class _JumatPasaranEditorCardState extends State<JumatPasaranEditorCard> {
           ),
         ],
       ),
+    );
+      },
     );
   }
 }

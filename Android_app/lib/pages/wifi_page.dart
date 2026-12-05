@@ -23,18 +23,43 @@ class WifiPage extends StatefulWidget {
 class _WifiPageState extends State<WifiPage> {
   late final TextEditingController _ipCtrl;
   late final TextEditingController _portCtrl;
+  String _lastIp = '';
+  int _lastPort = 0;
   List<WifiNetworkItem> _networks = [];
   bool _scanning = false;
 
   @override
   void initState() {
     super.initState();
-    _ipCtrl = TextEditingController(text: widget.jws.ipAddress);
-    _portCtrl = TextEditingController(text: widget.jws.port.toString());
+    widget.jws.addListener(_onJwsChanged);
+    _lastIp = widget.jws.ipAddress;
+    _lastPort = widget.jws.port;
+    _ipCtrl = TextEditingController(text: _lastIp);
+    _portCtrl = TextEditingController(text: _lastPort.toString());
+  }
+
+  void _onJwsChanged() {
+    if (!mounted) return;
+    if (widget.jws.ipAddress != _lastIp || widget.jws.port != _lastPort) {
+      _lastIp = widget.jws.ipAddress;
+      _lastPort = widget.jws.port;
+      _ipCtrl.text = _lastIp;
+      _portCtrl.text = _lastPort.toString();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant WifiPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.jws != widget.jws) {
+      oldWidget.jws.removeListener(_onJwsChanged);
+      widget.jws.addListener(_onJwsChanged);
+    }
   }
 
   @override
   void dispose() {
+    widget.jws.removeListener(_onJwsChanged);
     _ipCtrl.dispose();
     _portCtrl.dispose();
     super.dispose();

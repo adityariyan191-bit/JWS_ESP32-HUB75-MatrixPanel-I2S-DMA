@@ -43,8 +43,8 @@ class JwsController extends ChangeNotifier {
   String? _cachedFirmwareSha256;
   String _panelVerifiedSig = '';
   PortalManifest? _portalManifest;
-  String _appVersion = '1.3.25';
-  int _appVersionCode = 30;
+  String _appVersion = '1.3.26';
+  int _appVersionCode = 31;
   Map<String, String> _savedWifiPasswords = {};
 
   bool _isWifiConnected = false;
@@ -171,8 +171,8 @@ class JwsController extends ChangeNotifier {
     client.port = _port;
 
     final appInfo = await platform.getAppVersionInfo();
-    _appVersion = appInfo['versionName']?.toString() ?? '1.3.25';
-    _appVersionCode = (appInfo['versionCode'] as num?)?.toInt() ?? 30;
+    _appVersion = appInfo['versionName']?.toString() ?? '1.3.26';
+    _appVersionCode = (appInfo['versionCode'] as num?)?.toInt() ?? 31;
 
     final rawWifi = _prefs.getString(_wifiPwKey);
     if (rawWifi != null && rawWifi.isNotEmpty) {
@@ -449,33 +449,54 @@ class JwsController extends ChangeNotifier {
   }
 
   Future<void> setBrightness(int value) async {
+    final prev = _settings;
     final clamped = value.clamp(0, 255);
     _settings = _settings.copyWith(brightness: clamped);
     notifyListeners();
-    await client.sendCommand(JwsProtocol.setBrightness(clamped));
+    try {
+      await client.sendCommand(JwsProtocol.setBrightness(clamped));
+    } catch (_) {
+      _settings = prev;
+      notifyListeners();
+      rethrow;
+    }
   }
 
   /// Mengubah mode tata letak panel LED (0..11) secara instan lewat TCP:137 atau HTTP:80.
   Future<void> setDisplayMode(int mode) async {
+    final prev = _settings;
     final clamped = mode.clamp(0, 11);
     _settings = _settings.copyWith(displayMode: clamped);
     notifyListeners();
     try {
       await client.sendCommand(JwsProtocol.setDisplayMode(clamped));
     } catch (_) {
-      await client.saveSettings({'display_mode': clamped});
+      try {
+        await client.saveSettings({'display_mode': clamped});
+      } catch (_) {
+        _settings = prev;
+        notifyListeners();
+        rethrow;
+      }
     }
   }
 
   /// Mengatur durasi jeda perpindahan antar mode saat Mode Tampilan Otomatis aktif (3..86400 detik).
   Future<void> setAutoModeCycleSeconds(int seconds) async {
+    final prev = _settings;
     final clamped = seconds.clamp(3, 86400);
     _settings = _settings.copyWith(autoModeCycleSeconds: clamped);
     notifyListeners();
     try {
       await client.saveSettings({'auto_mode_sec': clamped});
     } catch (_) {
-      await client.sendCommand(JwsProtocol.setAutoModeCycleSeconds(clamped));
+      try {
+        await client.sendCommand(JwsProtocol.setAutoModeCycleSeconds(clamped));
+      } catch (_) {
+        _settings = prev;
+        notifyListeners();
+        rethrow;
+      }
     }
   }
 
@@ -487,6 +508,7 @@ class JwsController extends ChangeNotifier {
     required int endHour,
     required int endMinute,
   }) async {
+    final prev = _settings;
     final sh = startHour.clamp(0, 23);
     final sm = startMinute.clamp(0, 59);
     final eh = endHour.clamp(0, 23);
@@ -508,15 +530,21 @@ class JwsController extends ChangeNotifier {
         'night_em': em,
       });
     } catch (_) {
-      await client.sendCommand(
-        JwsProtocol.setNightSchedule(
-          enabled: enabled,
-          startHour: sh,
-          startMinute: sm,
-          endHour: eh,
-          endMinute: em,
-        ),
-      );
+      try {
+        await client.sendCommand(
+          JwsProtocol.setNightSchedule(
+            enabled: enabled,
+            startHour: sh,
+            startMinute: sm,
+            endHour: eh,
+            endMinute: em,
+          ),
+        );
+      } catch (_) {
+        _settings = prev;
+        notifyListeners();
+        rethrow;
+      }
     }
     try {
       _deviceInfo = await client.fetchInfo();
@@ -759,9 +787,69 @@ class JwsController extends ChangeNotifier {
   }
 
   Future<void> setBuzzer(bool enabled) async {
+    final prev = _settings;
     _settings = _settings.copyWith(buzzer: enabled);
     notifyListeners();
-    await client.sendCommand(JwsProtocol.setBuzzer(enabled));
+    try {
+      await client.sendCommand(JwsProtocol.setBuzzer(enabled));
+    } catch (_) {
+      _settings = prev;
+      notifyListeners();
+      rethrow;
+    }
+  }
+
+  /// Menyimpan konfigurasi Hotspot AP & Router STA lewat controller agar UI & status langsung sinkron.
+  Future<Map<String, dynamic>> saveWifiConfiguration({
+    required String apSsid,
+    required String apPassword,
+    required bool hideSsid,
+    String? staSsid,
+    String? staPassword,
+    bool restartNow = false,
+    bool apSsidAuto = false,
+    bool apPwAuto = false,
+  }) async {
+    _setBusy(true);
+    try {
+      final res = await client.saveWifiConfig(
+        apSsid: apSsid,
+        apPassword: apPassword,
+        staSsid: staSsid,
+        staPassword: staPassword,
+        restartNow: restartNow,
+        apSsidAuto: apSsidAuto,
+        apPwAuto: apPwAuto,
+      );
+      if (hideSsid != _settings.hideSsid && !restartNow) {
+        await client.saveSystem({'hide_ssid': hideSsid ? 1 : 0});
+      }
+      final nextMode = res['next_boot_mode']?.toString() ??
+          ((staSsid != null && staSsid.trim().isNotEmpty) ? 'STA' : _deviceInfo.nextBootMode);
+      _settings = _settings.copyWith(
+        apSsid: apSsid,
+        apPassword: apPassword,
+        hideSsid: hideSsid,
+        apCustom: !apSsidAuto,
+        apPwCustom: !apPwAuto,
+      );
+      _deviceInfo = _deviceInfo.copyWith(
+        ssid: apSsid,
+        apCustom: !apSsidAuto,
+        apPwCustom: !apPwAuto,
+        staSsid: (staSsid != null && staSsid.trim().isNotEmpty) ? staSsid.trim() : null,
+        nextBootMode: nextMode,
+      );
+      if (restartNow) {
+        _isConnected = false;
+        notifyListeners();
+      } else {
+        await syncAll();
+      }
+      return res;
+    } finally {
+      _setBusy(false);
+    }
   }
 
   Future<void> saveHardwarePanel({
@@ -984,29 +1072,54 @@ class JwsController extends ChangeNotifier {
   }
 
   Future<void> playAudioTrack(int track) async {
+    final prevInfo = _deviceInfo;
+    _deviceInfo = _deviceInfo.copyWith(audioState: 10, audioTrack: track);
+    notifyListeners();
     try {
       await client.sendCommand(JwsProtocol.playTrack(track));
     } catch (_) {
-      await client.playTrackHttp(track);
+      try {
+        await client.playTrackHttp(track);
+      } catch (_) {
+        _deviceInfo = prevInfo;
+        notifyListeners();
+        rethrow;
+      }
     }
   }
 
   Future<void> stopAudioTrack() async {
+    final prevInfo = _deviceInfo;
+    _deviceInfo = _deviceInfo.copyWith(audioState: 0, audioTrack: 0);
+    notifyListeners();
     try {
       await client.sendCommand(JwsProtocol.stopTrack);
     } catch (_) {
-      await client.stopTrackHttp();
+      try {
+        await client.stopTrackHttp();
+      } catch (_) {
+        _deviceInfo = prevInfo;
+        notifyListeners();
+        rethrow;
+      }
     }
   }
 
   Future<void> setAudioVolume(int vol) async {
+    final prevAudio = _audio;
     final clamped = vol.clamp(0, 30);
     _audio = _audio.copyWith(volume: clamped);
     notifyListeners();
     try {
       await client.sendCommand(JwsProtocol.setVolume(clamped));
     } catch (_) {
-      await client.setVolumeHttp(clamped);
+      try {
+        await client.setVolumeHttp(clamped);
+      } catch (_) {
+        _audio = prevAudio;
+        notifyListeners();
+        rethrow;
+      }
     }
   }
 

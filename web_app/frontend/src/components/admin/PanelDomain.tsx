@@ -10,10 +10,12 @@ interface Props {
   nginxConfig: string;
   onUpdateDomain: (domain: DomainCloudflareSettings, nginx?: string) => void;
   onToast: (pesan: string) => void;
+  onError?: (pesan: string) => void;
 }
 
-export function PanelDomain({ token, domainCfg, nginxConfig, onUpdateDomain, onToast }: Props) {
+export function PanelDomain({ token, domainCfg, nginxConfig, onUpdateDomain, onToast, onError }: Props) {
   const [cfTokenInput, setCfTokenInput] = useState('');
+  const [busy, setBusy] = useState(false);
 
   return (
     <div className="grid-2">
@@ -131,14 +133,23 @@ export function PanelDomain({ token, domainCfg, nginxConfig, onUpdateDomain, onT
           <button
             type="button"
             className="btn btn-primary"
+            disabled={busy}
             onClick={async () => {
-              const res = await portalApi.saveDomain(token, {
-                ...domainCfg,
-                cfApiToken: cfTokenInput || undefined,
-              });
-              onUpdateDomain(res.domain, res.nginxConfig);
-              setCfTokenInput('');
-              onToast('Konfigurasi domain & Nginx UI disimpan');
+              setBusy(true);
+              onError?.('');
+              try {
+                const res = await portalApi.saveDomain(token, {
+                  ...domainCfg,
+                  cfApiToken: cfTokenInput || undefined,
+                });
+                onUpdateDomain(res.domain, res.nginxConfig);
+                setCfTokenInput('');
+                onToast('Konfigurasi domain & Nginx UI disimpan');
+              } catch (err) {
+                onError?.(err instanceof Error ? err.message : 'Gagal menyimpan pengaturan domain');
+              } finally {
+                setBusy(false);
+              }
             }}
           >
             <Save size={16} /> Simpan Pengaturan
@@ -146,13 +157,18 @@ export function PanelDomain({ token, domainCfg, nginxConfig, onUpdateDomain, onT
           <button
             type="button"
             className="btn"
+            disabled={busy}
             onClick={async () => {
+              setBusy(true);
+              onError?.('');
               try {
                 const res = await portalApi.syncCloudflare(token, cfTokenInput || undefined);
                 onUpdateDomain(res.domain);
                 onToast('DNS Cloudflare berhasil disinkronkan');
               } catch (err) {
-                onToast(err instanceof Error ? err.message : 'Gagal sinkron Cloudflare');
+                onError?.(err instanceof Error ? err.message : 'Gagal sinkron Cloudflare');
+              } finally {
+                setBusy(false);
               }
             }}
           >

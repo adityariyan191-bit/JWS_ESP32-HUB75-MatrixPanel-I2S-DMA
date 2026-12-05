@@ -56,7 +56,6 @@ class SubHalamanPemutarManual extends StatefulWidget {
 
 class _SubHalamanPemutarManualState extends State<SubHalamanPemutarManual> {
   int _selectedTrack = 1;
-  bool _isPlaying = false;
   double? _pendingVol;
 
   @override
@@ -65,6 +64,7 @@ class _SubHalamanPemutarManualState extends State<SubHalamanPemutarManual> {
       listenable: widget.jws,
       builder: (context, _) {
         final info = widget.jws.deviceInfo;
+        final isPlaying = info.audioState > 0;
         final vol = _pendingVol ?? widget.jws.audio.volume.toDouble();
 
         return ListView(
@@ -102,12 +102,10 @@ class _SubHalamanPemutarManualState extends State<SubHalamanPemutarManual> {
                           onPressed: widget.jws.canSync
                               ? () async {
                                   try {
-                                    if (_isPlaying) {
+                                    if (isPlaying) {
                                       await widget.jws.stopAudioTrack();
-                                      if (mounted) setState(() => _isPlaying = false);
                                     } else {
                                       await widget.jws.playAudioTrack(_selectedTrack);
-                                      if (mounted) setState(() => _isPlaying = true);
                                     }
                                   } catch (e) {
                                     if (context.mounted) {
@@ -116,14 +114,19 @@ class _SubHalamanPemutarManualState extends State<SubHalamanPemutarManual> {
                                   }
                                 }
                               : null,
-                          icon: Icon(_isPlaying ? Icons.stop_rounded : Icons.play_arrow_rounded),
-                          label: Text(_isPlaying ? 'Stop' : 'Putar'),
+                          icon: Icon(isPlaying ? Icons.stop_rounded : Icons.play_arrow_rounded),
+                          label: Text(isPlaying ? 'Stop' : 'Putar'),
                         ),
                         OutlinedButton.icon(
                           onPressed: widget.jws.canSync
                               ? () async {
-                                  await widget.jws.stopAudioTrack();
-                                  if (mounted) setState(() => _isPlaying = false);
+                                  try {
+                                    await widget.jws.stopAudioTrack();
+                                  } catch (e) {
+                                    if (context.mounted) {
+                                      showAppSnackBar(context, 'Gagal hentikan: $e', isError: true);
+                                    }
+                                  }
                                 }
                               : null,
                           icon: const Icon(Icons.stop_circle_outlined),

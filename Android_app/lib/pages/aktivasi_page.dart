@@ -155,7 +155,7 @@ class _AktivasiPageState extends State<AktivasiPage> {
     return ListenableBuilder(
       listenable: widget.jws,
       builder: (context, _) {
-        if (!identical(_lastSynced, widget.jws.settings) && widget.jws.isDataLoaded) {
+        if (!identical(_lastSynced, widget.jws.settings)) {
           _sinkronDraftPanel(widget.jws.settings);
         }
         final info = widget.jws.deviceInfo;
