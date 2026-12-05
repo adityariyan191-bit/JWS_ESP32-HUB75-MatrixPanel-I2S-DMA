@@ -43,8 +43,8 @@ class JwsController extends ChangeNotifier {
   String? _cachedFirmwareSha256;
   String _panelVerifiedSig = '';
   PortalManifest? _portalManifest;
-  String _appVersion = '1.3.24';
-  int _appVersionCode = 29;
+  String _appVersion = '1.3.25';
+  int _appVersionCode = 30;
   Map<String, String> _savedWifiPasswords = {};
 
   bool _isWifiConnected = false;
@@ -171,8 +171,8 @@ class JwsController extends ChangeNotifier {
     client.port = _port;
 
     final appInfo = await platform.getAppVersionInfo();
-    _appVersion = appInfo['versionName']?.toString() ?? '1.3.24';
-    _appVersionCode = (appInfo['versionCode'] as num?)?.toInt() ?? 29;
+    _appVersion = appInfo['versionName']?.toString() ?? '1.3.25';
+    _appVersionCode = (appInfo['versionCode'] as num?)?.toInt() ?? 30;
 
     final rawWifi = _prefs.getString(_wifiPwKey);
     if (rawWifi != null && rawWifi.isNotEmpty) {

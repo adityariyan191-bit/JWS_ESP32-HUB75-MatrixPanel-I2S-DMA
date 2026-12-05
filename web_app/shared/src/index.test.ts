@@ -2,9 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   buildDefaultApSsid,
+  buildLatestFirmwareByPcb,
   checkCompatibility,
   compareSemver,
+  isValidPcbTypeInput,
   parseRequestLisensiString,
+  selectFirmwareForPcb,
 } from './index.js';
 
 test('parseRequestLisensiString mengurai format request aktivasi Android dengan benar', () => {
@@ -59,4 +62,20 @@ test('buildDefaultApSsid menyusun SSID default dari nama masjid/mushola dan ID a
 
   const ssidKosong = buildDefaultApSsid('', 'JWS-A4CF12-89B0');
   assert.equal(ssidKosong, 'MSJ AL-JANNAH_JWS-A4CF12-89B0');
+});
+
+test('selectFirmwareForPcb memilih PCB spesifik tanpa pernah fallback ke PCB lain', () => {
+  const rilis = [
+    { id: 'fw-b', pcbType: '2', version: 'v1.7.28' },
+    { id: 'fw-all', pcbType: 'all', version: 'v1.7.20' },
+  ];
+  assert.equal(selectFirmwareForPcb(rilis, '2')?.id, 'fw-b');
+  assert.equal(selectFirmwareForPcb(rilis, '1')?.id, 'fw-all');
+  assert.equal(selectFirmwareForPcb([{ id: 'fw-b-only', pcbType: '2' }], '1'), null);
+
+  const byPcb = buildLatestFirmwareByPcb(rilis);
+  assert.equal(byPcb['2']?.id, 'fw-b');
+  assert.equal(byPcb['1']?.id, 'fw-all');
+  assert.equal(isValidPcbTypeInput('1'), true);
+  assert.equal(isValidPcbTypeInput('99'), false);
 });

@@ -73,6 +73,12 @@ async function verifikasiEndpointPublik(baseUrl, { apkSha256, apkSize, expectApk
     console.log(
       `Manifes Firmware aktif: ${manifest.latestFirmware.version} (kode ${manifest.latestFirmware.versionCode})`,
     );
+    const byPcb = manifest.latestFirmwareByPcb || {};
+    const ringkas = ['1', '2', '3', '4']
+      .filter((k) => byPcb[k])
+      .map((k) => `PCB${k}=${byPcb[k].version}`)
+      .join(', ');
+    if (ringkas) console.log(`Manifes per PCB aktif: ${ringkas}`);
   }
   if (expectApk) {
     const latestApp = manifest.latestApp;
@@ -106,7 +112,7 @@ async function terbitkanKeHttp({
   adminPassword,
   meta,
   apkPath,
-  fwPath,
+  fwTargets,
   apkOnly,
   fwOnly,
   force,
@@ -120,13 +126,22 @@ async function terbitkanKeHttp({
     manifestSekarang = null;
   }
 
-  const prosesFw = !apkOnly && fs.existsSync(fwPath);
+  const prosesFw = !apkOnly && fwTargets.length > 0;
   const prosesApk = !fwOnly && fs.existsSync(apkPath);
 
-  const fwSudahSama =
-    !force &&
-    manifestSekarang?.latestFirmware?.version === meta.fwVersion &&
-    manifestSekarang?.latestFirmware?.versionCode === meta.fwVersionCode;
+  const byPcbMap = manifestSekarang?.latestFirmwareByPcb || {};
+  const fwToUpload = prosesFw
+    ? fwTargets.filter((t) => {
+        if (force) return true;
+        const cur =
+          t.pcbType === 'all'
+            ? manifestSekarang?.latestFirmware
+            : byPcbMap[t.pcbType]?.pcbType === t.pcbType
+              ? byPcbMap[t.pcbType]
+              : null;
+        return !(cur?.version === meta.fwVersion && cur?.versionCode === meta.fwVersionCode);
+      })
+    : [];
 
   const apkSha256 = prosesApk ? await hitungSha256(apkPath) : '';
   const apkStat = prosesApk ? await fsp.stat(apkPath) : null;
@@ -136,7 +151,7 @@ async function terbitkanKeHttp({
     manifestSekarang?.latestApp?.versionCode === meta.appVerCode &&
     manifestSekarang?.latestApp?.sha256 === apkSha256;
 
-  const perluUnggahFw = prosesFw && !fwSudahSama;
+  const perluUnggahFw = fwToUpload.length > 0;
   const perluUnggahApk = prosesApk && !apkSudahSama;
 
   if (perluUnggahFw || perluUnggahApk) {
@@ -156,31 +171,35 @@ async function terbitkanKeHttp({
       headersAuth.Authorization = `Bearer ${token}`;
     }
 
-    if (perluUnggahFw) {
+    for (const fwTarget of fwToUpload) {
       const fwForm = new FormData();
       fwForm.append('version', meta.fwVersion);
       fwForm.append('versionCode', String(meta.fwVersionCode));
-      fwForm.append('pcbType', 'all');
+      fwForm.append('pcbType', fwTarget.pcbType);
       fwForm.append('minAppVersion', '1.0.0');
       fwForm.append('minLicensedTier', 'STD');
       fwForm.append('channel', 'Stable');
       fwForm.append(
         'changelog',
-        `Rilis resmi firmware ${meta.fwVersion} (Kapsul OTA Terenkripsi & ECDSA JWSPKG02)`,
+        `Rilis resmi firmware ${meta.fwVersion} (${fwTarget.label}) — Kapsul OTA ECDSA JWSPKG02`,
       );
       fwForm.append(
         'file',
-        new Blob([await fsp.readFile(fwPath)]),
-        `JWS_Al-JANNAH_FW_${meta.fwVersion}.bin`,
+        new Blob([await fsp.readFile(fwTarget.binPath)]),
+        fwTarget.pcbType === 'all'
+          ? `JWS_Al-JANNAH_FW_${meta.fwVersion}.bin`
+          : `JWS_Al-JANNAH_FW_${meta.fwVersion}_${fwTarget.fileTag}.bin`,
       );
       const resFw = await fetch(`${baseUrl}/api/admin/firmware`, {
         method: 'POST',
         headers: headersAuth,
         body: fwForm,
       });
-      if (!resFw.ok) throw new Error(`Unggah firmware gagal: HTTP ${resFw.status}`);
+      if (!resFw.ok) throw new Error(`Unggah firmware (${fwTarget.label}) gagal: HTTP ${resFw.status}`);
       const bodyFw = await resFw.json();
-      console.log(`Firmware terbit via HTTP: ${bodyFw.firmware.version} (${bodyFw.firmware.fileName})`);
+      console.log(
+        `Firmware terbit via HTTP [${fwTarget.label}]: ${bodyFw.firmware.version} (${bodyFw.firmware.fileName})`,
+      );
     }
 
     if (perluUnggahApk) {
@@ -208,8 +227,8 @@ async function terbitkanKeHttp({
     }
   }
 
-  if (prosesFw && fwSudahSama) {
-    console.log(`Firmware ${meta.fwVersion} sudah terbit di ${baseUrl} (dilewati).`);
+  if (prosesFw && fwToUpload.length === 0) {
+    console.log(`Firmware ${meta.fwVersion} untuk seluruh target PCB sudah terbit di ${baseUrl} (dilewati).`);
   }
   if (prosesApk && apkSudahSama) {
     console.log(`APK v${meta.appVerName} (+${meta.appVerCode}) sudah terbit di ${baseUrl} (dilewati).`);
@@ -223,7 +242,7 @@ async function terbitkanKeHttp({
   });
 }
 
-async function terbitkanLokal({ dataDir, meta, apkPath, fwPath, apkOnly, fwOnly, force }) {
+async function terbitkanLokal({ dataDir, meta, apkPath, fwTargets, apkOnly, fwOnly, force }) {
   // Muat .env Portal lokal agar kunci ECDSA & OTA cocok dengan firmware ESP32
   const envPath = path.join(webRoot, '.env');
   if (fs.existsSync(envPath)) {
@@ -241,44 +260,55 @@ async function terbitkanLokal({ dataDir, meta, apkPath, fwPath, apkOnly, fwOnly,
   const store = new PortalStore(dataDir);
   await store.init();
 
-  if (!apkOnly && fs.existsSync(fwPath)) {
-    const rawBin = await fsp.readFile(fwPath);
-    const packed = store.packageFirmwareCapsule(rawBin, {
-      version: meta.fwVersion,
-      versionCode: meta.fwVersionCode,
-      pcbType: 'all',
-    });
-    const sudahAda =
-      !force &&
-      store.snapshot.firmwares.some(
-        (f) => f.version === meta.fwVersion && f.sha256 === packed.sha256 && f.status === 'PUBLISHED',
-      );
-    if (!sudahAda) {
-      const storedName = `${Date.now()}-jws_${meta.fwVersion}.jwspkg`;
-      await fsp.writeFile(path.join(store.firmwareDir, storedName), packed.capsule);
-      store.snapshot.firmwares.unshift({
-        id: `fw-${crypto.randomBytes(5).toString('hex')}`,
+  if (!apkOnly && fwTargets.length > 0) {
+    for (const fwTarget of fwTargets) {
+      const rawBin = await fsp.readFile(fwTarget.binPath);
+      const packed = store.packageFirmwareCapsule(rawBin, {
         version: meta.fwVersion,
         versionCode: meta.fwVersionCode,
-        hardwareVariant: 'ESP32_HUB75',
-        pcbType: 'all',
-        minAppVersion: '1.0.0',
-        minLicensedTier: 'STD',
-        channel: 'Stable',
-        status: 'PUBLISHED',
-        uploadedBy: 'rilis-lokal@aljannah.id',
-        changelog: `Rilis resmi firmware ${meta.fwVersion} (Kapsul OTA Terenkripsi & ECDSA JWSPKG02)`,
-        fileName: `JWS_Al-JANNAH_FW_${meta.fwVersion}.jwspkg`,
-        storedName,
-        sizeBytes: packed.sizeBytes,
-        sha256: packed.sha256,
-        downloads: 0,
-        createdAt: new Date().toISOString(),
-        publishedAt: new Date().toISOString(),
+        pcbType: fwTarget.pcbType,
       });
-      console.log(`Firmware kapsul .jwspkg tersimpan: ${meta.fwVersion} (${packed.sizeBytes} byte)`);
-    } else {
-      console.log(`Firmware ${meta.fwVersion} dengan SHA-256 sama sudah PUBLISHED.`);
+      const sudahAda =
+        !force &&
+        store.snapshot.firmwares.some(
+          (f) =>
+            f.version === meta.fwVersion &&
+            f.pcbType === fwTarget.pcbType &&
+            f.sha256 === packed.sha256 &&
+            f.status === 'PUBLISHED',
+        );
+      if (!sudahAda) {
+        const storedName = `${Date.now()}-jws_${meta.fwVersion}_${fwTarget.fileTag}.jwspkg`;
+        await fsp.writeFile(path.join(store.firmwareDir, storedName), packed.capsule);
+        store.snapshot.firmwares.unshift({
+          id: `fw-${crypto.randomBytes(5).toString('hex')}`,
+          version: meta.fwVersion,
+          versionCode: meta.fwVersionCode,
+          hardwareVariant: 'ESP32_HUB75',
+          pcbType: fwTarget.pcbType,
+          minAppVersion: '1.0.0',
+          minLicensedTier: 'STD',
+          channel: 'Stable',
+          status: 'PUBLISHED',
+          uploadedBy: 'rilis-lokal@aljannah.id',
+          changelog: `Rilis resmi firmware ${meta.fwVersion} (${fwTarget.label}) — Kapsul OTA ECDSA JWSPKG02`,
+          fileName:
+            fwTarget.pcbType === 'all'
+              ? `JWS_Al-JANNAH_FW_${meta.fwVersion}.jwspkg`
+              : `JWS_Al-JANNAH_FW_${meta.fwVersion}_${fwTarget.fileTag}.jwspkg`,
+          storedName,
+          sizeBytes: packed.sizeBytes,
+          sha256: packed.sha256,
+          downloads: 0,
+          createdAt: new Date().toISOString(),
+          publishedAt: new Date().toISOString(),
+        });
+        console.log(
+          `Firmware kapsul .jwspkg tersimpan [${fwTarget.label}]: ${meta.fwVersion} (${packed.sizeBytes} byte)`,
+        );
+      } else {
+        console.log(`Firmware ${meta.fwVersion} (${fwTarget.label}) dengan SHA-256 sama sudah PUBLISHED.`);
+      }
     }
   }
 
@@ -316,20 +346,43 @@ async function terbitkanLokal({ dataDir, meta, apkPath, fwPath, apkOnly, fwOnly,
   await store.save();
 }
 
+function kumpulkanTargetFirmware(pcbFilter) {
+  const daftarPcb = [
+    { pcbType: '1', fileTag: 'PCB_A', label: 'PCB A Microten', binPath: path.join(repoRoot, '.pio', 'build', 'pcb_a', 'firmware.bin') },
+    { pcbType: '2', fileTag: 'PCB_B', label: 'PCB B Hijau', binPath: path.join(repoRoot, '.pio', 'build', 'pcb_b', 'firmware.bin') },
+    { pcbType: '3', fileTag: 'PCB_C', label: 'PCB C', binPath: path.join(repoRoot, '.pio', 'build', 'pcb_c', 'firmware.bin') },
+    { pcbType: '4', fileTag: 'PCB_D', label: 'PCB D', binPath: path.join(repoRoot, '.pio', 'build', 'pcb_d', 'firmware.bin') },
+  ];
+  let aktif = daftarPcb.filter((item) => fs.existsSync(item.binPath));
+  if (pcbFilter && pcbFilter !== 'all') {
+    aktif = aktif.filter((item) => item.pcbType === pcbFilter);
+  }
+  if (aktif.length === 0) {
+    const fallbackBin = path.join(repoRoot, '.pio', 'build', 'esp32doit-devkit-v1', 'firmware.bin');
+    if (fs.existsSync(fallbackBin)) {
+      aktif = [
+        { pcbType: pcbFilter || 'all', fileTag: pcbFilter || 'Universal', label: pcbFilter ? `PCB ${pcbFilter}` : 'Universal', binPath: fallbackBin },
+      ];
+    }
+  }
+  return aktif;
+}
+
 async function jalankan() {
   const arg = bacaArgumen();
   const apkOnly = arg['apk-only'] === 'true';
   const fwOnly = arg['fw-only'] === 'true';
   const force = arg.force === 'true';
+  const pcbFilter = arg.pcb ? String(arg.pcb).trim() : '';
   const meta = bacaMetadataVersi();
   const apkPath = path.join(repoRoot, 'Android_app', 'build', 'app', 'outputs', 'flutter-apk', 'app-release.apk');
-  const fwPath = path.join(repoRoot, '.pio', 'build', 'esp32doit-devkit-v1', 'firmware.bin');
+  const fwTargets = kumpulkanTargetFirmware(pcbFilter);
 
   if (!fwOnly && !fs.existsSync(apkPath)) {
     throw new Error(`APK belum dibangun di ${apkPath}. Jalankan flutter build apk --release dulu.`);
   }
-  if (fwOnly && !fs.existsSync(fwPath)) {
-    throw new Error(`Firmware belum dikompilasi di ${fwPath}. Jalankan pio run dulu.`);
+  if (fwOnly && fwTargets.length === 0) {
+    throw new Error('Firmware belum dikompilasi. Jalankan pio run -e pcb_a -e pcb_b -e pcb_c -e pcb_d dulu.');
   }
 
   let portalUrl = arg.url || process.env.PORTAL_URL || '';
@@ -345,7 +398,7 @@ async function jalankan() {
       adminPassword: arg.password || process.env.ADMIN_INITIAL_PASSWORD || 'admin1234',
       meta,
       apkPath,
-      fwPath,
+      fwTargets,
       apkOnly,
       fwOnly,
       force,
@@ -354,7 +407,7 @@ async function jalankan() {
   }
 
   const dataDir = arg.dataDir || process.env.DATA_DIR || path.join(webRoot, 'data');
-  await terbitkanLokal({ dataDir, meta, apkPath, fwPath, apkOnly, fwOnly, force });
+  await terbitkanLokal({ dataDir, meta, apkPath, fwTargets, apkOnly, fwOnly, force });
 }
 
 jalankan().catch((err) => {

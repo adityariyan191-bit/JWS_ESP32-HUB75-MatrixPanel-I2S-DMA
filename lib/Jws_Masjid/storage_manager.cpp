@@ -187,8 +187,8 @@ struct PanelUintField {
 };
 
 static const PanelUintField kPanelFields[8] = {
-    {"panel_width", "pw", 960, &cfg_panel_width, 8, 255},
-    {"panel_height", "ph", 961, &cfg_panel_height, 8, 255},
+    {"panel_width", "pw", 960, &cfg_panel_width, 16, 128},
+    {"panel_height", "ph", 961, &cfg_panel_height, 8, 128},
     {"panel_count", "pc", 962, &cfg_panel_count, 1, 36},
     {"panel_cols", "pcols", 969, &cfg_panel_cols, 1, 6},
     {"panel_rows", "prows", 967, &cfg_panel_rows, 1, 6},
@@ -198,6 +198,11 @@ static const PanelUintField kPanelFields[8] = {
 };
 
 static void normalkanDimensiPanel(bool punyaCols, bool punyaCount) {
+  if (cfg_panel_width < 16 || cfg_panel_width > 128) cfg_panel_width = PANEL_WIDTH;
+  if (cfg_panel_height < 8 || cfg_panel_height > 128) cfg_panel_height = PANEL_HEIGHT;
+  if (cfg_panel_scan > 4) cfg_panel_scan = 0;
+  if (cfg_panel_driver > 9) cfg_panel_driver = 0;
+  if (cfg_panel_chain > 8) cfg_panel_chain = 0;
   cfg_panel_rows = constrain(cfg_panel_rows, (uint8_t)1, (uint8_t)6);
   if (!punyaCols && punyaCount) {
     cfg_panel_cols = constrain(
@@ -280,7 +285,7 @@ void loadHardwareConfig(uint8_t &pcbOut, pin_config_t &pinsOut) {
         bool punyaPinEksplisit = doc["pins"].is<JsonObjectConst>();
         int jsonPcb = doc["pcb_config"] | 0;
         bool adaSettingEksplisit =
-            punyaPinEksplisit || (legacyPcb >= 1 && legacyPcb <= 5) || (jsonPcb >= 2 && jsonPcb <= 5);
+            (jsonPcb == 5 && punyaPinEksplisit) || (legacyPcb >= 1 && legacyPcb <= 5) || (jsonPcb >= 2 && jsonPcb <= 5);
         if (adaSettingEksplisit) {
           bool ignored = false;
           String err;
@@ -294,18 +299,21 @@ void loadHardwareConfig(uint8_t &pcbOut, pin_config_t &pinsOut) {
     }
   }
 
-  // Fallback legacy EEPROM 940..969 (bawaan DEFAULT_PCB = 2 PCB Hijau)
+  // Fallback legacy EEPROM 940..969 (lewati pembacaan dimensi bila EEPROM masih 0xFF kosong)
   uint8_t defPcb = EEPROMReadint(940);
   if (defPcb < 1 || defPcb > 4) defPcb = DEFAULT_PCB;
   uint8_t pcb = legacyPcb;
   if (pcb < 1 || pcb > 4) pcb = defPcb;
 
-  uint8_t pcols = EEPROMReadint(969);
-  for (const auto &p : kPanelFields) {
-    uint8_t v = EEPROMReadint(p.eeAddr);
-    if (v >= p.minVal && v <= p.maxVal) *(p.dst) = v;
+  const bool eePanelValid = (legacyPcb >= 1 && legacyPcb <= 5);
+  uint8_t pcols = eePanelValid ? EEPROMReadint(969) : 0;
+  if (eePanelValid) {
+    for (const auto &p : kPanelFields) {
+      uint8_t v = EEPROMReadint(p.eeAddr);
+      if (v >= p.minVal && v <= p.maxVal) *(p.dst) = v;
+    }
   }
-  normalkanDimensiPanel(pcols >= 1 && pcols <= 6, true);
+  normalkanDimensiPanel(pcols >= 1 && pcols <= 6, eePanelValid);
 
   pcbOut = pcb;
   pinsOut = presetPinUntukPcb(pcb);
@@ -1122,7 +1130,7 @@ bool applyJsonSettingsPatch(
       outShouldRestart = true;
     }
     JsonObjectConst objPins = doc["pins"];
-    if (!objPins.isNull()) {
+    if (!objPins.isNull() && (vPcb.isNull() || nextPcb == 5)) {
       String pinErr;
       if (!parsePinsJson(objPins, nextPins, nextPins, pinErr)) {
         if (errOut) *errOut = pinErr;
@@ -1144,9 +1152,16 @@ bool applyJsonSettingsPatch(
     for (const auto &p : kPanelFields) {
       JsonVariantConst vp = doc[p.key];
       if (!vp.isNull()) {
-        *(p.dst) = (uint8_t)constrain(vp.as<int>(), p.minVal, p.maxVal);
-        hwChanged = true;
-        outShouldRestart = true;
+        const int rawVal = vp.as<int>();
+        if (rawVal >= p.minVal && rawVal <= p.maxVal) {
+          *(p.dst) = (uint8_t)rawVal;
+          hwChanged = true;
+          outShouldRestart = true;
+        } else if (persist) {
+          *(p.dst) = (uint8_t)constrain(rawVal, p.minVal, p.maxVal);
+          hwChanged = true;
+          outShouldRestart = true;
+        }
       }
     }
     normalkanDimensiPanel(adaCols, adaCount);
@@ -1454,8 +1469,12 @@ bool loadJwsConfig() {
   const float jLat = doc["latitude"] | NAN;
   const float jLon = doc["longitude"] | NAN;
   const int jIkh = doc["ihyati"] | 2;
+  const int jPw = doc["panel_width"] | PANEL_WIDTH;
+  const int jPh = doc["panel_height"] | PANEL_HEIGHT;
   if (!isfinite(jLat) || !isfinite(jLon) || jIkh < 0 || jIkh > 15 ||
       (fabsf(jLat) < 0.0001f && fabsf(jLon) < 0.0001f) ||
+      jPw < 16 || jPw > 128 || jPh < 8 || jPh > 128 ||
+      (gActivePcbType <= 4 && (doc["pins"]["buzz_on"] | -1) != ACTIVE_PIN.BUZZ_ON) ||
       doc["tema_warna"].isNull()) {
     perluSimpanLittleFs = true;
   }

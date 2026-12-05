@@ -688,8 +688,8 @@ class JwsPinoutConfig {
     return switch (pcbType) {
       1 => const JwsPinoutConfig(
           buzz: 12,
-          buzzOn: 0,
-          buzzOff: 1,
+          buzzOn: 1,
+          buzzOff: 0,
           rxd2: 14,
           txd2: 13,
           relay: -1,
@@ -1806,11 +1806,36 @@ class PortalReleaseSummary {
   }
 }
 
+String deskripsiTargetPcb(String pcbType) => switch (pcbType.trim().toLowerCase()) {
+  '1' => 'PCB A (Merah Microten)',
+  '2' => 'PCB B (PCB Hijau)',
+  '3' => 'PCB C',
+  '4' => 'PCB D',
+  _ => 'Semua Tipe PCB (Universal)',
+};
+
+PortalReleaseSummary? _parseFirmwareSummary(Map<String, dynamic>? fw) {
+  if (fw == null) return null;
+  return PortalReleaseSummary(
+    id: fw['id']?.toString() ?? '',
+    version: fw['version']?.toString() ?? '',
+    versionCode: (fw['versionCode'] as num?)?.toInt() ?? 1,
+    pcbType: fw['pcbType']?.toString() ?? 'all',
+    sha256: fw['sha256']?.toString() ?? '',
+    sizeBytes: (fw['sizeBytes'] as num?)?.toInt() ?? 0,
+    downloadUrl: fw['downloadUrl']?.toString() ?? '',
+    changelog: fw['changelog']?.toString() ?? '',
+    minCompatibleVersion: fw['minAppVersion']?.toString() ?? '1.0.0',
+    createdAt: (fw['publishedAt'] ?? fw['createdAt'])?.toString() ?? '',
+  );
+}
+
 class PortalManifest {
   final String protocolVersion;
   final bool compatible;
   final String compatibilityReason;
   final PortalReleaseSummary? latestFirmware;
+  final Map<String, PortalReleaseSummary> latestFirmwareByPcb;
   final PortalReleaseSummary? latestApp;
 
   const PortalManifest({
@@ -1818,11 +1843,36 @@ class PortalManifest {
     required this.compatible,
     required this.compatibilityReason,
     this.latestFirmware,
+    this.latestFirmwareByPcb = const {},
     this.latestApp,
   });
 
+  /// Pilih firmware paling sesuai dengan tipe PCB target tanpa fallback silang antar PCB.
+  PortalReleaseSummary? firmwareUntukPcb(int pcbType) {
+    final key = (pcbType >= 1 && pcbType <= 4) ? '$pcbType' : 'all';
+    final tepat = latestFirmwareByPcb[key];
+    if (tepat != null) return tepat;
+    final universal = latestFirmwareByPcb['all'];
+    if (universal != null) return universal;
+    final fw = latestFirmware;
+    if (fw == null) return null;
+    if (key == 'all' || fw.pcbType == key || fw.pcbType == 'all') return fw;
+    return null;
+  }
+
   factory PortalManifest.fromJson(Map<String, dynamic> json) {
     final fw = json['latestFirmware'] as Map<String, dynamic>?;
+    final rawByPcb = json['latestFirmwareByPcb'] as Map<String, dynamic>?;
+    final parsedByPcb = <String, PortalReleaseSummary>{};
+    if (rawByPcb != null) {
+      for (final entry in rawByPcb.entries) {
+        final rawMap = entry.value;
+        if (rawMap is Map<String, dynamic>) {
+          final parsed = _parseFirmwareSummary(rawMap);
+          if (parsed != null) parsedByPcb[entry.key] = parsed;
+        }
+      }
+    }
     final app = json['latestApp'] as Map<String, dynamic>?;
     final compat = json['compatibility'] as Map<String, dynamic>?;
 
@@ -1830,21 +1880,8 @@ class PortalManifest {
       protocolVersion: json['protocolVersion']?.toString() ?? '',
       compatible: compat?['compatible'] != false,
       compatibilityReason: compat?['reason']?.toString() ?? 'OK',
-      latestFirmware: fw == null
-          ? null
-          : PortalReleaseSummary(
-              id: fw['id']?.toString() ?? '',
-              version: fw['version']?.toString() ?? '',
-              versionCode: (fw['versionCode'] as num?)?.toInt() ?? 1,
-              pcbType: fw['pcbType']?.toString() ?? 'all',
-              sha256: fw['sha256']?.toString() ?? '',
-              sizeBytes: (fw['sizeBytes'] as num?)?.toInt() ?? 0,
-              downloadUrl: fw['downloadUrl']?.toString() ?? '',
-              changelog: fw['changelog']?.toString() ?? '',
-              minCompatibleVersion: fw['minAppVersion']?.toString() ?? '1.0.0',
-              createdAt:
-                  (fw['publishedAt'] ?? fw['createdAt'])?.toString() ?? '',
-            ),
+      latestFirmware: _parseFirmwareSummary(fw),
+      latestFirmwareByPcb: parsedByPcb,
       latestApp: app == null
           ? null
           : PortalReleaseSummary(

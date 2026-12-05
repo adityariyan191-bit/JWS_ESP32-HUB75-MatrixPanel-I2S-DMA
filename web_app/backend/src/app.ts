@@ -14,7 +14,11 @@ import {
   PendingJwsConfig,
   PortalRole,
   SyncedDevice,
+  buildLatestFirmwareByPcb,
   checkCompatibility,
+  isValidPcbTypeInput,
+  normalizePcbType,
+  selectFirmwareForPcb,
 } from '@jws/shared';
 import {
   PortalStore,
@@ -148,7 +152,13 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
       }
 
       const versionCode = Number.parseInt(parsed.fields.versionCode || '150', 10) || 150;
-      const pcbType = parsed.fields.pcbType || 'all';
+      const rawPcbField = parsed.fields.pcbType?.trim();
+      if (!isValidPcbTypeInput(rawPcbField)) {
+        await fsp.rm(parsed.file.fullPath, { force: true });
+        res.status(400).json({ error: 'Target pcbType harus all atau 1..4' });
+        return;
+      }
+      const pcbType = normalizePcbType(rawPcbField);
       let packed: ReturnType<PortalStore['packageFirmwareCapsule']>;
       try {
         const rawBin = await fsp.readFile(parsed.file.fullPath);
@@ -211,7 +221,12 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
     const db = store.snapshot;
     const baseUrl = `${req.protocol}://${req.get('host')}`;
     const publishedFws = db.firmwares.filter((f) => f.status === 'PUBLISHED');
-    const latestFw = publishedFws[0] ?? null;
+    const mappedFws = publishedFws.map((f) => ({
+      ...f,
+      downloadUrl: `${baseUrl}/api/public/download/firmware/${f.id}`,
+    }));
+    const latestFw = mappedFws[0] ?? null;
+    const latestFirmwareByPcb = buildLatestFirmwareByPcb(mappedFws);
     const latestApp = db.apps[0] ?? null;
     const compat =
       latestFw && latestApp
@@ -227,16 +242,12 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
       protocolVersion: PROTOCOL_VERSION,
       baseUrl,
       compatibility: compat,
-      latestFirmware: latestFw
-        ? { ...latestFw, downloadUrl: `${baseUrl}/api/public/download/firmware/${latestFw.id}` }
-        : null,
+      latestFirmware: latestFw,
+      latestFirmwareByPcb,
       latestApp: latestApp
         ? { ...latestApp, downloadUrl: `${baseUrl}/api/public/download/app/${latestApp.id}` }
         : null,
-      firmwares: publishedFws.map((f) => ({
-        ...f,
-        downloadUrl: `${baseUrl}/api/public/download/firmware/${f.id}`,
-      })),
+      firmwares: mappedFws,
       apps: db.apps.map((a) => ({
         ...a,
         downloadUrl: `${baseUrl}/api/public/download/app/${a.id}`,
@@ -261,9 +272,9 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
       ? store.snapshot.licenses.find((l) => l.deviceId.toUpperCase() === devId && !l.revoked)
       : undefined;
     const published = store.snapshot.firmwares.filter((f) => f.status === 'PUBLISHED');
-    const fw = published.find((f) => f.pcbType === pcb || f.pcbType === 'all') ?? published[0];
+    const fw = selectFirmwareForPcb(published, pcb);
     if (!fw) {
-      res.status(404).json({ error: 'Belum ada rilis firmware PUBLISHED' });
+      res.status(404).json({ error: 'Belum ada rilis firmware PUBLISHED yang sesuai untuk PCB ini' });
       return;
     }
     const baseUrl = `${req.protocol}://${req.get('host')}`;
@@ -366,9 +377,9 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
     const published = store.snapshot.firmwares.filter(
       (f) => f.status === 'PUBLISHED' && tierRank(f.minLicensedTier) <= devTierRank,
     );
-    const fw = published.find((f) => f.pcbType === pcb || f.pcbType === 'all') ?? published[0];
+    const fw = selectFirmwareForPcb(published, pcb);
     if (!fw) {
-      res.status(404).json({ error: 'Tidak ada rilis PUBLISHED untuk perangkat ini' });
+      res.status(404).json({ error: 'Tidak ada rilis PUBLISHED untuk perangkat & PCB ini' });
       return;
     }
     const baseUrl = `${req.protocol}://${req.get('host')}`;
@@ -382,6 +393,7 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
       updateAvailable,
       version: fw.version,
       versionCode: fw.versionCode,
+      pcbType: fw.pcbType,
       size: fw.sizeBytes,
       sha256: fw.sha256,
       url: `${baseUrl}/api/public/download/firmware/${fw.id}?device_id=${encodeURIComponent(lic.deviceId)}&sig=${sig}`,
@@ -394,7 +406,7 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
     const published = db.firmwares.filter((f) => f.status === 'PUBLISHED');
     const target =
       req.params.id === 'latest.bin'
-        ? published[0]
+        ? selectFirmwareForPcb(published, req.query.pcb?.toString())
         : db.firmwares.find((f) => f.id === req.params.id);
     if (!target || target.status !== 'PUBLISHED') {
       res.status(404).json({ error: 'Firmware PUBLISHED tidak ditemukan' });
@@ -567,7 +579,11 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
       store.scheduleSave();
     }
 
-    const latestFw = db.firmwares.find((f) => f.status === 'PUBLISHED') ?? null;
+    const latestFw =
+      selectFirmwareForPcb(
+        db.firmwares.filter((f) => f.status === 'PUBLISHED'),
+        updated.pcbType,
+      ) ?? null;
     const lic =
       db.licenses.find((l) => l.deviceId.toUpperCase() === deviceId && !l.revoked) ??
       db.licenses.find((l) => l.deviceId.toUpperCase() === deviceId);

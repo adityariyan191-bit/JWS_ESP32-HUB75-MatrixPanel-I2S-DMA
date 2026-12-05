@@ -9,6 +9,7 @@ import type {
   JwsPackageItem,
   LicenseTier,
   PendingJwsConfig,
+  PcbTargetKey,
   PortalRole,
   PortalUser,
   SyncedDevice,
@@ -19,6 +20,7 @@ export interface PublicManifest {
   baseUrl: string;
   compatibility: { compatible: boolean; reason: string };
   latestFirmware: (FirmwareRelease & { downloadUrl: string }) | null;
+  latestFirmwareByPcb?: Partial<Record<PcbTargetKey, (FirmwareRelease & { downloadUrl: string }) | null>>;
   latestApp: (AppRelease & { downloadUrl: string }) | null;
   firmwares: Array<FirmwareRelease & { downloadUrl: string }>;
   apps: Array<AppRelease & { downloadUrl: string }>;

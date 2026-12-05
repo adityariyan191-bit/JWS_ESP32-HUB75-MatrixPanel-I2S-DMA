@@ -231,8 +231,20 @@ test('API backend mendukung RBAC 3 peran, lisensi HMAC, alur DRAFT->PUBLISHED, d
     const noProofCheck = await fetch(`${baseUrl}/api/firmware/check?device_id=JWS-A4CF12-89B0&current_version=140`);
     assert.equal(noProofCheck.status, 403);
 
+    // Filter ketat PCB: rilis khusus pcb=2 TIDAK boleh dikirim ke perangkat pcb=1
+    const wrongPcbCheck = await fetch(
+      `${baseUrl}/api/firmware/check?device_id=JWS-A4CF12-89B0&current_version=140&pcb=1`,
+      { headers: { 'X-JWS-Proof': devProof } },
+    );
+    assert.equal(wrongPcbCheck.status, 404);
+    const pubManifest = (await (await fetch(`${baseUrl}/api/public/manifest`)).json()) as {
+      latestFirmwareByPcb?: Record<string, { pcbType: string; version: string } | null>;
+    };
+    assert.equal(pubManifest.latestFirmwareByPcb?.['2']?.version, 'v1.5.0');
+    assert.equal(pubManifest.latestFirmwareByPcb?.['1'], null);
+
     // Perangkat berlisensi aktif + proof sah mendapat URL OTA & kapsul JWSPKG02 bertanda tangan ECDSA P-256
-    const licCheck = await fetch(`${baseUrl}/api/firmware/check?device_id=JWS-A4CF12-89B0&current_version=140`, {
+    const licCheck = await fetch(`${baseUrl}/api/firmware/check?device_id=JWS-A4CF12-89B0&current_version=140&pcb=2`, {
       headers: { 'X-JWS-Proof': devProof },
     });
     assert.equal(licCheck.status, 200);

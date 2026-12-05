@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
-import type {
-  DeviceLicense,
-  DomainCloudflareSettings,
-  FirmwareRelease,
-  JwsOrder,
-  LicenseTier,
-  PortalUser,
-  SyncedDevice,
+import {
+  PCB_TARGET_LIST,
+  PCB_TARGET_META,
+  normalizePcbType,
+  type DeviceLicense,
+  type DomainCloudflareSettings,
+  type FirmwareRelease,
+  type JwsOrder,
+  type LicenseTier,
+  type PortalUser,
+  type SyncedDevice,
 } from '@jws/shared';
 import { CheckCircle2, LogOut, ShieldAlert, Trash2, Upload } from 'lucide-react';
 import {
@@ -17,6 +20,13 @@ import {
   type SavedLoginAccount,
 } from '../api';
 import { AuthPortalView } from './AuthPortalView';
+import {
+  BadgeTargetPcb,
+  FilterPcbTabs,
+  RingkasanRilisPcb,
+  filterFirmwaresByPcb,
+  type FilterPcbPilihan,
+} from './FilterPcbRilis';
 import { PanelAkses } from './admin/PanelAkses';
 import { PanelArmada } from './admin/PanelArmada';
 import { PanelDomain } from './admin/PanelDomain';
@@ -71,6 +81,7 @@ export function AdminTab({
 
   // State unggah & tinjauan rilis
   const [allFirmwares, setAllFirmwares] = useState<Array<FirmwareRelease & { downloadUrl: string }>>([]);
+  const [fwFilterPcb, setFwFilterPcb] = useState<FilterPcbPilihan>('semua');
   const [fwVersion, setFwVersion] = useState('v1.5.0');
   const [fwVersionCode, setFwVersionCode] = useState('150');
   const [fwTier, setFwTier] = useState<LicenseTier>('STD');
@@ -281,11 +292,11 @@ export function AdminTab({
                 <div className="field">
                   <label>Target PCB</label>
                   <select className="select" value={fwPcb} onChange={(e) => setFwPcb(e.target.value)}>
-                    <option value="all">Semua PCB (A–D)</option>
-                    <option value="1">PCB Tipe A</option>
-                    <option value="2">PCB Tipe B</option>
-                    <option value="3">PCB Tipe C</option>
-                    <option value="4">PCB Tipe D</option>
+                    {PCB_TARGET_LIST.map((k) => (
+                      <option key={k} value={k}>
+                        {PCB_TARGET_META[k].label}
+                      </option>
+                    ))}
                   </select>
                 </div>
                 <div className="field">
@@ -318,13 +329,31 @@ export function AdminTab({
               </button>
             </form>
             <hr style={{ margin: '18px 0', borderColor: 'var(--border)' }} />
-            <div className="stack">
-              {allFirmwares.map((fw) => (
+            <div className="stack" style={{ gap: 12 }}>
+              <RingkasanRilisPcb
+                manifest={manifest}
+                selected={fwFilterPcb}
+                onSelect={setFwFilterPcb}
+              />
+              <FilterPcbTabs
+                selected={fwFilterPcb}
+                onSelect={setFwFilterPcb}
+                firmwares={allFirmwares}
+              />
+              {filterFirmwaresByPcb(allFirmwares, fwFilterPcb).length === 0 ? (
+                <div className="stat-chip muted">
+                  Belum ada rilis untuk filter {fwFilterPcb === 'semua' ? 'ini' : PCB_TARGET_META[fwFilterPcb].label}.
+                </div>
+              ) : (
+                filterFirmwaresByPcb(allFirmwares, fwFilterPcb).map((fw) => (
                 <div key={fw.id} className="stat-chip stack" style={{ gap: 6 }}>
                   <div className="row between">
-                    <strong>
-                      {fw.version} (code {fw.versionCode}) • {formatBytes(fw.sizeBytes)}
-                    </strong>
+                    <div className="row" style={{ gap: 8 }}>
+                      <strong>
+                        {fw.version} (code {fw.versionCode}) • {formatBytes(fw.sizeBytes)}
+                      </strong>
+                      <BadgeTargetPcb pcbType={fw.pcbType} />
+                    </div>
                     <span
                       className={`pill ${
                         fw.status === 'PUBLISHED'
@@ -338,8 +367,8 @@ export function AdminTab({
                     </span>
                   </div>
                   <div className="muted mono" style={{ fontSize: '0.75rem' }}>
-                    Uploader: {fw.uploadedBy} • Tier {fw.minLicensedTier} • Dirilis:{' '}
-                    {formatWaktuRilis(fw.publishedAt || fw.createdAt)} • SHA256:{' '}
+                    Target: {PCB_TARGET_META[normalizePcbType(fw.pcbType)].label} • Uploader: {fw.uploadedBy} • Tier{' '}
+                    {fw.minLicensedTier} • Dirilis: {formatWaktuRilis(fw.publishedAt || fw.createdAt)} • SHA256:{' '}
                     {fw.sha256.slice(0, 16)}...
                   </div>
                   <div className="row">
@@ -383,7 +412,7 @@ export function AdminTab({
                     </button>
                   </div>
                 </div>
-              ))}
+              )))}
             </div>
           </div>
 

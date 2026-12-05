@@ -40,14 +40,19 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Pasang PlatformIO & Kompilasi Firmware
+      - name: Pasang PlatformIO & Kompilasi Firmware per PCB
         run: |
           pip install -U platformio
-          pio run
+          pio run -e esp32doit-devkit-v1 -e pcb_a -e pcb_b -e pcb_c -e pcb_d
       - uses: actions/upload-artifact@v4
         with:
           name: esp32-firmware
-          path: .pio/build/esp32doit-devkit-v1/firmware.bin
+          path: |
+            .pio/build/esp32doit-devkit-v1/firmware.bin
+            .pio/build/pcb_a/firmware.bin
+            .pio/build/pcb_b/firmware.bin
+            .pio/build/pcb_c/firmware.bin
+            .pio/build/pcb_d/firmware.bin
 
   build-android:
     name: Analisis, Uji & Bangun APK Android
@@ -136,14 +141,29 @@ jobs:
           APP_CODE="${APP_VER##*+}"
           [ "$APP_CODE" = "$APP_VER" ] && APP_CODE=1
 
-          curl -fS -X POST "${PORTAL_BASE_URL}/api/admin/firmware" \
-            -H "X-CI-Token: ${CI_PUBLISH_TOKEN}" \
-            -F "version=${FW_VER}" \
-            -F "versionCode=${FW_CODE:-150}" \
-            -F "pcbType=all" \
-            -F "minAppVersion=${APP_NAME}" \
-            -F "changelog=Rilis otomatis CI commit ${GITHUB_SHA::7}" \
-            -F "file=@firmware_out/firmware.bin"
+          # Terbitkan kapsul spesifik per PCB bila tersedia, plus rilis universal cadangan
+          publish_fw() {
+            PCB_ID="$1"
+            BIN_PATH="$2"
+            [ -f "$BIN_PATH" ] || return 0
+            curl -fS -X POST "${PORTAL_BASE_URL}/api/admin/firmware" \
+              -H "X-CI-Token: ${CI_PUBLISH_TOKEN}" \
+              -F "version=${FW_VER}" \
+              -F "versionCode=${FW_CODE:-150}" \
+              -F "pcbType=${PCB_ID}" \
+              -F "minAppVersion=${APP_NAME}" \
+              -F "changelog=Rilis otomatis CI commit ${GITHUB_SHA::7} (Target PCB ${PCB_ID})" \
+              -F "file=@${BIN_PATH}"
+          }
+          publish_fw "1" "firmware_out/pcb_a/firmware.bin"
+          publish_fw "2" "firmware_out/pcb_b/firmware.bin"
+          publish_fw "3" "firmware_out/pcb_c/firmware.bin"
+          publish_fw "4" "firmware_out/pcb_d/firmware.bin"
+          if [ ! -f "firmware_out/pcb_a/firmware.bin" ] && [ -f "firmware_out/esp32doit-devkit-v1/firmware.bin" ]; then
+            publish_fw "all" "firmware_out/esp32doit-devkit-v1/firmware.bin"
+          elif [ -f "firmware_out/firmware.bin" ]; then
+            publish_fw "all" "firmware_out/firmware.bin"
+          fi
 
           curl -fS -X POST "${PORTAL_BASE_URL}/api/admin/app" \
             -H "X-CI-Token: ${CI_PUBLISH_TOKEN}" \

@@ -8,6 +8,7 @@
 #include "jws_display.h"
 #include "license_manager.h"
 #include "ota_capsule.h"
+#include "storage_manager.h"
 #include <ArduinoJson.h>
 #include <ESPmDNS.h>
 #include <HTTPClient.h>
@@ -125,8 +126,8 @@ bool performCloudOta(String &statusOut) {
   }
 
   const String devId = licenseManager.getDeviceId();
-  uint8_t pcb = EEPROMReadint(950);
-  if (pcb < 1 || pcb > 4) pcb = 1;
+  uint8_t pcb = getActivePcbType();
+  if (pcb < 1 || pcb > 4) pcb = 0; // Mode Custom GPIO memakai rilis universal
 
   // Coba endpoint /api/firmware/check (sesuai Blueprint Lisensi/RBAC), fallback ke /api/public/firmware/latest
   String checkUrl = cloudUrl + "/api/firmware/check?device_id=" + devId +

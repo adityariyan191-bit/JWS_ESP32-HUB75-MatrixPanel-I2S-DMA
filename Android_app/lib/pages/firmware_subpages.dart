@@ -84,6 +84,8 @@ class _SubHalamanLangkah1UnduhState extends State<SubHalamanLangkah1Unduh> {
   double _progress = 0.0;
   String _statusText = '';
   bool _urlSynced = false;
+  bool _pcbSynced = false;
+  int _selectedPcb = 0; // 0=Universal, 1=PCB A, 2=PCB B, 3=PCB C, 4=PCB D
 
   @override
   void initState() {
@@ -145,8 +147,12 @@ class _SubHalamanLangkah1UnduhState extends State<SubHalamanLangkah1Unduh> {
           _portalUrlCtrl.text = jws.deviceInfo.cloudUrl;
           _urlSynced = true;
         }
+        if (!_pcbSynced && jws.isDataLoaded && jws.deviceInfo.pcbConfig >= 1 && jws.deviceInfo.pcbConfig <= 4) {
+          _selectedPcb = jws.deviceInfo.pcbConfig;
+          _pcbSynced = true;
+        }
         final manifest = jws.portalManifest;
-        final latestFw = manifest?.latestFirmware;
+        final latestFw = manifest?.firmwareUntukPcb(_selectedPcb);
         final step1Done = jws.hasValidFirmwareCapsule;
         final isAlreadyInVault =
             latestFw != null && step1Done && jws.cachedFirmwareSha256 == latestFw.sha256;
@@ -168,6 +174,23 @@ class _SubHalamanLangkah1UnduhState extends State<SubHalamanLangkah1Unduh> {
                         labelText: 'URL Web Portal',
                         hintText: 'https://jws.aljannah.my.id',
                       ),
+                    ),
+                    const SizedBox(height: 10),
+                    DropdownButtonFormField<int>(
+                      initialValue: _selectedPcb,
+                      decoration: const InputDecoration(
+                        labelText: 'Target PCB ESP32 (agar kapsul OTA tidak salah pin)',
+                      ),
+                      items: const [
+                        DropdownMenuItem(value: 1, child: Text('PCB A (Merah Microten)')),
+                        DropdownMenuItem(value: 2, child: Text('PCB B (PCB Hijau)')),
+                        DropdownMenuItem(value: 3, child: Text('PCB C')),
+                        DropdownMenuItem(value: 4, child: Text('PCB D')),
+                        DropdownMenuItem(value: 0, child: Text('Semua PCB (Universal / Custom)')),
+                      ],
+                      onChanged: _downloading
+                          ? null
+                          : (val) => setState(() => _selectedPcb = val ?? 0),
                     ),
                     const SizedBox(height: 10),
                     if (jws.isPortalLoggedIn)
@@ -266,6 +289,20 @@ class _SubHalamanLangkah1UnduhState extends State<SubHalamanLangkah1Unduh> {
                       icon: const Icon(Icons.cloud_sync_rounded, size: 18),
                       label: const Text('Cek Rilis Firmware Terbaru'),
                     ),
+                    if (manifest != null && latestFw == null) ...[
+                      const Divider(height: 22),
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: builderCtx.statusColors.danger.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          'Belum ada rilis firmware untuk ${deskripsiTargetPcb(_selectedPcb == 0 ? 'all' : '$_selectedPcb')} di Portal ini.',
+                          style: TextStyle(color: builderCtx.statusColors.danger),
+                        ),
+                      ),
+                    ],
                     if (latestFw != null) ...[
                       const Divider(height: 22),
                       _BarisInfoFirmware(
@@ -274,9 +311,7 @@ class _SubHalamanLangkah1UnduhState extends State<SubHalamanLangkah1Unduh> {
                       ),
                       _BarisInfoFirmware(
                         'Target PCB',
-                        latestFw.pcbType == 'all'
-                            ? 'Semua Tipe PCB (A-D)'
-                            : 'PCB Tipe ${latestFw.pcbType}',
+                        deskripsiTargetPcb(latestFw.pcbType),
                       ),
                       _BarisInfoFirmware(
                         'Ukuran Kapsul',

@@ -393,6 +393,85 @@ export const DEFAULT_DOMAIN_SETTINGS: DomainCloudflareSettings = {
 
 export const DEFAULT_MASJID_NAME = 'MASJID AL-JANNAH';
 
+export type PcbTargetKey = 'all' | '1' | '2' | '3' | '4';
+
+export const PCB_TARGET_LIST: readonly PcbTargetKey[] = ['all', '1', '2', '3', '4'];
+
+export const PCB_TARGET_META: Record<
+  PcbTargetKey,
+  { id: PcbTargetKey; label: string; shortLabel: string; hint: string }
+> = {
+  all: {
+    id: 'all',
+    label: 'Semua PCB (Universal)',
+    shortLabel: 'Universal',
+    hint: 'Paket umum OTA (memakai pinout tersimpan di NVS/LittleFS perangkat)',
+  },
+  '1': {
+    id: '1',
+    label: 'PCB A (Merah Microten)',
+    shortLabel: 'PCB A',
+    hint: 'BUZZ=12 Active-HIGH, SDA=33, SCL=32, RXD2=14, TXD2=13',
+  },
+  '2': {
+    id: '2',
+    label: 'PCB B (PCB Hijau)',
+    shortLabel: 'PCB B',
+    hint: 'BUZZ=23 Active-HIGH, SDA=32, SCL=33, RXD2=13, TXD2=14, RELAY=12',
+  },
+  '3': {
+    id: '3',
+    label: 'PCB C',
+    shortLabel: 'PCB C',
+    hint: 'BUZZ=12 Active-HIGH, SDA=23, SCL=13, RXD2=14, TXD2=27',
+  },
+  '4': {
+    id: '4',
+    label: 'PCB D',
+    shortLabel: 'PCB D',
+    hint: 'BUZZ=23 Active-HIGH, SDA=32, SCL=33, RXD2=1, TXD2=-1',
+  },
+};
+
+export function normalizePcbType(raw?: string | number | null): PcbTargetKey {
+  const s = String(raw ?? 'all').trim().toLowerCase();
+  if (s === '1' || s === '2' || s === '3' || s === '4') return s;
+  return 'all';
+}
+
+export function isValidPcbTypeInput(raw?: string | null): boolean {
+  if (raw == null || raw.trim() === '') return true;
+  const s = raw.trim().toLowerCase();
+  return s === 'all' || s === '0' || s === '1' || s === '2' || s === '3' || s === '4';
+}
+
+/** Pilih rilis firmware terbaik sesuai tipe PCB tanpa pernah mengambil firmware PCB lain. */
+export function selectFirmwareForPcb<T extends { pcbType: string }>(
+  publishedFirmwares: T[],
+  rawPcb?: string | number | null,
+): T | null {
+  const target = normalizePcbType(rawPcb);
+  if (target === 'all') {
+    return publishedFirmwares.find((f) => normalizePcbType(f.pcbType) === 'all') ?? publishedFirmwares[0] ?? null;
+  }
+  const khusus = publishedFirmwares.find((f) => normalizePcbType(f.pcbType) === target);
+  if (khusus) return khusus;
+  return publishedFirmwares.find((f) => normalizePcbType(f.pcbType) === 'all') ?? null;
+}
+
+/** Susun indeks rilis terbaru untuk setiap tipe PCB dari daftar firmware PUBLISHED. */
+export function buildLatestFirmwareByPcb<T extends { pcbType: string }>(
+  publishedFirmwares: T[],
+): Record<PcbTargetKey, T | null> {
+  return {
+    all: publishedFirmwares.find((f) => normalizePcbType(f.pcbType) === 'all') ?? null,
+    '1': selectFirmwareForPcb(publishedFirmwares, '1'),
+    '2': selectFirmwareForPcb(publishedFirmwares, '2'),
+    '3': selectFirmwareForPcb(publishedFirmwares, '3'),
+    '4': selectFirmwareForPcb(publishedFirmwares, '4'),
+  };
+}
+
 function bersihkanNamaSsid(raw: string): string {
   return raw
     .replace(/[^\x20-\x7E]/g, ' ')

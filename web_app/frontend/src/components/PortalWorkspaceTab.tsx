@@ -2,6 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   buildDefaultApSsid,
   PANEL_MODULE_PRESETS,
+  PCB_TARGET_LIST,
+  PCB_TARGET_META,
+  normalizePcbType,
   parseRequestLisensiString,
   type DeviceLicense,
   type FirmwareRelease,
@@ -30,6 +33,13 @@ import {
   type SavedLoginAccount,
 } from '../api';
 import { AuthPortalView } from './AuthPortalView';
+import {
+  BadgeTargetPcb,
+  FilterPcbTabs,
+  RingkasanRilisPcb,
+  filterFirmwaresByPcb,
+  type FilterPcbPilihan,
+} from './FilterPcbRilis';
 
 interface Props {
   manifest: PublicManifest;
@@ -159,6 +169,7 @@ export function PortalWorkspaceTab({
   const [fwTier, setFwTier] = useState<LicenseTier>('STD');
   const [fwChannel, setFwChannel] = useState<'Stable' | 'Beta' | 'VIP'>('Stable');
   const [fwPcb, setFwPcb] = useState('all');
+  const [fwFilterPcb, setFwFilterPcb] = useState<FilterPcbPilihan>('semua');
   const [fwChangelog, setFwChangelog] = useState('');
   const [fwFile, setFwFile] = useState<File | null>(null);
 
@@ -539,11 +550,11 @@ export function PortalWorkspaceTab({
               <div className="field">
                 <label>Target PCB</label>
                 <select className="select" value={fwPcb} onChange={(e) => setFwPcb(e.target.value)}>
-                  <option value="all">Semua PCB (A–D)</option>
-                  <option value="1">PCB Tipe A (Microten)</option>
-                  <option value="2">PCB Tipe B (PCB Hijau)</option>
-                  <option value="3">PCB Tipe C</option>
-                  <option value="4">PCB Tipe D</option>
+                  {PCB_TARGET_LIST.map((k) => (
+                    <option key={k} value={k}>
+                      {PCB_TARGET_META[k].label}
+                    </option>
+                  ))}
                 </select>
               </div>
               <div className="field">
@@ -1173,71 +1184,123 @@ export function PortalWorkspaceTab({
           <div className="row between">
             <div className="row">
               <Cpu size={20} />
-              <h3 style={{ margin: 0 }}>Firmware ESP32 Tersedia</h3>
+              <h3 style={{ margin: 0 }}>Firmware ESP32 Tersedia per PCB</h3>
             </div>
             <span className="pill pill-info">{firmwares.length} Rilis</span>
           </div>
-          {firmwares.length === 0 ? (
-            <p className="muted" style={{ margin: 0 }}>
-              Belum ada rilis firmware PUBLISHED yang disetujui Super Admin.
-            </p>
-          ) : (
-            <div className="stack">
-              {firmwares.map((fw) => (
-                <div key={fw.id} className="stat-chip stack" style={{ gap: 6 }}>
-                  <div className="row between">
-                    <strong>
-                      {fw.version} (code {fw.versionCode}) • Tier {fw.minLicensedTier}
-                    </strong>
-                    <span
-                      className={`pill ${fw.status === 'PUBLISHED'
-                        ? 'pill-success'
-                        : fw.status === 'DRAFT'
-                          ? 'pill-warn'
-                          : 'pill-danger'
-                        }`}
-                    >
-                      {fw.status}
+          <RingkasanRilisPcb
+            manifest={manifest}
+            selected={fwFilterPcb}
+            onSelect={setFwFilterPcb}
+          />
+          <FilterPcbTabs
+            selected={fwFilterPcb}
+            onSelect={setFwFilterPcb}
+            firmwares={firmwares}
+          />
+          {(() => {
+            const devAktif = devices.find((d) => d.deviceId === selectedDevId);
+            const devPcbKey = devAktif ? normalizePcbType(devAktif.pcbType) : null;
+            const daftarTampil = filterFirmwaresByPcb(firmwares, fwFilterPcb);
+
+            return (
+              <div className="stack">
+                {devAktif && (
+                  <div className="stat-chip row between" style={{ gap: 8 }}>
+                    <span style={{ fontSize: '0.82rem' }}>
+                      Perangkat aktif <strong className="mono">{devAktif.deviceId}</strong> memakai{' '}
+                      <strong>{PCB_TARGET_META[devPcbKey || 'all'].label}</strong>
                     </span>
+                    {devPcbKey && devPcbKey !== 'all' && (
+                      <button
+                        type="button"
+                        className="btn"
+                        style={{ padding: '4px 10px', fontSize: '0.78rem' }}
+                        onClick={() => setFwFilterPcb(devPcbKey)}
+                      >
+                        Filter {PCB_TARGET_META[devPcbKey].shortLabel}
+                      </button>
+                    )}
                   </div>
-                  <div className="muted" style={{ fontSize: '0.84rem' }}>
-                    {fw.changelog} • {formatBytes(fw.sizeBytes)}
-                  </div>
-                  <div className="muted mono" style={{ fontSize: '0.74rem' }}>
-                    Dirilis: {formatWaktuRilis(fw.publishedAt || fw.createdAt)} • SHA256:{' '}
-                    {fw.sha256}
-                  </div>
-                  {user.role === 'CUSTOMER' ? (
-                    <div className="stat-chip" style={{ fontSize: '0.8rem', color: 'var(--info)' }}>
-                      Terproteksi Kapsul Terenkripsi (.jwspkg): Unduh &amp; pasang langsung lewat
-                      menu <strong>Update Firmware JWS</strong> di Aplikasi Android agar berkas tetap
-                      terlindungi dan terverifikasi untuk unit Anda.
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      onClick={async () => {
-                        setErrToast('');
-                        try {
-                          await portalApi.downloadLicensedFirmware(
-                            token,
-                            fw.id,
-                            selectedDevId,
-                            fw.fileName,
-                          );
-                        } catch (err) {
-                          setErrToast(err instanceof Error ? err.message : 'Download ditolak');
-                        }
-                      }}
-                    >
-                      <Download size={16} /> Unduh Kapsul Terenkripsi (.jwspkg)
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
+                )}
+                {daftarTampil.length === 0 ? (
+                  <p className="muted" style={{ margin: 0 }}>
+                    Belum ada rilis firmware PUBLISHED untuk filter PCB ini.
+                  </p>
+                ) : (
+                  daftarTampil.map((fw) => {
+                    const fwPcbKey = normalizePcbType(fw.pcbType);
+                    const tidakCocokPcb =
+                      Boolean(devPcbKey && devPcbKey !== 'all' && fwPcbKey !== 'all' && fwPcbKey !== devPcbKey);
+
+                    return (
+                      <div key={fw.id} className="stat-chip stack" style={{ gap: 6 }}>
+                        <div className="row between">
+                          <div className="row" style={{ gap: 8 }}>
+                            <strong>
+                              {fw.version} (code {fw.versionCode}) • Tier {fw.minLicensedTier}
+                            </strong>
+                            <BadgeTargetPcb pcbType={fw.pcbType} />
+                          </div>
+                          <span
+                            className={`pill ${fw.status === 'PUBLISHED'
+                              ? 'pill-success'
+                              : fw.status === 'DRAFT'
+                                ? 'pill-warn'
+                                : 'pill-danger'
+                              }`}
+                          >
+                            {fw.status}
+                          </span>
+                        </div>
+                        <div className="muted" style={{ fontSize: '0.84rem' }}>
+                          {fw.changelog} • {formatBytes(fw.sizeBytes)}
+                        </div>
+                        <div className="muted mono" style={{ fontSize: '0.74rem' }}>
+                          Target: {PCB_TARGET_META[fwPcbKey].label} • Dirilis:{' '}
+                          {formatWaktuRilis(fw.publishedAt || fw.createdAt)} • SHA256: {fw.sha256}
+                        </div>
+                        {tidakCocokPcb && (
+                          <div className="alert" style={{ color: 'var(--danger)', fontSize: '0.78rem' }}>
+                            Peringatan: kapsul ini untuk {PCB_TARGET_META[fwPcbKey].label}, tidak cocok
+                            dengan {PCB_TARGET_META[devPcbKey || 'all'].label} perangkat {devAktif?.deviceId}.
+                          </div>
+                        )}
+                        {user.role === 'CUSTOMER' ? (
+                          <div className="stat-chip" style={{ fontSize: '0.8rem', color: 'var(--info)' }}>
+                            Terproteksi Kapsul Terenkripsi (.jwspkg): Unduh &amp; pasang langsung lewat
+                            menu <strong>Update Firmware JWS</strong> di Aplikasi Android agar berkas tetap
+                            terlindungi dan terverifikasi untuk {PCB_TARGET_META[fwPcbKey].label}.
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            className="btn btn-primary"
+                            disabled={tidakCocokPcb}
+                            onClick={async () => {
+                              setErrToast('');
+                              try {
+                                await portalApi.downloadLicensedFirmware(
+                                  token,
+                                  fw.id,
+                                  selectedDevId,
+                                  fw.fileName,
+                                );
+                              } catch (err) {
+                                setErrToast(err instanceof Error ? err.message : 'Download ditolak');
+                              }
+                            }}
+                          >
+                            <Download size={16} /> Unduh Kapsul {PCB_TARGET_META[fwPcbKey].shortLabel} (.jwspkg)
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            );
+          })()}
         </div>
 
         <div className="card stack">

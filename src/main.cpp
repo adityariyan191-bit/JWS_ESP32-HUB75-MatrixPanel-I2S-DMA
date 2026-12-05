@@ -47,7 +47,7 @@ pin_config_t PCB_A = {
     // Pin LAT OE CLK
     26, 25, 22,
     // Pin Buzzer, logika NYALA, logika MATI
-    12, LOW, HIGH,
+    12, HIGH, LOW,
     // Pin I2C SDA, SCL
     33, 32,
     // Pin UART DFPlayer
@@ -371,6 +371,10 @@ void setup() {
   // 1. Muat konfigurasi sistem, NVS/LittleFS, dan status lisensi ECDSA sebelum HUB75 & WiFi
   beginStorage();
   loadSystemConfig();
+  if (ACTIVE_PIN.BUZZ != -1) {
+    pinMode(ACTIVE_PIN.BUZZ, OUTPUT);
+    digitalWrite(ACTIVE_PIN.BUZZ, ACTIVE_PIN.BUZZ_OFF);
+  }
   licenseManager.begin();
   loadJwsConfig();
 
@@ -395,6 +399,8 @@ void setup() {
                 (unsigned long)bootNum);
 
   // 4. Inisialisasi panel HUB75 lebih awal agar status koneksi & tes panel/lisensi langsung tampil
+  if (cfg_panel_width < 16 || cfg_panel_width > 128) cfg_panel_width = PANEL_WIDTH;
+  if (cfg_panel_height < 8 || cfg_panel_height > 128) cfg_panel_height = PANEL_HEIGHT;
   cfg_panel_cols = constrain(cfg_panel_cols, (uint8_t)1, (uint8_t)6);
   cfg_panel_rows = constrain(cfg_panel_rows, (uint8_t)1, (uint8_t)6);
   cfg_panel_count = (uint8_t)(cfg_panel_cols * cfg_panel_rows);
@@ -402,12 +408,12 @@ void setup() {
       (uint32_t)cfg_panel_width * cfg_panel_cols * (uint32_t)cfg_panel_height * cfg_panel_rows;
 
   bool dmaOk = false;
-  for (int coba = 0; coba < 2 && !dmaOk; coba++) {
-    const bool fallback = (coba == 1) || (totalPx > 24576UL);
+  for (int coba = 0; coba < 3 && !dmaOk; coba++) {
+    const bool fallback = (coba >= 1) || (totalPx > 24576UL);
     if (fallback && coba == 0) continue;
     HUB75_I2S_CFG cfg;
-    cfg.mx_width = cfg_panel_width;
-    cfg.mx_height = cfg_panel_height;
+    cfg.mx_width = (coba == 2) ? PANEL_WIDTH : cfg_panel_width;
+    cfg.mx_height = (coba == 2) ? PANEL_HEIGHT : cfg_panel_height;
     cfg.chain_length = fallback ? 1 : cfg_panel_count;
     cfg.double_buff = !fallback && (totalPx <= 8192UL);
     cfg.clkphase = false;
@@ -425,45 +431,55 @@ void setup() {
     delete DmaDisp;
     DmaDisp = new MatrixPanel_I2S_DMA(cfg);
     dmaOk = DmaDisp && DmaDisp->begin();
-    if (fallback) gPanelDmaFallback = true;
-  }
-  DmaDisp->setBrightness8(Prm.kecerahan);
-
-  if (!gPanelDmaFallback && (cfg_panel_rows > 1 || cfg_panel_chain > 0)) {
-    const uint8_t chainCode = (cfg_panel_chain > 0 && cfg_panel_chain <= 8)
-                                  ? cfg_panel_chain
-                                  : (uint8_t)CHAIN_TOP_LEFT_DOWN_ZZ;
-    VDisp = new VirtualMatrixPanel(
-        *DmaDisp, cfg_panel_rows, cfg_panel_cols, cfg_panel_width, cfg_panel_height,
-        (PANEL_CHAIN_TYPE)chainCode);
-    if (cfg_panel_height == 16 && cfg_panel_scan == 2) {
-      VDisp->setPhysicalPanelScanRate(FOUR_SCAN_16PX_HIGH);
-    } else if (cfg_panel_height == 32 && cfg_panel_scan == 1) {
-      VDisp->setPhysicalPanelScanRate(FOUR_SCAN_32PX_HIGH);
-    } else if (cfg_panel_height == 64 && cfg_panel_scan == 0) {
-      VDisp->setPhysicalPanelScanRate(FOUR_SCAN_64PX_HIGH);
+    if (!dmaOk) {
+      delete DmaDisp;
+      DmaDisp = nullptr;
+    } else if (fallback) {
+      gPanelDmaFallback = true;
     }
-    Disp = VDisp;
-  } else {
-    Disp = DmaDisp;
   }
+  if (dmaOk && DmaDisp) {
+    DmaDisp->setBrightness8(Prm.kecerahan);
 
-  ABU = jwsColor565(128, 128, 128);
-  PUTIH = jwsColor565(255, 255, 255);
-  MERAH = jwsColor565(255, 0, 0);
-  KUNING = jwsColor565(255, 255, 0);
-  BIRU = jwsColor565(0, 0, 255);
-  HIJAU = jwsColor565(0, 255, 0);
-  HITAM = jwsColor565(0, 0, 0);
-  CIAN = jwsColor565(0, 255, 255);
-  PINK = jwsColor565(255, 0, 255);
-  KUNING_TUA = jwsColor565(255, 165, 0);
-  PINK_MUDA = jwsColor565(255, 192, 203);
-  UNGU = jwsColor565(128, 0, 128);
-  CUSTOM = jwsColor565(255, 255, 255);
-  DmaDisp->clearScreen();
-  drawImmediateStatusScreen("JWS AL-JANNAH",
-                            runMode == JWS_MODE_STA ? "MODE STA ONLINE" : "MODE AP: SETUP WIFI");
+    if (!gPanelDmaFallback && (cfg_panel_rows > 1 || cfg_panel_chain > 0)) {
+      const uint8_t chainCode = (cfg_panel_chain > 0 && cfg_panel_chain <= 8)
+                                    ? cfg_panel_chain
+                                    : (uint8_t)CHAIN_TOP_LEFT_DOWN_ZZ;
+      VDisp = new VirtualMatrixPanel(
+          *DmaDisp, cfg_panel_rows, cfg_panel_cols, cfg_panel_width, cfg_panel_height,
+          (PANEL_CHAIN_TYPE)chainCode);
+      if (cfg_panel_height == 16 && cfg_panel_scan == 2) {
+        VDisp->setPhysicalPanelScanRate(FOUR_SCAN_16PX_HIGH);
+      } else if (cfg_panel_height == 32 && cfg_panel_scan == 1) {
+        VDisp->setPhysicalPanelScanRate(FOUR_SCAN_32PX_HIGH);
+      } else if (cfg_panel_height == 64 && cfg_panel_scan == 0) {
+        VDisp->setPhysicalPanelScanRate(FOUR_SCAN_64PX_HIGH);
+      }
+      Disp = VDisp;
+    } else {
+      Disp = DmaDisp;
+    }
+
+    ABU = jwsColor565(128, 128, 128);
+    PUTIH = jwsColor565(255, 255, 255);
+    MERAH = jwsColor565(255, 0, 0);
+    KUNING = jwsColor565(255, 255, 0);
+    BIRU = jwsColor565(0, 0, 255);
+    HIJAU = jwsColor565(0, 255, 0);
+    HITAM = jwsColor565(0, 0, 0);
+    CIAN = jwsColor565(0, 255, 255);
+    PINK = jwsColor565(255, 0, 255);
+    KUNING_TUA = jwsColor565(255, 165, 0);
+    PINK_MUDA = jwsColor565(255, 192, 203);
+    UNGU = jwsColor565(128, 0, 128);
+    CUSTOM = jwsColor565(255, 255, 255);
+    DmaDisp->clearScreen();
+    drawImmediateStatusScreen("JWS AL-JANNAH",
+                              runMode == JWS_MODE_STA ? "MODE STA ONLINE" : "MODE AP: SETUP WIFI");
+  } else {
+    Disp = nullptr;
+    Serial.println("[HUB75] DMA gagal; lanjutkan WiFi AP tanpa panel");
+  }
 
   // 5. Mode WiFi Tunggal Aktif (DILARANG WIFI_AP_STA) berbasis NVS wifi_creds
   if (runMode == JWS_MODE_STA) {
@@ -611,7 +627,7 @@ void loop() {
   const uint32_t totalPx =
       (uint32_t)cfg_panel_width * cfg_panel_cols * cfg_panel_height * cfg_panel_rows;
   const uint32_t jedaFrameMs = (totalPx > 8192UL) ? 33UL : 16UL;
-  if ((nowMs - lastRenderMs) >= jedaFrameMs) {
+  if (Disp && DmaDisp && (nowMs - lastRenderMs) >= jedaFrameMs) {
     lastRenderMs = nowMs;
 
     // Kunci perangkat jika belum teraktivasi atau tampilkan layar tes panel / banner

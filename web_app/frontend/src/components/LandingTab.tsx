@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import type { PortalRole } from '@jws/shared';
 import { formatBytes, formatIdr, formatWaktuRilis, type PublicManifest } from '../api';
+import { RingkasanRilisPcb } from './FilterPcbRilis';
 
 interface Props {
   manifest: PublicManifest;
@@ -410,6 +411,13 @@ export function LandingTab({ manifest, isLoggedIn = false, userRole, onNavigate 
             <Download size={16} /> Halaman Download &amp; OTA
           </button>
         </div>
+      </section>
+      <section className="card stack">
+        <strong>Versi Firmware Terbit per Tipe PCB</strong>
+        <RingkasanRilisPcb
+          manifest={manifest}
+          onSelect={() => onNavigate('downloads')}
+        />
       </section>
     </div>
   );

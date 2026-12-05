@@ -1,5 +1,6 @@
 import { Cpu, RefreshCw, ShieldCheck, Smartphone, Wifi } from 'lucide-react';
 import { formatWaktuRilis, type PublicManifest } from '../api';
+import { RingkasanRilisPcb } from './FilterPcbRilis';
 
 interface Props {
   manifest: PublicManifest;
@@ -57,7 +58,7 @@ POST http://11.11.11.11/api/activate`}</pre>
           </p>
           <pre className="code-box mono">{`GET  ${baseUrl}/api/device/status?id=JWS-...
 POST ${baseUrl}/api/public/device/sync
-GET  ${baseUrl}/api/firmware/check?device_id=...`}</pre>
+GET  ${baseUrl}/api/firmware/check?device_id=...&pcb=1..4`}</pre>
           <div style={{ fontSize: '0.86rem' }}>
             Versi terbit portal: <strong>{latestFirmware?.version || 'Belum ada'}</strong>
             {latestFirmware && (
@@ -67,6 +68,7 @@ GET  ${baseUrl}/api/firmware/check?device_id=...`}</pre>
               </span>
             )}
           </div>
+          <RingkasanRilisPcb manifest={manifest} />
         </div>
 
         <div className="card stack">

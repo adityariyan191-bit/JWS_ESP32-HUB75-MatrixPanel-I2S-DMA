@@ -250,6 +250,9 @@ void main() {
       for (int pcb = 1; pcb <= 4; pcb++) {
         expect(JwsPinoutConfig.preset(pcb).validate(strictConflict: false), isNull);
       }
+      expect(JwsPinoutConfig.preset(1).buzz, 12);
+      expect(JwsPinoutConfig.preset(1).buzzOn, 1);
+      expect(JwsPinoutConfig.preset(1).buzzOff, 0);
       expect(const JwsPinoutConfig(r1: 6).validate(), contains('Flash SPI'));
       expect(const JwsPinoutConfig(r1: 34).validate(), contains('input-only'));
       expect(const JwsPinoutConfig(r1: 2, g1: 2).validate(strictConflict: true), contains('Bentrok'));
@@ -741,6 +744,33 @@ void main() {
       },
     });
     expect(parsedManifest.latestApp?.waktuRilisLokal, matches(RegExp(r'^\d{2}/\d{2}/\d{4} \d{2}:\d{2}$')));
+
+    final pcbManifest = PortalManifest.fromJson({
+      'protocolVersion': '2026.11',
+      'latestFirmware': {
+        'id': 'fw-b',
+        'version': 'v1.7.28',
+        'versionCode': 198,
+        'pcbType': '2',
+        'sha256': '111',
+        'sizeBytes': 1024,
+        'downloadUrl': '/api/public/download/firmware/fw-b',
+      },
+      'latestFirmwareByPcb': {
+        '2': {
+          'id': 'fw-b',
+          'version': 'v1.7.28',
+          'versionCode': 198,
+          'pcbType': '2',
+          'sha256': '111',
+          'sizeBytes': 1024,
+          'downloadUrl': '/api/public/download/firmware/fw-b',
+        },
+        '1': null,
+      },
+    });
+    expect(pcbManifest.firmwareUntukPcb(2)?.id, 'fw-b');
+    expect(pcbManifest.firmwareUntukPcb(1), isNull);
 
     await tester.pumpWidget(
       MaterialApp(
