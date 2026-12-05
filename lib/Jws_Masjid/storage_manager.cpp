@@ -280,7 +280,7 @@ void loadHardwareConfig(uint8_t &pcbOut, pin_config_t &pinsOut) {
     if (f) {
       String raw = f.readString();
       f.close();
-      DynamicJsonDocument doc(6144);
+      DynamicJsonDocument doc(8192);
       if (deserializeJson(doc, raw.c_str()) == DeserializationError::Ok) {
         bool punyaPinEksplisit = doc["pins"].is<JsonObjectConst>();
         int jsonPcb = doc["pcb_config"] | 0;
@@ -983,14 +983,15 @@ void populateJwsConfigJson(DynamicJsonDocument &doc, bool includeNetwork) {
 
 bool saveJwsConfigToLittleFs() {
   if (!beginStorage()) return false;
-  DynamicJsonDocument doc(6144);
+  DynamicJsonDocument doc(8192);
+  if (doc.capacity() == 0) return false;
   populateJwsConfigJson(doc, false);
 
   File f = LittleFS.open(JWS_CONFIG_TMP_PATH, FILE_WRITE);
   if (!f) return false;
   // Serialisasi lewat String tunggal agar template Writer<fs::File> tidak terduplikasi di Flash
   String out;
-  out.reserve(3500);
+  out.reserve(4096);
   serializeJson(doc, out);
   size_t written = (out.length() > 0) ? f.print(out) : 0;
   f.close();
@@ -1434,7 +1435,7 @@ bool loadJwsConfig() {
     return false;
   }
 
-  DynamicJsonDocument doc(6144);
+  DynamicJsonDocument doc(8192);
   String raw = f.readString();
   f.close();
   DeserializationError err = deserializeJson(doc, raw.c_str());

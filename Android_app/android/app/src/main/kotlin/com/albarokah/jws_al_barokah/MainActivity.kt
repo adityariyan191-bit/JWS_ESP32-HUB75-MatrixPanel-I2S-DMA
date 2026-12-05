@@ -62,7 +62,8 @@ class MainActivity : FlutterActivity() {
     private var pendingFileResult: MethodChannel.Result? = null
     private var pendingSaveContent: String? = null
     private var activeNetworkCallback: ConnectivityManager.NetworkCallback? = null
-    private var specifierNetwork: Network? = null
+    @Volatile private var specifierNetwork: Network? = null
+    @Volatile private var isConnectingWifi: Boolean = false
     private var wifiMonitorCallback: ConnectivityManager.NetworkCallback? = null
     private var activeScanReceiver: BroadcastReceiver? = null
     private var compassListener: SensorEventListener? = null
@@ -261,6 +262,7 @@ class MainActivity : FlutterActivity() {
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            isConnectingWifi = true
             unbindWifi()
             val replied = AtomicBoolean(false)
 
@@ -279,6 +281,7 @@ class MainActivity : FlutterActivity() {
                 override fun onAvailable(network: Network) {
                     if (activeNetworkCallback !== this) return
                     specifierNetwork = network
+                    isConnectingWifi = false
                     connectivityManager.bindProcessToNetwork(network)
                     if (replied.compareAndSet(false, true)) {
                         mainHandler.post { result.success(true) }
@@ -293,6 +296,7 @@ class MainActivity : FlutterActivity() {
                     if (activeNetworkCallback !== this) return
                     activeNetworkCallback = null
                     specifierNetwork = null
+                    isConnectingWifi = false
                     bindCurrentWifi()
                     if (replied.compareAndSet(false, true)) {
                         mainHandler.post { result.success(false) }
@@ -309,6 +313,7 @@ class MainActivity : FlutterActivity() {
                         } catch (_: Exception) {
                         }
                     }
+                    if (isConnectingWifi) return
                     if (!bindCurrentWifi()) {
                         connectivityManager.bindProcessToNetwork(null)
                         mainHandler.post {
@@ -322,6 +327,10 @@ class MainActivity : FlutterActivity() {
             try {
                 connectivityManager.requestNetwork(request, callback)
             } catch (e: Exception) {
+                if (activeNetworkCallback === callback) {
+                    activeNetworkCallback = null
+                }
+                isConnectingWifi = false
                 if (replied.compareAndSet(false, true)) {
                     result.error("WIFI_CONNECT_ERROR", e.message, null)
                 }
@@ -329,7 +338,8 @@ class MainActivity : FlutterActivity() {
             }
 
             mainHandler.postDelayed({
-                if (replied.compareAndSet(false, true)) {
+                if (activeNetworkCallback === callback && replied.compareAndSet(false, true)) {
+                    isConnectingWifi = false
                     unbindWifi()
                     result.success(false)
                 }
@@ -342,6 +352,7 @@ class MainActivity : FlutterActivity() {
     @Suppress("DEPRECATION")
     @SuppressLint("MissingPermission")
     private fun connectWifiLegacy(ssid: String, password: String, result: MethodChannel.Result) {
+        isConnectingWifi = true
         ioExecutor.execute {
             try {
                 val quoted = "\"$ssid\""
@@ -387,6 +398,8 @@ class MainActivity : FlutterActivity() {
                 mainHandler.post { result.success(connected) }
             } catch (e: Exception) {
                 mainHandler.post { result.error("WIFI_LEGACY_ERROR", e.message, null) }
+            } finally {
+                isConnectingWifi = false
             }
         }
     }
@@ -448,16 +461,19 @@ class MainActivity : FlutterActivity() {
 
     private fun startWifiMonitor() {
         stopWifiMonitor()
+        // Hapus syarat NET_CAPABILITY_INTERNET agar AP JWS lokal (tanpa internet) ikut terpantau
         val request = NetworkRequest.Builder()
             .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+            .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
             .build()
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                if (specifierNetwork == null && punyaIpv4(network)) {
-                    connectivityManager.bindProcessToNetwork(network)
-                }
-                mainHandler.post {
-                    methodChannel?.invokeMethod("onWifiAvailable", getCurrentSsid())
+                if (isConnectingWifi || specifierNetwork != null) return
+                if (punyaIpv4(network)) {
+                    bindCurrentWifi()
+                    mainHandler.post {
+                        methodChannel?.invokeMethod("onWifiAvailable", getCurrentSsid())
+                    }
                 }
             }
 
@@ -465,10 +481,9 @@ class MainActivity : FlutterActivity() {
                 network: Network,
                 linkProperties: android.net.LinkProperties
             ) {
+                if (isConnectingWifi || specifierNetwork != null) return
                 if (linkProperties.linkAddresses.any { it.address is Inet4Address }) {
-                    if (specifierNetwork == null) {
-                        connectivityManager.bindProcessToNetwork(network)
-                    }
+                    bindCurrentWifi()
                     mainHandler.post {
                         methodChannel?.invokeMethod("onWifiAvailable", getCurrentSsid())
                     }
@@ -477,6 +492,7 @@ class MainActivity : FlutterActivity() {
 
             override fun onLost(network: Network) {
                 if (specifierNetwork == network) specifierNetwork = null
+                if (isConnectingWifi) return
                 if (!bindCurrentWifi()) {
                     connectivityManager.bindProcessToNetwork(null)
                     mainHandler.post {
@@ -504,6 +520,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (isConnectingWifi) return
         if (findWifiNetwork() != null) {
             bindCurrentWifi()
         }

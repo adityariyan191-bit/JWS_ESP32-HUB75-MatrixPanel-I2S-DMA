@@ -206,9 +206,9 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       listenable: Listenable.merge([widget.auth, widget.jws]),
       builder: (context, _) {
         final user = widget.auth.currentUser;
-        final terhubungPenuh = widget.jws.isConnected && widget.jws.isDataLoaded;
-        final teraktivasi = terhubungPenuh && widget.jws.deviceInfo.isLicensed;
-        final butuhAktivasi = terhubungPenuh && !widget.jws.deviceInfo.isLicensed;
+        final terhubung = widget.jws.isConnected;
+        final teraktivasi = terhubung && widget.jws.isDataLoaded && widget.jws.deviceInfo.isLicensed;
+        final butuhAktivasi = terhubung && !widget.jws.deviceInfo.isLicensed;
 
         if (butuhAktivasi && !_prevButuhAktivasi && _activeId != 10) {
           _activeId = 11;

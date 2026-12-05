@@ -36,7 +36,12 @@ static bool requireActivatedDevice() {
 
 // Helper tunggal untuk menghindari duplikasi instansiasi template ArduinoJson di Flash
 static void kirimJsonDoc(int code, DynamicJsonDocument &doc) {
+  if (doc.capacity() == 0) {
+    kirimJsonStr(503, "{\"error\":\"OOM\"}");
+    return;
+  }
   String out;
+  out.reserve(4096);
   serializeJson(doc, out);
   kirimJsonStr(code, out.c_str());
 }
@@ -195,14 +200,18 @@ void handleActivateDevice() {
 }
 
 void handleGetSettings() {
-  DynamicJsonDocument doc(6144);
+  DynamicJsonDocument doc(8192);
+  if (doc.capacity() == 0) {
+    kirimJsonStr(503, "{\"error\":\"OOM\"}");
+    return;
+  }
   populateJwsConfigJson(doc, true);
   kirimJsonDoc(200, doc);
 }
 
 void handlePostSettings() {
   if (!requireActivatedDevice()) return;
-  DynamicJsonDocument doc(6144);
+  DynamicJsonDocument doc(8192);
   if (!bacaBodyJsonDoc(doc)) return;
 
   bool ignoredRestart = false;
@@ -249,7 +258,7 @@ static void jalankanPatchSistem(
 
 void handlePostConfigImport() {
   jalankanPatchSistem(
-      6144, true, "Konfigurasi gagal diterapkan",
+      8192, true, "Konfigurasi gagal diterapkan",
       "{\"status\":\"imported\",\"restart\":false}",
       "{\"status\":\"imported\",\"restart\":true}");
 }

@@ -85,10 +85,10 @@ class _WifiPageState extends State<WifiPage> {
 
   void _arahkanSetelahSinkron() {
     final jws = widget.jws;
-    if (!jws.isConnected || !jws.isDataLoaded) return;
-    if (jws.deviceInfo.isLicensed) {
+    if (!jws.isConnected) return;
+    if (jws.deviceInfo.isLicensed && jws.isDataLoaded) {
       widget.onEnterPortal?.call();
-    } else {
+    } else if (!jws.deviceInfo.isLicensed) {
       widget.onOpenActivation?.call();
     }
   }
@@ -103,7 +103,15 @@ class _WifiPageState extends State<WifiPage> {
       final ok = await widget.jws.connectToControllerWifi(item.ssid, savedPw);
       if (!mounted) return;
       if (ok) {
-        showAppSnackBar(context, 'Terhubung ke ${item.ssid} & data tersinkron', isSuccess: true);
+        final lengkap = widget.jws.isConnected && widget.jws.isDataLoaded;
+        showAppSnackBar(
+          context,
+          lengkap
+              ? 'Terhubung ke ${item.ssid} & data tersinkron'
+              : (widget.jws.lastError ?? 'Terhubung ke WiFi ${item.ssid}, controller belum merespons'),
+          isSuccess: lengkap,
+          isError: !lengkap,
+        );
         _arahkanSetelahSinkron();
         return;
       }
@@ -125,7 +133,15 @@ class _WifiPageState extends State<WifiPage> {
       final ok = await widget.jws.connectToControllerWifi(item.ssid, standardPw);
       if (!mounted) return;
       if (ok) {
-        showAppSnackBar(context, 'Terhubung otomatis ke ${item.ssid}', isSuccess: true);
+        final lengkap = widget.jws.isConnected && widget.jws.isDataLoaded;
+        showAppSnackBar(
+          context,
+          lengkap
+              ? 'Terhubung otomatis ke ${item.ssid}'
+              : (widget.jws.lastError ?? 'Terhubung ke WiFi ${item.ssid}, controller belum merespons'),
+          isSuccess: lengkap,
+          isError: !lengkap,
+        );
         _arahkanSetelahSinkron();
         return;
       }
@@ -155,7 +171,15 @@ class _WifiPageState extends State<WifiPage> {
     final ok = await widget.jws.connectToControllerWifi(ssid, password);
     if (!mounted) return;
     if (ok) {
-      showAppSnackBar(context, 'Terhubung ke $ssid & data tersinkron', isSuccess: true);
+      final lengkap = widget.jws.isConnected && widget.jws.isDataLoaded;
+      showAppSnackBar(
+        context,
+        lengkap
+            ? 'Terhubung ke $ssid & data tersinkron'
+            : (widget.jws.lastError ?? 'Terhubung ke WiFi $ssid, controller belum merespons'),
+        isSuccess: lengkap,
+        isError: !lengkap,
+      );
       _arahkanSetelahSinkron();
     } else {
       showAppSnackBar(context, 'Gagal tersambung ke $ssid', isError: true);
@@ -168,8 +192,9 @@ class _WifiPageState extends State<WifiPage> {
       listenable: widget.jws,
       builder: (context, _) {
         final jws = widget.jws;
-        final terhubungPenuh = jws.isConnected && jws.isDataLoaded;
-        final teraktivasi = terhubungPenuh && jws.deviceInfo.isLicensed;
+        final teraktivasi = jws.isConnected && jws.isDataLoaded && jws.deviceInfo.isLicensed;
+        final butuhAktivasi = jws.isConnected && !jws.deviceInfo.isLicensed;
+        final gagalMuatData = jws.isConnected && jws.deviceInfo.isLicensed && !jws.isDataLoaded;
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
@@ -191,19 +216,53 @@ class _WifiPageState extends State<WifiPage> {
                 ),
               ),
               const SizedBox(height: 14),
-            ] else if (!terhubungPenuh || !jws.deviceInfo.isLicensed) ...[
+            ] else if (gagalMuatData) ...[
               SectionCard(
-                title: terhubungPenuh
+                title: 'Controller Online — Gagal Muat Pengaturan',
+                subtitle:
+                    'Perangkat ${jws.deviceInfo.deviceId.isEmpty ? "-" : jws.deviceInfo.deviceId} merespons, namun pengaturan (/api/settings) gagal dimuat. '
+                    '${jws.lastError ?? ""}',
+                trailing: StatusPill(
+                  label: 'Perlu Sinkron',
+                  color: context.statusColors.warning,
+                ),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: jws.isBusy
+                        ? null
+                        : () async {
+                            final ok = await jws.syncAll();
+                            if (!context.mounted) return;
+                            showAppSnackBar(
+                              context,
+                              ok
+                                  ? 'Pengaturan JWS berhasil dimuat ulang'
+                                  : (jws.lastError ?? 'Gagal memuat pengaturan JWS'),
+                              isSuccess: ok,
+                              isError: !ok,
+                            );
+                            _arahkanSetelahSinkron();
+                          },
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: const Text('Muat Ulang Pengaturan & Masuk Portal'),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+            ] else if (!teraktivasi) ...[
+              SectionCard(
+                title: butuhAktivasi
                     ? 'Langkah Berikutnya: Atur Panel & Aktivasi'
                     : 'Langkah 1: Sambungkan WiFi Perangkat JWS',
-                subtitle: terhubungPenuh
+                subtitle: butuhAktivasi
                     ? 'Controller tersambung (${jws.deviceInfo.deviceId}), wajib atur ukuran panel LED lalu aktivasi lisensi.'
                     : 'Pindai WiFi lalu ketuk SSID JWS (<Masjid>_JWS-XXXXXX-XXXX). Aplikasi otomatis memakai sandi WiFi standar perangkat.',
                 trailing: StatusPill(
-                  label: terhubungPenuh ? 'Butuh Panel & Lisensi' : 'Terkunci',
+                  label: butuhAktivasi ? 'Butuh Panel & Lisensi' : 'Terkunci',
                   color: context.statusColors.warning,
                 ),
-                child: terhubungPenuh && !jws.deviceInfo.isLicensed && widget.onOpenActivation != null
+                child: butuhAktivasi && widget.onOpenActivation != null
                     ? SizedBox(
                         width: double.infinity,
                         child: FilledButton.icon(

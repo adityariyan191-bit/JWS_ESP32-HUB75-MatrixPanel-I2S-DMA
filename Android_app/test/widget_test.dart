@@ -2388,6 +2388,216 @@ void _registerExtraPanelLicenseTests() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
   });
+
+  testWidgets('Probe latar belakang di WiFi lain tidak mengunci isBusy maupun daftar SSID WiFi JWS',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final bridge = _MultiWifiSwitchTestBridge();
+    final client = _MultiWifiSwitchTestClient();
+    final jws = JwsController(
+      prefs,
+      platformBridge: bridge,
+      jwsClient: client,
+    );
+    await tester.runAsync(() => jws.init());
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(body: WifiPage(jws: jws)),
+      ),
+    );
+
+    await tester.tap(find.text('Pindai WiFi'));
+    await tester.pumpAndSettle();
+    expect(find.text('MSJ AL-JANNAH_JWS-2EA8B7-B3F8'), findsOneWidget);
+
+    // Simulasikan callback OS onWifiAvailable / onAppResumed dari Wifi_Atas_5G1 saat probe lambat berjalan
+    bridge.onWifiAvailable?.call('Wifi_Atas_5G1');
+    await tester.pump();
+
+    expect(jws.isBusy, isFalse);
+    final tile = tester.widget<ListTile>(
+      find.ancestor(
+        of: find.text('MSJ AL-JANNAH_JWS-2EA8B7-B3F8'),
+        matching: find.byType(ListTile),
+      ),
+    );
+    expect(tile.onTap, isNotNull);
+
+    // Ketuk langsung SSID JWS saat probe Wifi_Atas_5G1 masih menggantung -> langsung beralih & sinkron
+    await tester.ensureVisible(find.text('MSJ AL-JANNAH_JWS-2EA8B7-B3F8'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('MSJ AL-JANNAH_JWS-2EA8B7-B3F8'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+    await tester.pumpAndSettle();
+    if (!(client.holdTcpProbe?.isCompleted ?? true)) {
+      client.holdTcpProbe?.complete(false);
+    }
+
+    expect(bridge.lastConnectedSsid, 'MSJ AL-JANNAH_JWS-2EA8B7-B3F8');
+    expect(jws.connectedSsid, 'MSJ AL-JANNAH_JWS-2EA8B7-B3F8');
+    expect(jws.isConnected, isTrue);
+    expect(jws.isDataLoaded, isTrue);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  testWidgets('Sync parsial (/api/info sukses namun /api/settings gagal) menampilkan tombol Muat Ulang bukan Terkunci',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final client = _PartialSettingsFailClient();
+    final jws = JwsController(
+      prefs,
+      platformBridge: _StubBridge(),
+      jwsClient: client,
+    );
+    await tester.runAsync(() async {
+      await jws.init();
+      final ok = await jws.syncAll();
+      expect(ok, isFalse);
+    });
+
+    expect(jws.isConnected, isTrue);
+    expect(jws.isDataLoaded, isFalse);
+    expect(jws.deviceInfo.isLicensed, isTrue);
+    expect(jws.lastError, contains('/api/settings'));
+
+    bool portalEntered = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: WifiPage(
+            jws: jws,
+            onEnterPortal: () => portalEntered = true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Controller Online — Gagal Muat Pengaturan'), findsOneWidget);
+    expect(find.text('Langkah 1: Sambungkan WiFi Perangkat JWS'), findsNothing);
+    expect(find.text('Terkunci'), findsNothing);
+    expect(find.text('Muat Ulang Pengaturan & Masuk Portal'), findsOneWidget);
+
+    // Setelah /api/settings kembali normal, ketuk Muat Ulang langsung berhasil & masuk portal
+    client.failSettings = false;
+    await tester.ensureVisible(find.text('Muat Ulang Pengaturan & Masuk Portal'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Muat Ulang Pengaturan & Masuk Portal'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pumpAndSettle();
+
+    expect(jws.isDataLoaded, isTrue);
+    expect(portalEntered, isTrue);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  test('JwsClient fetchSettings tahan terhadap byte non-UTF8 di respons JSON', () async {
+    final prevOverrides = HttpOverrides.current;
+    HttpOverrides.global = null;
+    try {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      server.listen((req) {
+        if (req.uri.path == '/api/settings') {
+          req.response.statusCode = 200;
+          req.response.headers.contentType = ContentType.json;
+          req.response.add(utf8.encode('{"ap_ssid":"AL_JANNAH_JWS","info1":"Tes '));
+          req.response.add([0xFF, 0xFE]);
+          req.response.add(utf8.encode(' ok"}'));
+          req.response.close();
+        } else {
+          req.response.statusCode = 404;
+          req.response.close();
+        }
+      });
+
+      final client = JwsClient(ip: '127.0.0.1:${server.port}', port: 137);
+      addTearDown(client.dispose);
+      final settings = await client.fetchSettings();
+      expect(settings.messages['info1'], contains('Tes'));
+    } finally {
+      HttpOverrides.global = prevOverrides;
+    }
+  });
+}
+
+class _MultiWifiSwitchTestBridge extends PlatformBridge {
+  String currentSsid = 'Wifi_Atas_5G1';
+  String? lastConnectedSsid;
+
+  @override
+  Future<bool> requestPermissions() async => true;
+
+  @override
+  Future<bool> bindCurrentWifi() async => true;
+
+  @override
+  Future<String?> getCurrentSsid() async => currentSsid;
+
+  @override
+  Future<List<WifiNetworkItem>> scanWifi(Set<String> savedSsids) async => const [
+        WifiNetworkItem(ssid: 'Wifi_Atas_5G1', rssi: -45, secure: true),
+        WifiNetworkItem(ssid: 'MSJ AL-JANNAH_JWS-2EA8B7-B3F8', rssi: -30, secure: true),
+      ];
+
+  @override
+  Future<bool> connectWifi(String ssid, String password) async {
+    lastConnectedSsid = ssid;
+    currentSsid = ssid;
+    return true;
+  }
+
+  @override
+  Future<Map<String, dynamic>> getAppVersionInfo() async => {
+        'versionName': '1.3.30',
+        'versionCode': 35,
+      };
+}
+
+class _MultiWifiSwitchTestClient extends _StubClient {
+  Completer<bool>? holdTcpProbe = Completer<bool>();
+  bool jwsReady = false;
+
+  _MultiWifiSwitchTestClient() : super(licensed: true);
+
+  @override
+  Future<bool> testConnection() async {
+    if (jwsReady) return true;
+    final h = holdTcpProbe;
+    if (h != null && !h.isCompleted) {
+      return h.future;
+    }
+    return false;
+  }
+
+  @override
+  Future<JwsSettings> fetchSettings() async {
+    jwsReady = true;
+    return super.fetchSettings();
+  }
+}
+
+class _PartialSettingsFailClient extends _StubClient {
+  bool failSettings = true;
+
+  _PartialSettingsFailClient() : super(licensed: true);
+
+  @override
+  Future<JwsSettings> fetchSettings() async {
+    if (failSettings) {
+      throw const FormatException('JSON /api/settings terpotong');
+    }
+    return super.fetchSettings();
+  }
 }
 
 class _RestartReconnectClient extends _StubClient {

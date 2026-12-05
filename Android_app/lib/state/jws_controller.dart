@@ -44,8 +44,8 @@ class JwsController extends ChangeNotifier {
   String? _cachedFirmwareSha256;
   String _panelVerifiedSig = '';
   PortalManifest? _portalManifest;
-  String _appVersion = '1.3.29';
-  int _appVersionCode = 34;
+  String _appVersion = '1.3.30';
+  int _appVersionCode = 35;
   Map<String, String> _savedWifiPasswords = {};
 
   bool _isWifiConnected = false;
@@ -53,7 +53,10 @@ class JwsController extends ChangeNotifier {
   bool _isConnected = false;
   bool _isDataLoaded = false;
   bool _isBusy = false;
-  bool _syncInFlight = false;
+  bool _isConnectingWifi = false;
+  bool _bgProbeInFlight = false;
+  bool _manualSyncInFlight = false;
+  int _syncGen = 0;
   String? _lastError;
   DateTime? _lastIqomahSaved;
   double _lastDeclinationDeg = 0.0;
@@ -175,8 +178,8 @@ class JwsController extends ChangeNotifier {
     client.port = _port;
 
     final appInfo = await platform.getAppVersionInfo();
-    _appVersion = appInfo['versionName']?.toString() ?? '1.3.29';
-    _appVersionCode = (appInfo['versionCode'] as num?)?.toInt() ?? 34;
+    _appVersion = appInfo['versionName']?.toString() ?? '1.3.30';
+    _appVersionCode = (appInfo['versionCode'] as num?)?.toInt() ?? 35;
 
     final rawWifi = _prefs.getString(_wifiPwKey);
     if (rawWifi != null && rawWifi.isNotEmpty) {
@@ -208,6 +211,7 @@ class JwsController extends ChangeNotifier {
 
   void _handleWifiAvailable(String? ssid) {
     final clean = ssid?.trim();
+    if (_isConnectingWifi) return;
     _isWifiConnected = true;
     if (clean != null && clean.isNotEmpty) {
       _connectedSsid = clean;
@@ -216,13 +220,14 @@ class JwsController extends ChangeNotifier {
       client.resetConnectionPool();
     }
     notifyListeners();
-    if (!_isBusy && !_syncInFlight && (!_isConnected || !_isDataLoaded)) {
-      unawaited(syncAll());
+    if (!_isBusy && !_manualSyncInFlight && !_bgProbeInFlight && (!_isConnected || !_isDataLoaded)) {
+      unawaited(syncAll(latarBelakang: true));
     }
   }
 
   /// Memeriksa ulang binding WiFi OS saat aplikasi kembali ke foreground & sinkronkan bila belum terhubung.
   Future<void> refreshConnectionOnResume() async {
+    if (_isConnectingWifi) return;
     final bound = await platform.bindCurrentWifi();
     final ssid = await platform.getCurrentSsid();
     final wifiAktif = bound || (ssid != null && ssid.isNotEmpty);
@@ -237,8 +242,8 @@ class JwsController extends ChangeNotifier {
       _connectedSsid = ssid;
     }
     notifyListeners();
-    if ((!_isConnected || !_isDataLoaded) && !_isBusy && !_syncInFlight) {
-      await syncAll();
+    if ((!_isConnected || !_isDataLoaded) && !_isBusy && !_manualSyncInFlight && !_bgProbeInFlight) {
+      await syncAll(latarBelakang: true);
     }
   }
 
@@ -276,6 +281,8 @@ class JwsController extends ChangeNotifier {
   }
 
   Future<bool> connectToControllerWifi(String ssid, String password) async {
+    _isConnectingWifi = true;
+    _syncGen++;
     _setBusy(true);
     try {
       final ok = await platform.connectWifi(ssid, password);
@@ -296,6 +303,7 @@ class JwsController extends ChangeNotifier {
       _lastError = e.toString();
       return false;
     } finally {
+      _isConnectingWifi = false;
       _setBusy(false);
     }
   }
@@ -349,15 +357,25 @@ class JwsController extends ChangeNotifier {
     }
   }
 
-  Future<bool> syncAll() async {
-    if (_syncInFlight) return _isConnected;
-    _syncInFlight = true;
-    final manageBusy = !_isBusy;
+  Future<bool> syncAll({bool latarBelakang = false}) async {
+    if (latarBelakang) {
+      if (_isConnectingWifi || _isBusy || _manualSyncInFlight || _bgProbeInFlight) {
+        return _isConnected && _isDataLoaded;
+      }
+      _bgProbeInFlight = true;
+    } else {
+      if (_manualSyncInFlight) return _isConnected && _isDataLoaded;
+      _manualSyncInFlight = true;
+      _syncGen++;
+    }
+    final myGen = _syncGen;
+    final manageBusy = !latarBelakang && !_isBusy;
     if (manageBusy) _setBusy(true);
     try {
-      _lastError = null;
+      if (!latarBelakang) _lastError = null;
       final bound = await platform.bindCurrentWifi();
       final curSsid = await platform.getCurrentSsid();
+      if (myGen != _syncGen) return false;
       if (curSsid != null && curSsid.isNotEmpty) {
         _connectedSsid = curSsid;
         _isWifiConnected = true;
@@ -368,33 +386,56 @@ class JwsController extends ChangeNotifier {
         client.resetConnectionPool();
       }
 
+      // Probe latar belakang cek port TCP cepat dahulu agar WiFi non-JWS tidak menahan UI
+      if (latarBelakang) {
+        final tcpReachable = await client.testConnection();
+        if (myGen != _syncGen || !tcpReachable) return false;
+      }
+
       var settingsOk = false;
       var infoOk = false;
+      String? settingsErr;
 
       try {
-        _settings = await _cobaHttpDenganUlang(client.fetchSettings);
+        _settings = latarBelakang
+            ? await client.fetchSettings()
+            : await _cobaHttpDenganUlang(client.fetchSettings);
+        if (myGen != _syncGen) return false;
         _isDataLoaded = true;
         settingsOk = true;
       } catch (e) {
-        _lastError = e.toString();
+        settingsErr = e.toString();
+        if (!latarBelakang) _lastError = settingsErr;
       }
 
       try {
-        _deviceInfo = await _cobaHttpDenganUlang(client.fetchInfo);
+        _deviceInfo = latarBelakang
+            ? await client.fetchInfo()
+            : await _cobaHttpDenganUlang(client.fetchInfo);
+        if (myGen != _syncGen) return false;
         infoOk = true;
       } catch (e) {
-        _lastError ??= e.toString();
+        if (!latarBelakang) _lastError ??= e.toString();
       }
 
-      // Bila /api/info sudah merespons namun /api/settings gagal pada percobaan awal, coba sekali lagi
+      // Bila /api/info sudah merespons namun /api/settings gagal pada percobaan awal, beri jeda singkat lalu ulangi
       if (infoOk && !settingsOk) {
         try {
-          _settings = await _cobaHttpDenganUlang(client.fetchSettings);
+          if (!latarBelakang) {
+            await Future<void>.delayed(const Duration(milliseconds: 300));
+          }
+          if (myGen != _syncGen) return false;
+          _settings = latarBelakang
+              ? await client.fetchSettings()
+              : await _cobaHttpDenganUlang(client.fetchSettings);
+          if (myGen != _syncGen) return false;
           _isDataLoaded = true;
           settingsOk = true;
           _lastError = null;
         } catch (e) {
-          _lastError = e.toString();
+          settingsErr = e.toString();
+          _lastError =
+              'Controller Online (/api/info), namun gagal memuat pengaturan (/api/settings): $settingsErr';
         }
       }
 
@@ -408,10 +449,11 @@ class JwsController extends ChangeNotifier {
 
       final httpAnyOk = settingsOk || infoOk;
       if (!httpAnyOk) {
-        final tcpOk = await client.testConnection();
+        final tcpOk = latarBelakang ? true : await client.testConnection();
+        if (myGen != _syncGen) return false;
         _isConnected = false;
         _isDataLoaded = false;
-        if (tcpOk) {
+        if (!latarBelakang && tcpOk) {
           _lastError =
               'Port TCP 137 merespons, namun server HTTP (:80) belum siap. Coba tekan Cek & Sinkronkan.';
         }
@@ -420,13 +462,33 @@ class JwsController extends ChangeNotifier {
       }
 
       _isConnected = true;
+      if (!settingsOk) {
+        _isDataLoaded = false;
+        if (!_deviceInfo.isLicensed) {
+          _settings = _settings.copyWith(
+            pcbConfig: _deviceInfo.pcbConfig,
+            panelWidth: _deviceInfo.panelWidth,
+            panelHeight: _deviceInfo.panelHeight,
+            panelCols: _deviceInfo.panelCols,
+            panelRows: _deviceInfo.panelRows,
+            panelCount: _deviceInfo.panelCount,
+            panelScan: _deviceInfo.panelScan,
+            panelDriver: _deviceInfo.panelDriver,
+            panelChain: _deviceInfo.panelChain,
+          );
+        }
+        _lastError ??=
+            'Controller Online, namun gagal memuat pengaturan (/api/settings): ${settingsErr ?? "Coba muat ulang"}';
+      } else {
+        _lastError = null;
+      }
       if (!_isWifiConnected) {
         _isWifiConnected = true;
       }
-      if (await platform.hasLocationPermission()) {
+      if (settingsOk && await platform.hasLocationPermission()) {
         try {
           final loc = await platform.getLocation();
-          if (loc != null) {
+          if (loc != null && myGen == _syncGen) {
             _lastDeclinationDeg = loc.declinationDeg;
             final km = PrayerCalculator.distanceKm(
               loc.latitude,
@@ -440,10 +502,15 @@ class JwsController extends ChangeNotifier {
           // Deteksi perpindahan opsional; abaikan bila GPS mati
         }
       }
+      if (myGen != _syncGen) return false;
       notifyListeners();
-      return true;
+      return settingsOk;
     } finally {
-      _syncInFlight = false;
+      if (latarBelakang) {
+        _bgProbeInFlight = false;
+      } else {
+        _manualSyncInFlight = false;
+      }
       if (manageBusy) _setBusy(false);
     }
   }

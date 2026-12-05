@@ -118,7 +118,10 @@ class JwsClient {
     // Nonaktifkan keep-alive untuk WebServer ESP32 agar soket langsung ditutup
     req.persistentConnection = false;
     final resp = await req.close().timeout(Duration(milliseconds: timeoutMs));
-    final body = await resp.transform(utf8.decoder).join().timeout(Duration(milliseconds: timeoutMs));
+    final body = await resp
+        .transform(const Utf8Decoder(allowMalformed: true))
+        .join()
+        .timeout(Duration(milliseconds: timeoutMs));
     if (resp.statusCode < 200 || resp.statusCode >= 300) {
       throw HttpException('HTTP ${resp.statusCode}: $body');
     }
@@ -139,7 +142,10 @@ class JwsClient {
     req.contentLength = bytes.length;
     req.add(bytes);
     final resp = await req.close().timeout(Duration(milliseconds: timeoutMs));
-    final body = await resp.transform(utf8.decoder).join().timeout(Duration(milliseconds: timeoutMs));
+    final body = await resp
+        .transform(const Utf8Decoder(allowMalformed: true))
+        .join()
+        .timeout(Duration(milliseconds: timeoutMs));
     Map<String, dynamic>? decoded;
     if (body.trim().isNotEmpty) {
       try {
