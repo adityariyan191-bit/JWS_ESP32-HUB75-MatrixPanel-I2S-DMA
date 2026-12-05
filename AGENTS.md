@@ -144,7 +144,7 @@ Aturan ini berlaku untuk seluruh monorepo **JWS Al-JANNAH** (Firmware ESP32 + An
   ```powershell
   $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
   $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
-  flutter build apk --release --obfuscate --split-debug-info=build/app/outputs/symbols
+  flutter build apk --release --target-platform android-arm,android-arm64 --obfuscate --split-debug-info=build/app/outputs/symbols
   ```
 - **Rilis Otomatis Web & OTA (Wajib Setelah Build APK Lulus)**:
   - Segera setelah `flutter build apk --release` berhasil, **WAJIB langsung terbitkan APK & seluruh target firmware ke Portal Web & OTA**:

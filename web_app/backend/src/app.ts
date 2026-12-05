@@ -705,9 +705,9 @@ export function createApp(store: PortalStore, frontendDistDir?: string) {
     });
   });
 
-  app.post('/api/auth/login', limiterAuth, (req, res) => {
+  app.post('/api/auth/login', limiterAuth, async (req, res) => {
     const { email = '', password = '' } = (req.body ?? {}) as Record<string, string>;
-    const user = store.verifyUserCredentials(email, password);
+    const user = await store.verifyUserCredentials(email, password);
     if (!user) {
       res.status(401).json({ error: 'Email atau password salah' });
       return;

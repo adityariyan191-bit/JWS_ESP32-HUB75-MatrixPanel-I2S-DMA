@@ -2663,6 +2663,11 @@ void _registerExtraPanelLicenseTests() {
     expect(manifest, contains('android:taskAffinity="\${applicationId}.main"'));
     expect(manifest, isNot(contains('android:taskAffinity=""')));
   });
+
+  test('pubspec.yaml bebas dependensi font cupertino_icons yang tidak terpakai', () {
+    final pubspec = File('pubspec.yaml').readAsStringSync();
+    expect(pubspec, isNot(contains('cupertino_icons')));
+  });
 }
 
 class _RelayTestClient extends _StubClient {

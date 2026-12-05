@@ -4,7 +4,7 @@ Setiap perubahan kode sumber WAJIB melewati gerbang berikut sebelum tugas dinyat
 1. **Sinkronisasi kontrak**: `cd web_app && npm run check:sync` harus menghasilkan `SYNC_OK`.
 2. **Build lengkap sesuai target berubah**:
    - **ESP32**: naikkan `FIRMWARE_VERSION` & `FIRMWARE_VERSION_CODE` di `lib/Jws_Masjid/config.h` secara bersamaan, lalu wajib bangun **seluruh 5 target** `pio run -e esp32doit-devkit-v1 -e pcb_a -e pcb_b -e pcb_c -e pcb_d` (Flash `<= 90%`) agar target `all` dan `1..4` memakai versi & `versionCode` identik.
-   - **Android**: naikkan `version: X.Y.Z+BUILD` di `Android_app/pubspec.yaml` beserta fallback di `platform_bridge.dart` & `jws_controller.dart`, lalu jalankan `flutter analyze --no-pub`, `flutter test --no-pub`, dan `flutter build apk --release --obfuscate --split-debug-info=build/app/outputs/symbols` (Java 21 JBR).
+   - **Android**: naikkan `version: X.Y.Z+BUILD` di `Android_app/pubspec.yaml` beserta fallback di `platform_bridge.dart` & `jws_controller.dart`, lalu jalankan `flutter analyze --no-pub`, `flutter test --no-pub`, dan `flutter build apk --release --target-platform android-arm,android-arm64 --obfuscate --split-debug-info=build/app/outputs/symbols` (Java 21 JBR).
    - **Portal Web**: `cd web_app && npm run build && npm test && npm run check:sync && npm run bundle`.
 3. **Rilis otomatis & Verifikasi Manifes Menyeluruh**:
    - Segera jalankan `cd web_app && npm run release` (atau `node scripts/terbitkan-rilis.mjs --url <PORTAL_URL>` untuk server jarak jauh/Proxmox).

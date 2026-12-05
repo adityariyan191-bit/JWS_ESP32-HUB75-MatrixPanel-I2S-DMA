@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
+import util from 'node:util';
 import {
   AppRelease,
   DEFAULT_DOMAIN_SETTINGS,
@@ -52,8 +53,15 @@ export interface TokenClaims {
   exp: number;
 }
 
+const scryptAsync = util.promisify(crypto.scrypt);
+
 export function hashPasswordScrypt(password: string, salt: string): string {
   return crypto.scryptSync(password, salt, 64).toString('hex');
+}
+
+export async function hashPasswordScryptAsync(password: string, salt: string): Promise<string> {
+  const derived = (await scryptAsync(password, salt, 64)) as Buffer;
+  return derived.toString('hex');
 }
 
 export function hashPasswordLegacySha256(password: string, salt: string): string {
@@ -97,6 +105,29 @@ export class PortalStore {
     this.firmwareDir = path.join(this.uploadsDir, 'firmware');
     this.apkDir = path.join(this.uploadsDir, 'apk');
     this.db = this.createInitialDb();
+  }
+
+  private async createUserRecordAsync(params: {
+    id: string;
+    name: string;
+    email: string;
+    password: string;
+    role: PortalRole;
+    licenseQuota: number;
+  }): Promise<StoredPortalUser> {
+    const salt = crypto.randomBytes(16).toString('hex');
+    return {
+      id: params.id,
+      name: params.name,
+      email: params.email.trim().toLowerCase(),
+      role: params.role,
+      licenseQuota: params.licenseQuota,
+      disabled: false,
+      salt,
+      passwordHash: await hashPasswordScryptAsync(params.password, salt),
+      hashAlgo: 'scrypt',
+      createdAt: new Date().toISOString(),
+    };
   }
 
   private createUserRecord(params: {
@@ -147,7 +178,7 @@ export class PortalStore {
     return spkiDer.subarray(-65).toString('hex').toUpperCase();
   }
 
-  private createInitialDb(): PortalDb {
+  private createInitialDb(seedUsers = true): PortalDb {
     const isProd = process.env.NODE_ENV === 'production';
     const adminPass = process.env.ADMIN_INITIAL_PASSWORD || (isProd ? '' : 'admin1234');
     const adminEmail = process.env.ADMIN_EMAIL || 'admin@aljannah.id';
@@ -171,24 +202,26 @@ export class PortalStore {
         process.env.DEVICE_SYNC_KEY || (isProd ? '' : crypto.randomBytes(32).toString('hex')),
       wifiApSecret: process.env.WIFI_AP_SECRET || 'JWS-ALJANNAH-WIFI-AP-PROV-2026',
       cfApiToken: '',
-      users: [
-        this.createUserRecord({
-          id: 'usr-super-admin',
-          name: 'Super Admin JWS',
-          email: adminEmail,
-          password: adminPass || crypto.randomBytes(24).toString('hex'),
-          role: 'SUPER_ADMIN',
-          licenseQuota: 9999,
-        }),
-        this.createUserRecord({
-          id: 'usr-programmer',
-          name: 'Firmware Programmer',
-          email: progEmail,
-          password: progPass || crypto.randomBytes(24).toString('hex'),
-          role: 'PROGRAMMER',
-          licenseQuota: 10,
-        }),
-      ],
+      users: seedUsers
+        ? [
+            this.createUserRecord({
+              id: 'usr-super-admin',
+              name: 'Super Admin JWS',
+              email: adminEmail,
+              password: adminPass || crypto.randomBytes(24).toString('hex'),
+              role: 'SUPER_ADMIN',
+              licenseQuota: 9999,
+            }),
+            this.createUserRecord({
+              id: 'usr-programmer',
+              name: 'Firmware Programmer',
+              email: progEmail,
+              password: progPass || crypto.randomBytes(24).toString('hex'),
+              role: 'PROGRAMMER',
+              licenseQuota: 10,
+            }),
+          ]
+        : [],
       licenses: [],
       firmwares: [],
       apps: [],
@@ -226,10 +259,9 @@ export class PortalStore {
           adminSalt?: string;
           adminPasswordHash?: string;
         };
-        const fresh = this.createInitialDb();
-        const users = Array.isArray(parsed.users) && parsed.users.length > 0
-          ? parsed.users
-          : fresh.users;
+        const hasSavedUsers = Array.isArray(parsed.users) && parsed.users.length > 0;
+        const fresh = this.createInitialDb(!hasSavedUsers);
+        const users = hasSavedUsers ? parsed.users! : fresh.users;
 
         // Migrasi dari db.json lama yang hanya punya adminEmail
         if (!parsed.users && parsed.adminEmail && parsed.adminSalt && parsed.adminPasswordHash) {
@@ -293,7 +325,11 @@ export class PortalStore {
       this.saveTimer = null;
     }
     this.hasPendingSave = false;
-    const payload = JSON.stringify(this.db, null, 2);
+    // Padatkan db.json di mode produksi untuk mengurangi ukuran tulis & waktu serialisasi
+    const payload =
+      process.env.NODE_ENV === 'production'
+        ? JSON.stringify(this.db)
+        : JSON.stringify(this.db, null, 2);
     this.writeChain = this.writeChain.then(async () => {
       const tmp = `${this.dbPath}.tmp`;
       await fsp.writeFile(tmp, payload, 'utf8');
@@ -330,12 +366,12 @@ export class PortalStore {
     return this.db.users.find((u) => u.id === id);
   }
 
-  verifyUserCredentials(email: string, password: string): StoredPortalUser | null {
+  async verifyUserCredentials(email: string, password: string): Promise<StoredPortalUser | null> {
     const user = this.findUserByEmail(email);
     if (!user || !password) return null;
     const expected = user.hashAlgo === 'sha256'
       ? hashPasswordLegacySha256(password, user.salt)
-      : hashPasswordScrypt(password, user.salt);
+      : await hashPasswordScryptAsync(password, user.salt);
     const a = Buffer.from(expected, 'utf8');
     const b = Buffer.from(user.passwordHash, 'utf8');
     if (a.length !== b.length) return null;
@@ -343,7 +379,7 @@ export class PortalStore {
   }
 
   async registerCustomer(name: string, email: string, password: string): Promise<StoredPortalUser> {
-    const user = this.createUserRecord({
+    const user = await this.createUserRecordAsync({
       id: `usr-${crypto.randomBytes(5).toString('hex')}`,
       name: name.trim(),
       email,
@@ -364,7 +400,7 @@ export class PortalStore {
     role: PortalRole;
     licenseQuota: number;
   }): Promise<StoredPortalUser> {
-    const user = this.createUserRecord({
+    const user = await this.createUserRecordAsync({
       id: `usr-${crypto.randomBytes(5).toString('hex')}`,
       ...params,
     });
@@ -378,7 +414,7 @@ export class PortalStore {
     if (!user) return;
     const salt = crypto.randomBytes(16).toString('hex');
     user.salt = salt;
-    user.passwordHash = hashPasswordScrypt(newPassword, salt);
+    user.passwordHash = await hashPasswordScryptAsync(newPassword, salt);
     user.hashAlgo = 'scrypt';
     await this.save();
   }

@@ -79,10 +79,12 @@ static const char *salinAmanJson(char *dst, size_t cap, const char *src) {
 }
 
 void handleScanWifi() {
-  int n = WiFi.scanNetworks();
+  // Dwell aktif 120 ms/kanal lebih cepat (~2,5x) lalu WiFi.scanDelete() langsung bebaskan heap AP
+  int n = WiFi.scanNetworks(false, false, false, 120);
   const size_t cap = 1536;
   char *buf = (char *)malloc(cap);
   if (!buf) {
+    WiFi.scanDelete();
     kirimJsonStr(503, "{\"error\":\"OOM\"}");
     return;
   }
@@ -96,6 +98,7 @@ void handleScanWifi() {
         (i == 0) ? "" : ",", sSsid, (int)WiFi.RSSI(i),
         (WiFi.encryptionType(i) != WIFI_AUTH_OPEN) ? "true" : "false");
   }
+  WiFi.scanDelete();
   if (pos > 0 && pos + 3 < (int)cap) {
     buf[pos++] = ']';
     buf[pos++] = '}';

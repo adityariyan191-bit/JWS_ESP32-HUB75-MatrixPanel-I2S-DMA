@@ -30,7 +30,7 @@ description: >-
    ```powershell
    $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
    $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
-   flutter build apk --release
+   flutter build apk --release --target-platform android-arm,android-arm64
    ```
    Pastikan versi di `Android_app/pubspec.yaml` (`version: X.Y.Z+BUILD`), `lib/services/platform_bridge.dart`, dan `lib/state/jws_controller.dart` sudah dinaikkan, verifikasi berkas `Android_app/build/app/outputs/flutter-apk/app-release.apk`, lalu **langsung terbitkan ke Web & OTA**:
    ```powershell

@@ -228,30 +228,6 @@ static void terapkanStatusLisensiJson(JsonObjectConst licObj) {
   }
 }
 
-static void checkZeroTouchLicense(const String &cloudUrl) {
-  if (WiFi.status() != WL_CONNECTED || cloudUrl.length() == 0) return;
-
-  HTTPClient http;
-  const String devId = licenseManager.getDeviceId();
-  char urlBuf[160];
-  snprintf(urlBuf, sizeof(urlBuf),
-           "%s/api/device/status?id=%s&pw=%u&ph=%u&pc=%u&pr=%u&ep=%lu",
-           cloudUrl.c_str(), devId.c_str(),
-           cfg_panel_width, cfg_panel_height, cfg_panel_cols, cfg_panel_rows,
-           (unsigned long)licenseManager.getLicenseEpoch());
-  if (!beginHttpWithUrl(http, urlBuf, 5000)) return;
-  http.addHeader("X-JWS-Proof", LicenseManager::computeDeviceSyncProof(devId));
-
-  int code = http.GET();
-  if (code == 200) {
-    DynamicJsonDocument doc(768);
-    if (!parseHttpJson(http, doc)) {
-      terapkanStatusLisensiJson(doc.as<JsonObjectConst>());
-    }
-  }
-  http.end();
-}
-
 bool syncWithCloudPortal(String &statusOut) {
   if (WiFi.status() != WL_CONNECTED) {
     statusOut = "STA offline";
@@ -270,11 +246,7 @@ bool syncWithCloudPortal(String &statusOut) {
     gConfigVerLoaded = true;
   }
 
-  // Jika belum teraktivasi, cek /api/device/status; saat aktif cukup 1x HTTPS /api/public/device/sync
-  if (!licenseManager.isActivated()) {
-    checkZeroTouchLicense(cloudUrl);
-  }
-
+  // POST /api/public/device/sync sekaligus membawa bukti device & menerima objek license zero-touch
   HTTPClient http;
   if (!beginHttpWithUrl(http, cloudUrl + "/api/public/device/sync", 5000)) {
     statusOut = "Gagal koneksi sync";
