@@ -119,6 +119,10 @@ VirtualMatrixPanel *VDisp = nullptr;
 Adafruit_GFX *Disp = nullptr;
 DFRobotDFPlayerMini myDFPlayer;
 RtcDateTime now;
+static bool gRtcTerdeteksi = false;
+static bool gPernahWaktuRtcValid = false;
+static RtcDateTime gCadanganWaktu(2026, 12, 2, 12, 0, 0);
+static uint32_t gCadanganWaktuMs = 0;
 char weekDay[][7] = {"AHAD",  "SENIN",  "SELASA", "RABU",
                      "KAMIS", "JUM'AT", "SABTU",  "AHAD"};
 char monthYear2[][5] = {"DES", "JAN", "FEB", "MAR", "APR", "MEI", "JUN",
@@ -210,8 +214,7 @@ uint16_t KUNING_TUA;
 uint16_t PINK_MUDA;
 uint16_t UNGU;
 uint16_t CUSTOM;
-void firstRtc() {
-  now = Rtc.GetDateTime();
+static void salinSekarangKeGlobal() {
   tahune = (uint8_t)(now.Year() >= 2000 ? now.Year() - 2000 : now.Year());
   bulane = now.Month();
   tanggale = now.Day();
@@ -219,16 +222,31 @@ void firstRtc() {
   jame = now.Hour();
   menite = now.Minute();
   detike = now.Second();
+  floatnow = (float)jame + (float)menite / 60.0f + (float)detike / 3600.0f;
+  daynow = harie;
 }
 
-static uint8_t hitungKecerahanEfektif() {
+void sinkronCadanganWaktuPerangkat(const RtcDateTime &dt, bool waktuValid) {
+  gCadanganWaktu = dt;
+  gCadanganWaktuMs = millis();
+  gPernahWaktuRtcValid = waktuValid && (dt.Year() >= 2024 && dt.Year() <= 2099);
+  now = dt;
+  salinSekarangKeGlobal();
+}
+
+bool isNightDimEfektifAktif() {
+  if (getDisplayMode() == 4) return true;
+  // Tanpa RTC berwaktu valid, jangan mengunci kecerahan ke 2% (5) seolah tengah malam
+  if (!gPernahWaktuRtcValid || now.Year() < 2024 || now.Year() > 2099) return false;
   bool nEn = false;
   uint8_t nSh = 22, nSm = 0, nEh = 4, nEm = 0;
   getNightModeSchedule(nEn, nSh, nSm, nEh, nEm);
-  const bool modeMalamAktif =
-      isNightModeActiveNow() || (getDisplayMode() == 4) ||
-      (!nEn && ((floatnow > 23.0f) || (floatnow < 3.5f)));
-  return modeMalamAktif ? 5 : Prm.kecerahan; // 2% dari 255 = 5 saat Mode Malam aktif
+  return isNightModeActiveNow() ||
+         (!nEn && ((floatnow > 23.0f) || (floatnow < 3.5f)));
+}
+
+static uint8_t hitungKecerahanEfektif() {
+  return isNightDimEfektifAktif() ? 5 : Prm.kecerahan; // 2% dari 255 = 5 saat Mode Malam aktif
 }
 
 void matrix_init() {
@@ -258,16 +276,21 @@ void updateTime() {
   sudahInisialisasi = true;
   terakhirBacaRtc = sekarangMs;
 
-  now = Rtc.GetDateTime();
-  tahune = (uint8_t)(now.Year() >= 2000 ? now.Year() - 2000 : now.Year());
-  bulane = now.Month();
-  tanggale = now.Day();
-  harie = now.DayOfWeek();
-  jame = now.Hour();
-  menite = now.Minute();
-  detike = now.Second();
-  floatnow = (float)jame + (float)menite / 60.0f + (float)detike / 3600.0f;
-  daynow = harie;
+  if (gRtcTerdeteksi) {
+    RtcDateTime baca = Rtc.GetDateTime();
+    if (Rtc.LastError() == 0 && baca.IsValid() &&
+        baca.Year() >= 2024 && baca.Year() <= 2099) {
+      sinkronCadanganWaktuPerangkat(baca, true);
+      return;
+    }
+  }
+  // Pertahankan jam berjalan dari cadangan terakhir bila RTC absent/galat sesaat
+  now = gCadanganWaktu + (uint32_t)((sekarangMs - gCadanganWaktuMs) / 1000UL);
+  salinSekarangKeGlobal();
+}
+
+void firstRtc() {
+  updateTime();
 }
 
 void Timer_Minute(int repeat_time) // Jalankan pembaruan tiap interval menit
@@ -308,7 +331,10 @@ void loadSystemConfig() {
   // Muat Konfigurasi PCB & Panel LED (NVS hw_cfg -> LittleFS -> Legacy EEPROM 940..964)
   uint8_t pcb = 1;
   loadHardwareConfig(pcb, ACTIVE_PIN);
-  Serial.printf("PCB %d %dx%d (%dx%d=%d)\n", pcb, cfg_panel_width, cfg_panel_height, cfg_panel_cols, cfg_panel_rows, cfg_panel_count);
+  Serial.printf("PCB %d buzz=%d(%d/%d) i2c=%d/%d %dx%d (%dx%d=%d)\n", pcb,
+                ACTIVE_PIN.BUZZ, ACTIVE_PIN.BUZZ_ON, ACTIVE_PIN.BUZZ_OFF,
+                ACTIVE_PIN.SDA, ACTIVE_PIN.SCL,
+                cfg_panel_width, cfg_panel_height, cfg_panel_cols, cfg_panel_rows, cfg_panel_count);
 
   // Muat Konfigurasi Audio dari EEPROM 1100
   EEPROM.get(1100, PrmAudio);
@@ -358,6 +384,7 @@ static bool ujiDs3231PadaPin(int sdaPin, int sclPin) {
     return false;
   }
   Wire.end();
+  I2C_ClearBus(sdaPin, sclPin, 2);
   if (!Wire.begin(sdaPin, sclPin)) return false;
   Wire.beginTransmission(0x68);
   return Wire.endTransmission() == 0;
@@ -533,7 +560,6 @@ void setup() {
     Rtc.Enable32kHzPin(false);
     Rtc.SetSquareWavePin(DS3231SquareWavePin_ModeNone);
   }
-  Serial.println("RTC OK");
 
   mySerial.begin(9600, SERIAL_8N1, ACTIVE_PIN.RXD2, ACTIVE_PIN.TXD2);
   // Tunggu 600ms awal agar modul siap; loop 3x retry sudah memberi total hingga ~2,1s bila lambat
@@ -552,29 +578,27 @@ void setup() {
     Serial.println("DFPlayer gagal");
   }
 
+  gRtcTerdeteksi = rtcTerdeteksi;
   firstRtc();
+  const RtcDateTime waktuAwal(2026, 12, 2, 12, 0, 0);
   if (rtcTerdeteksi &&
       (!Rtc.IsDateTimeValid() || now.Year() < 2024 || now.Year() > 2099 ||
        now.Month() < 1 || now.Month() > 12 || now.Day() < 1 ||
        now.Day() > 31)) {
     // Bersihkan flag OSF / register tanggal acak dengan tanggal bawaan aman
-    Rtc.SetDateTime(RtcDateTime(2026, 12, 2, 12, 0, 0));
-    firstRtc();
-    Serial.println("RTC OSF -> disetel awal (sinkron via App)");
+    Rtc.SetDateTime(waktuAwal);
+    sinkronCadanganWaktuPerangkat(waktuAwal, true);
+  } else if (!rtcTerdeteksi) {
+    // Tanpa modul RTC DS3231, gunakan jam siang awal 12:00 agar Mode Malam tidak mengunci kecerahan
+    sinkronCadanganWaktuPerangkat(waktuAwal, false);
   }
-  Serial.printf("RTC Boot: %02d/%02d/%04d %02d:%02d:%02d (det=%d val=%d run=%d err=%u)\n",
+  Serial.printf("RTC Boot: %02d/%02d/%04d %02d:%02d:%02d (det=%d val=%d err=%u)\n",
                 now.Day(), now.Month(), now.Year(),
                 now.Hour(), now.Minute(), now.Second(),
                 rtcTerdeteksi ? 1 : 0,
-                Rtc.IsDateTimeValid() ? 1 : 0,
-                Rtc.GetIsRunning() ? 1 : 0,
+                gPernahWaktuRtcValid ? 1 : 0,
                 (unsigned)Rtc.LastError());
   SavePrm();
-  updateTime();
-  if (now.Year() >= 2020 && now.Month() >= 1 && now.Month() <= 12 &&
-      now.Day() >= 1 && now.Day() <= 31) {
-    update_All_data();
-  }
   SendCon();
   if (ACTIVE_PIN.BUZZ != -1) {
     pinMode(ACTIVE_PIN.BUZZ, OUTPUT);

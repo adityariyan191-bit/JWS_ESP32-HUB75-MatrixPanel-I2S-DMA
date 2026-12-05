@@ -324,7 +324,7 @@ void handleGetInfo() {
         gPanelDmaFallback ? "true" : "false", sUrl, autoOta ? 1 : 0,
         (WiFi.status() == WL_CONNECTED) ? "true" : "false", nEn ? 1 : 0,
         (unsigned)nSh, (unsigned)nSm, (unsigned)nEh, (unsigned)nEm,
-        isNightModeActiveNow() ? 1 : 0, (unsigned long)getAutoModeCycleSeconds(),
+        isNightDimEfektifAktif() ? 1 : 0, (unsigned long)getAutoModeCycleSeconds(),
         (int)getAudioStatusMode(), (int)getAudioActiveTrack(),
         isRelayOn() ? 1 : 0, isJumatQoriActiveNow() ? 1 : 0, sHijri, sJawa);
   }

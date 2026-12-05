@@ -284,8 +284,9 @@ void loadHardwareConfig(uint8_t &pcbOut, pin_config_t &pinsOut) {
       if (deserializeJson(doc, raw.c_str()) == DeserializationError::Ok) {
         bool punyaPinEksplisit = doc["pins"].is<JsonObjectConst>();
         int jsonPcb = doc["pcb_config"] | 0;
+        // Preset 1..4 pasca hapus NVS/EEPROM wajib mengikuti DEFAULT_PCB firmware terbaru (kecuali pin kustom 5)
         bool adaSettingEksplisit =
-            (jsonPcb == 5 && punyaPinEksplisit) || (legacyPcb >= 1 && legacyPcb <= 5) || (jsonPcb >= 2 && jsonPcb <= 5);
+            (jsonPcb == 5 && punyaPinEksplisit) || (legacyPcb >= 1 && legacyPcb <= 5);
         if (adaSettingEksplisit) {
           bool ignored = false;
           String err;
@@ -1474,7 +1475,9 @@ bool loadJwsConfig() {
   if (!isfinite(jLat) || !isfinite(jLon) || jIkh < 0 || jIkh > 15 ||
       (fabsf(jLat) < 0.0001f && fabsf(jLon) < 0.0001f) ||
       jPw < 16 || jPw > 128 || jPh < 8 || jPh > 128 ||
-      (gActivePcbType <= 4 && (doc["pins"]["buzz_on"] | -1) != ACTIVE_PIN.BUZZ_ON) ||
+      (gActivePcbType <= 4 &&
+       ((doc["pcb_config"] | 0) != gActivePcbType ||
+        (doc["pins"]["buzz_on"] | -1) != ACTIVE_PIN.BUZZ_ON)) ||
       doc["tema_warna"].isNull()) {
     perluSimpanLittleFs = true;
   }

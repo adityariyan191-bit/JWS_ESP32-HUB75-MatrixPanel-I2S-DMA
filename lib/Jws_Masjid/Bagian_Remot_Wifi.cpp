@@ -24,7 +24,8 @@ void SerialWifi() {
   cmd.trim();
   if (cmd.length() == 0) return;
 
-  if (!licenseManager.isActivated()) {
+  // Izinkan tes beep diagnostik (ZBB) walau unit belum diaktivasi
+  if (!licenseManager.isActivated() && !cmd.startsWith("ZBB")) {
     client.println("ERR:UNLICENSED");
     return;
   }
@@ -225,6 +226,7 @@ void SerialWifi() {
 void OpenCon() {
   uint16_t eeadd = 0;
   uint8_t eeput = 0;
+  bool perluSimpanLittleFs = false;
   if (CH_Prm[0] == 'Y') {
     const char c1 = CH_Prm[1], c2 = CH_Prm[2];
     const char *arg = CH_Prm + 3;
@@ -264,8 +266,10 @@ void OpenCon() {
 
     if (eeput == 1) {
       EEPROM.put(eeadd, (float)strtod(arg, nullptr));
+      perluSimpanLittleFs = true;
     } else if (eeput == 2) {
       EEPROM.put(eeadd, (uint8_t)strtol(arg, nullptr, 10));
+      perluSimpanLittleFs = true;
     }
     EEPROM.commit();
   }
@@ -275,9 +279,11 @@ void OpenCon() {
       auto p2 = [](const char *s) -> uint8_t {
         return (uint8_t)((s[0] - '0') * 10 + (s[1] - '0'));
       };
-      Rtc.SetDateTime(RtcDateTime(
+      const RtcDateTime dtSet(
           p2(CH_Prm + 7), p2(CH_Prm + 5), p2(CH_Prm + 3),
-          p2(CH_Prm + 9), p2(CH_Prm + 11), p2(CH_Prm + 13)));
+          p2(CH_Prm + 9), p2(CH_Prm + 11), p2(CH_Prm + 13));
+      Rtc.SetDateTime(dtSet);
+      sinkronCadanganWaktuPerangkat(dtSet);
     }
   } else if (CH_Prm[0] == 'Z' and CH_Prm[1] == 'B' and CH_Prm[2] == 'B') {
     int count = (CH_Prm[3] >= '1' && CH_Prm[3] <= '9') ? (CH_Prm[3] - '0') : 1;
@@ -302,8 +308,12 @@ void OpenCon() {
     screen_off = !screen_off;
   }
   SavePrm();
-  
-  if (Prm.buzzer == 1) {
+  if (perluSimpanLittleFs) {
+    saveJwsConfigToLittleFs();
+  }
+
+  const bool adalahTesBeep = (CH_Prm[0] == 'Z' && CH_Prm[1] == 'B' && CH_Prm[2] == 'B');
+  if (Prm.buzzer == 1 && !adalahTesBeep) {
     picuBeepBuzzer(1, 80);
   }
 } // Akhir fungsi OpenCon
@@ -469,74 +479,64 @@ void SendCon() {
 
 // I2C_ClearBus menghindari gagal baca RTC (nilai 00 atau 165)
 
-int I2C_ClearBus() {
+int I2C_ClearBus(int sdaPin, int sclPin, uint16_t settleMs) {
+  if (sdaPin < 0) sdaPin = ACTIVE_PIN.SDA;
+  if (sclPin < 0) sclPin = ACTIVE_PIN.SCL;
 
 #if defined(TWCR) && defined(TWEN)
   TWCR &= ~(_BV(TWEN)); // Nonaktifkan antarmuka 2-Wire Atmel agar pin SDA dan SCL
                         // dapat dikendalikan langsung
 #endif
 
-  pinMode(
-      ACTIVE_PIN.SDA,
-      INPUT_PULLUP); // Jadikan pin SDA (data) dan SCL (clock) input ber-pullup.
-  pinMode(ACTIVE_PIN.SCL, INPUT_PULLUP);
+  pinMode(sdaPin, INPUT_PULLUP); // Jadikan pin SDA dan SCL input ber-pullup.
+  pinMode(sclPin, INPUT_PULLUP);
 
-  delay(300); // Tunggu singkat stabilisasi jalur I2C/DS3231 sebelum pemindaian bus
+  delay(settleMs); // Tunggu stabilisasi jalur I2C/DS3231 sebelum pemindaian bus
 
   boolean SCL_LOW =
-      (digitalRead(ACTIVE_PIN.SCL) == LOW); // Periksa apakah jalur SCL sedang LOW.
+      (digitalRead(sclPin) == LOW); // Periksa apakah jalur SCL sedang LOW.
   if (SCL_LOW) { // Jika tertahan LOW, mikrokontroler tidak bisa menjadi master I2C.
     return 1;    // Galat bus I2C: jalur clock SCL macet LOW.
   }
 
   boolean SDA_LOW =
-      (digitalRead(ACTIVE_PIN.SDA) == LOW); // Periksa kondisi input SDA.
-  int clockCount = 20;                      // > 2x9 pulsa clock
+      (digitalRead(sdaPin) == LOW); // Periksa kondisi input SDA.
+  int clockCount = 20;              // > 2x9 pulsa clock
 
   while (SDA_LOW && (clockCount > 0)) { // Jika jalur SDA masih LOW,
     clockCount--;
     // Catatan: bus I2C bertipe open-collector, JANGAN dorong SCL/SDA menjadi HIGH paksa.
-    pinMode(
-        ACTIVE_PIN.SCL,
-        INPUT); // Lepaskan pull-up SCL agar saat menjadi output bernilai LOW
-    pinMode(ACTIVE_PIN.SCL, OUTPUT);       // Kemudian turunkan clock SCL ke LOW
-    delayMicroseconds(10);                 // selama >5 mikrodetik
-    pinMode(ACTIVE_PIN.SCL, INPUT);        // Lepas status LOW pada SCL
-    pinMode(ACTIVE_PIN.SCL, INPUT_PULLUP); // Aktifkan kembali resistor pull-up
+    pinMode(sclPin, INPUT);        // Lepaskan pull-up SCL agar saat output bernilai LOW
+    pinMode(sclPin, OUTPUT);       // Kemudian turunkan clock SCL ke LOW
+    delayMicroseconds(10);         // selama >5 mikrodetik
+    pinMode(sclPin, INPUT);        // Lepas status LOW pada SCL
+    pinMode(sclPin, INPUT_PULLUP); // Aktifkan kembali resistor pull-up
     // Jangan dipaksa HIGH karena perangkat slave mungkin menahan clock stretching.
     delayMicroseconds(10); // selama >5 mikrodetik
-    // Jeda >5uS menjamin perangkat I2C paling lambat tetap terbaca.
-    SCL_LOW = (digitalRead(ACTIVE_PIN.SCL) == LOW); // Periksa ulang status SCL.
+    SCL_LOW = (digitalRead(sclPin) == LOW); // Periksa ulang status SCL.
     int counter = 20;
-    while (
-        SCL_LOW &&
-        (counter > 0)) { // Tunggu hingga SCL kembali HIGH maksimal 2 detik.
+    while (SCL_LOW && (counter > 0)) { // Tunggu hingga SCL kembali HIGH maksimal 2 detik.
       counter--;
       delay(100);
-      SCL_LOW = (digitalRead(ACTIVE_PIN.SCL) == LOW);
+      SCL_LOW = (digitalRead(sclPin) == LOW);
     }
     if (SCL_LOW) { // Masih LOW setelah 2 detik berarti galat
       return 2;    // Galat bus I2C: jalur clock SCL ditahan slave >2 detik
     }
-    SDA_LOW = (digitalRead(ACTIVE_PIN.SDA) ==
-               LOW); // Periksa ulang input SDA dan lanjutkan perulangan
+    SDA_LOW = (digitalRead(sdaPin) == LOW); // Periksa ulang input SDA dan lanjutkan perulangan
   }
   if (SDA_LOW) { // Masih tertahan LOW
     return 3;    // Galat bus I2C: jalur data SDA tertahan LOW
   }
 
-  // Selain kondisi di atas, tarik SDA ke LOW untuk sinyal Start atau Repeated Start
-  pinMode(ACTIVE_PIN.SDA, INPUT);  // Lepas pull-up.
-  pinMode(ACTIVE_PIN.SDA, OUTPUT); // Lalu jadikan LOW untuk mengirim sinyal
-                                   // I2C Start atau Repeated Start.
-  // Saat hanya ada satu master I2C, sinyal Start/Repeat Start setara Stop dan membersihkan bus.
-  // Repeat Start adalah Start setelah Start tanpa didahului sinyal Stop.
-  delayMicroseconds(10);          // Tunggu >5uS
-  pinMode(ACTIVE_PIN.SDA, INPUT); // Lepas keluaran LOW
-  pinMode(ACTIVE_PIN.SDA,
-          INPUT_PULLUP); // Naikkan SDA ke HIGH sebagai sinyal I2C STOP.
-  delayMicroseconds(10); // Tunggu >5uS
-  pinMode(ACTIVE_PIN.SDA, INPUT); // Kembalikan pin ke input tri-state bawaan
-  pinMode(ACTIVE_PIN.SCL, INPUT);
+  // Tarik SDA ke LOW lalu lepas ke HIGH untuk mengirim kondisi STOP I2C
+  pinMode(sdaPin, INPUT);
+  pinMode(sdaPin, OUTPUT);
+  delayMicroseconds(10);
+  pinMode(sdaPin, INPUT);
+  pinMode(sdaPin, INPUT_PULLUP);
+  delayMicroseconds(10);
+  pinMode(sdaPin, INPUT); // Kembalikan pin ke input tri-state bawaan
+  pinMode(sclPin, INPUT);
   return 0; // Semua normal
 }

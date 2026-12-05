@@ -1,7 +1,7 @@
 #pragma once
 #include "Arduino.h"
 void SerialWifi();
-int I2C_ClearBus();
+int I2C_ClearBus(int sdaPin = -1, int sclPin = -1, uint16_t settleMs = 300);
 void firstRtc();
 void SendCon();
 void SavePrm();
