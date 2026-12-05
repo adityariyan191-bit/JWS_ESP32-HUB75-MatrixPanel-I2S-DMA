@@ -1114,6 +1114,34 @@ void main() {
       }
     }
     expect(find.text('Mode Tampilan Panel LED'), findsOneWidget);
+
+    // Uji toggle pratinjau Strip 16px (sesuai simulasi H <= 20): Mode 9 (jam penuh) dan Mode 2 (jam tumpuk)
+    await tester.tap(find.byType(ActionChip));
+    await tester.pump();
+    expect(find.text('Pratinjau: Strip 16px (H≤20)'), findsOneWidget);
+    expect(find.text('MGRIB 18:08'), findsOneWidget);
+    expect(find.text('الله'), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    await tester.runAsync(() async {
+      try {
+        await jws.setDisplayMode(2);
+      } catch (_) {}
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: DisplayModeSelectorCard(jws: jws),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('ASHAR 15:05'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Jadwal Jumat 5 pasaran terstruktur, kalender pasaran akurat & bebas overflow', (tester) async {

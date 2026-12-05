@@ -33,6 +33,7 @@ class _DisplayModeSelectorCardState extends State<DisplayModeSelectorCard> {
   int _lastManualMode = 0;
   int _lastSyncedAutoSec = 15;
   _SatuanJeda _satuanJeda = _SatuanJeda.detik;
+  bool? _overrideStrip16;
   final TextEditingController _jedaController = TextEditingController(text: '15');
 
   @override
@@ -223,6 +224,8 @@ class _DisplayModeSelectorCardState extends State<DisplayModeSelectorCard> {
     final masjidName = jws.settings.messages['n_masjid']?.trim().isNotEmpty == true
         ? jws.settings.messages['n_masjid']!.trim()
         : 'MASJID AL-JANNAH';
+    final panelStripOtomatis = jws.settings.totalHeightPx <= 20;
+    final pratinjauStrip16 = _overrideStrip16 ?? panelStripOtomatis;
 
     return SectionCard(
       title: 'Mode Tampilan Panel LED',
@@ -234,7 +237,43 @@ class _DisplayModeSelectorCardState extends State<DisplayModeSelectorCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _LedModePreview(mode: activeId, masjidName: masjidName, settings: jws.settings),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              Text(
+                'Panel ${jws.settings.totalWidthPx}×${jws.settings.totalHeightPx} px',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: context.statusColors.textMuted,
+                ),
+              ),
+              ActionChip(
+                visualDensity: VisualDensity.compact,
+                avatar: Icon(
+                  pratinjauStrip16 ? Icons.view_stream_rounded : Icons.view_compact_rounded,
+                  size: 16,
+                ),
+                label: Text(
+                  pratinjauStrip16
+                      ? 'Pratinjau: Strip 16px (H≤20)'
+                      : 'Pratinjau: Panel Penuh (H≥32)',
+                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+                ),
+                onPressed: () => setState(() => _overrideStrip16 = !pratinjauStrip16),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          _LedModePreview(
+            mode: activeId,
+            masjidName: masjidName,
+            settings: jws.settings,
+            pratinjauStrip16: pratinjauStrip16,
+          ),
           const SizedBox(height: 8),
           Text(
             activeOpt.description,
@@ -242,7 +281,9 @@ class _DisplayModeSelectorCardState extends State<DisplayModeSelectorCard> {
           ),
           const SizedBox(height: 4),
           Text(
-            'Kaligrafi Allah & Muhammad tampil pada Mode 0, 1, 3; otomatis sembunyi pada Mode 2, 4, 6, 7, 8, 9 serta saat Adzan/Iqomah/Alarm audio aktif.',
+            pratinjauStrip16
+                ? 'Panel Strip H≤20px aktif: Mode 0/1/3/6/9 memakai jam rapat 16px di kiri; Mode 2/4/8 memakai jam 6x16 + menit/detik bertumpuk (tanpa kaligrafi sisi).'
+                : 'Kaligrafi Allah & Muhammad tampil pada Mode 0, 1, 3 (otomatis berubah ke tata letak Strip 16px saat panel H≤20px seperti 1 baris P10/P8).',
             style: TextStyle(fontSize: 11.5, color: context.statusColors.textMuted),
           ),
           const SizedBox(height: 8),
@@ -514,11 +555,13 @@ class _LedModePreview extends StatefulWidget {
   final int mode;
   final String masjidName;
   final JwsSettings settings;
+  final bool pratinjauStrip16;
 
   const _LedModePreview({
     required this.mode,
     required this.masjidName,
     required this.settings,
+    this.pratinjauStrip16 = false,
   });
 
   @override
@@ -636,17 +679,160 @@ class _LedModePreviewState extends State<_LedModePreview> {
     );
   }
 
+  Widget _kolomStrip16({
+    required int effective,
+    required String masjidName,
+    required JwsSettings settings,
+    required bool alt,
+    required String colon,
+  }) {
+    final stripTunggal = settings.totalHeightPx <= 20 && settings.totalWidthPx < 64;
+    if (stripTunggal) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '11${colon}52',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: Color(0xFFFF3333),
+              fontSize: 14,
+              fontWeight: FontWeight.w900,
+              height: 1.0,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            '<< ${masjidName.toUpperCase()} >>',
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Color(0xFF22D3EE), fontSize: 10),
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      );
+    }
+
+    final jamTumpuk = effective == 2 || effective == 4 || effective == 8;
+    final widgetJam = jamTumpuk
+        ? Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              const Text(
+                '08',
+                style: TextStyle(
+                  color: Color(0xFFFF2A2A),
+                  fontSize: 22,
+                  fontWeight: FontWeight.w900,
+                  height: 0.95,
+                  letterSpacing: -0.5,
+                ),
+              ),
+              const SizedBox(width: 2),
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${alt ? "◇" : " "}52',
+                    style: const TextStyle(
+                      color: Color(0xFFFF2A2A),
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      height: 1.0,
+                    ),
+                  ),
+                  Text(
+                    '${alt ? "◇" : " "}31',
+                    style: const TextStyle(
+                      color: Color(0xFFFF2A2A),
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      height: 1.0,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          )
+        : RichText(
+            text: TextSpan(
+              style: const TextStyle(
+                fontFamily: 'monospace',
+                fontSize: 21,
+                fontWeight: FontWeight.w900,
+                height: 0.95,
+                letterSpacing: -0.6,
+              ),
+              children: [
+                const TextSpan(text: '11', style: TextStyle(color: Color(0xFFFF2A9D))),
+                TextSpan(text: colon, style: const TextStyle(color: Color(0xFF22FF44))),
+                const TextSpan(text: '52', style: TextStyle(color: Color(0xFFFF2A9D))),
+              ],
+            ),
+          );
+
+    final barisAtasTeks = effective == 8
+        ? '03-12-2026'
+        : (jamTumpuk ? 'ASHAR 15:05' : 'MGRIB 18:08');
+    final barisAtasWarna = effective == 8
+        ? const Color(0xFF22D3EE)
+        : (jamTumpuk ? const Color(0xFF4ADE80) : const Color(0xFFFB923C));
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        widgetJam,
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Text(
+                barisAtasTeks,
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: barisAtasWarna,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                  height: 1.1,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                '<< ${masjidName.toUpperCase()} >>',
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Color(0xFF22D3EE),
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
+                  height: 1.1,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final effective = widget.mode == 5 ? _siklusAuto[_autoIdx] : widget.mode;
-    final pakaiSisi = effective == 0 || effective == 1 || effective == 3;
+    final strip16Aktif = widget.pratinjauStrip16 && effective != 7;
+    final pakaiSisi = !strip16Aktif && (effective == 0 || effective == 1 || effective == 3);
     final masjidName = widget.masjidName;
     final settings = widget.settings;
     final alt = _tick % 2 == 1;
     final tri = _tick % 3;
     final colon = alt ? ':' : ' ';
     return Container(
-      padding: const EdgeInsets.all(10),
+      padding: EdgeInsets.all(strip16Aktif ? 8 : 10),
       decoration: BoxDecoration(
         color: const Color(0xFF050912),
         borderRadius: BorderRadius.circular(12),
@@ -673,7 +859,15 @@ class _LedModePreviewState extends State<_LedModePreview> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (effective == 0) ...[
+                      if (strip16Aktif) ...[
+                        _kolomStrip16(
+                          effective: effective,
+                          masjidName: masjidName,
+                          settings: settings,
+                          alt: alt,
+                          colon: colon,
+                        ),
+                      ] else if (effective == 0) ...[
                         Row(
                           children: [
                             Text(
