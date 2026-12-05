@@ -186,7 +186,7 @@ class JwsProtocol {
   }
 
   static String setBrightness(int val) => 'YBL${val.clamp(0, 255)}';
-  static String setDisplayMode(int mode) => 'YMD${mode.clamp(0, 9)}';
+  static String setDisplayMode(int mode) => 'YMD${mode.clamp(0, 11)}';
   static String setAutoModeCycleSeconds(int seconds) => 'YAD|${seconds.clamp(3, 86400)}';
   static String setJumatQoriSchedule({
     required int mode,

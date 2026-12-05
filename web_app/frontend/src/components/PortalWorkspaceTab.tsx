@@ -931,6 +931,8 @@ export function PortalWorkspaceTab({
                 <option value="7">7 — Running Text Penuh (RGB Layar Penuh)</option>
                 <option value="8">8 — Kalender Hijriah &amp; Jawa</option>
                 <option value="9">9 — Laporan Kas &amp; Infaq Masjid</option>
+                <option value="10">10 — Jam Penuh &amp; Jadwal (Adaptif P10/P5/P2)</option>
+                <option value="11">11 — Jam Tumpuk Detik &amp; Jadwal (Adaptif P10/P5/P2)</option>
               </select>
               <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', marginTop: 10 }}>
                 <input

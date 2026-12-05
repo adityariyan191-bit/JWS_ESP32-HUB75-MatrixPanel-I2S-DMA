@@ -1050,6 +1050,8 @@ void main() {
     expect(JwsProtocol.setDisplayMode(7), 'YMD7');
     expect(JwsProtocol.setDisplayMode(8), 'YMD8');
     expect(JwsProtocol.setDisplayMode(9), 'YMD9');
+    expect(JwsProtocol.setDisplayMode(10), 'YMD10');
+    expect(JwsProtocol.setDisplayMode(11), 'YMD11');
     final kasSettings = JwsSettings.fromJson({
       'display_mode': 9,
       'teks_kas': 'Saldo : Rp 5.000.000 | Masuk : Rp 500.000',
@@ -1063,7 +1065,7 @@ void main() {
     expect(stylePelangi.hasBorder, isTrue);
     expect(MessageStyle.fromSettingsJson({'pesan_fnt': 7, 'pesan_eff': 3}, 'pesan').font, 7);
     // Pastikan Mode Otomatis terpisah sebagai Checkbox (bukan ChoiceChip dalam urutan manual)
-    for (final modeId in [0, 1, 2, 3, 4, 6, 7, 8, 9, 5]) {
+    for (final modeId in [0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 5]) {
       await tester.runAsync(() async {
         try {
           await jws.setDisplayMode(modeId);
@@ -1084,26 +1086,27 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.text('5. Otomatis'), findsNothing);
       final chips = tester.widgetList<ChoiceChip>(find.byType(ChoiceChip)).toList();
-      expect(chips.length, 9);
+      expect(chips.length, 11);
       if (modeId == 5) {
         // Saat Mode Otomatis dicentang, seluruh ChoiceChip mode manual wajib mati (disabled)
         expect(chips.every((c) => c.onSelected == null), isTrue);
-        expect(find.text('AUTO CYCLE: Slide Mode 0 (1/9)'), findsOneWidget);
+        expect(find.text('AUTO CYCLE: Slide Mode 0 (1/11)'), findsOneWidget);
         expect(find.text('الله'), findsOneWidget);
         await tester.tap(find.text('Ketuk pratinjau >>'));
         await tester.pump();
-        expect(find.text('AUTO CYCLE: Slide Mode 1 (2/9)'), findsOneWidget);
+        expect(find.text('AUTO CYCLE: Slide Mode 1 (2/11)'), findsOneWidget);
         expect(find.text('الله'), findsOneWidget);
         await tester.tap(find.text('Ketuk pratinjau >>'));
         await tester.pump();
-        expect(find.text('AUTO CYCLE: Slide Mode 2 (3/9)'), findsOneWidget);
+        expect(find.text('AUTO CYCLE: Slide Mode 2 (3/11)'), findsOneWidget);
         expect(find.text('الله'), findsNothing);
         expect(find.text('محمد'), findsNothing);
 
-        // Hapus centang Mode Otomatis -> kembali ke mode manual terakhir (Mode 9) dan chip aktif lagi
+        // Hapus centang Mode Otomatis -> kembali ke mode manual terakhir (Mode 11) dan chip aktif lagi
         await tester.tap(find.byType(CheckboxListTile));
         await tester.pumpAndSettle();
-        expect(jws.settings.displayMode, 9);
+        expect(jws.settings.displayMode, 11);
+        expect(find.text('ASHAR 15:05'), findsOneWidget);
         final chipsAfter = tester.widgetList<ChoiceChip>(find.byType(ChoiceChip)).toList();
         expect(chipsAfter.every((c) => c.onSelected != null), isTrue);
       } else {
@@ -1111,21 +1114,19 @@ void main() {
         final expectSisi = modeId == 0 || modeId == 1 || modeId == 3;
         expect(find.text('الله'), expectSisi ? findsOneWidget : findsNothing);
         expect(find.text('محمد'), expectSisi ? findsOneWidget : findsNothing);
+        if (modeId == 10) {
+          expect(find.text('MGRIB 18:08'), findsOneWidget);
+        } else if (modeId == 11) {
+          expect(find.text('ASHAR 15:05'), findsOneWidget);
+        }
       }
     }
     expect(find.text('Mode Tampilan Panel LED'), findsOneWidget);
 
-    // Uji toggle pratinjau Strip 16px (sesuai simulasi H <= 20): Mode 9 (jam penuh) dan Mode 2 (jam tumpuk)
-    await tester.tap(find.byType(ActionChip));
-    await tester.pump();
-    expect(find.text('Pratinjau: Strip 16px (H≤20)'), findsOneWidget);
-    expect(find.text('MGRIB 18:08'), findsOneWidget);
-    expect(find.text('الله'), findsNothing);
-    expect(tester.takeException(), isNull);
-
+    // Uji toggle pratinjau Strip 16px pada Mode 9 -> pratinjau jam penuh H=16 (MGRIB 18:08)
     await tester.runAsync(() async {
       try {
-        await jws.setDisplayMode(2);
+        await jws.setDisplayMode(9);
       } catch (_) {}
     });
     await tester.pumpWidget(
@@ -1140,7 +1141,11 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.text('ASHAR 15:05'), findsOneWidget);
+    await tester.tap(find.byType(ActionChip));
+    await tester.pump();
+    expect(find.text('Pratinjau: Strip 16px (H≤20)'), findsOneWidget);
+    expect(find.text('MGRIB 18:08'), findsOneWidget);
+    expect(find.text('الله'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

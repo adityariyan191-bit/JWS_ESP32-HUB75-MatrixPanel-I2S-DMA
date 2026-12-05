@@ -951,6 +951,16 @@ class JwsDisplayModeOption {
       label: 'Kas & Infaq Masjid',
       description: 'Papan laporan keuangan kas & infaq masjid berlabel otomatis (pemisah "|")',
     ),
+    JwsDisplayModeOption(
+      id: 10,
+      label: 'Jam Penuh & Jadwal',
+      description: 'Jam rapat setinggi layar di kiri, jadwal sholat & teks di kanan (adaptif P10/P5/P4/P2)',
+    ),
+    JwsDisplayModeOption(
+      id: 11,
+      label: 'Jam Tumpuk Detik',
+      description: 'Jam besar + menit/detik bertumpuk di kiri, jadwal sholat & teks di kanan (adaptif P10/P5/P4/P2)',
+    ),
   ];
 }
 
@@ -1417,7 +1427,7 @@ class JwsSettings {
       altitude: (json['altitude'] as num?)?.toDouble() ?? 10.0,
       timezone: (tz != null && tz != 0.0) ? tz : 7.0,
       brightness: ((json['kecerahan'] as num?)?.toInt() ?? 220).clamp(0, 255),
-      displayMode: ((json['display_mode'] as num?)?.toInt() ?? 0).clamp(0, 9),
+      displayMode: ((json['display_mode'] as num?)?.toInt() ?? 0).clamp(0, 11),
       autoModeCycleSeconds: ((json['auto_mode_sec'] as num?)?.toInt() ?? 15).clamp(3, 86400),
       nightModeEnabled: json['night_en'] == true ||
           ((json['night_en'] as num?)?.toInt() ?? 0) == 1,

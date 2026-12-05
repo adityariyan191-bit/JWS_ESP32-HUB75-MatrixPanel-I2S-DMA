@@ -248,7 +248,7 @@ void OpenCon() {
       }
     }
     if (c1 == 'M' && c2 == 'D') {
-      uint8_t mode = (uint8_t)constrain((int)strtol(arg, nullptr, 10), 0, 9);
+      uint8_t mode = (uint8_t)constrain((int)strtol(arg, nullptr, 10), 0, 11);
       EEPROM.put(966, mode);
       EEPROM.commit();
       setDisplayMode(mode);
@@ -409,7 +409,7 @@ void SavePrm() {
   }
 
   uint8_t dm = EEPROMReadint(966);
-  setDisplayMode(dm <= 9 ? dm : 0);
+  setDisplayMode(dm <= 11 ? dm : 0);
   if (EEPROM.read(975) == 0xA5) {
     setNightModeSchedule(
         EEPROM.read(970) == 1, EEPROM.read(971), EEPROM.read(972),

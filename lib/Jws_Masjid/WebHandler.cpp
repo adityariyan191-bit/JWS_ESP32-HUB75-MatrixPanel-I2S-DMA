@@ -60,19 +60,38 @@ static bool bacaBodyJsonDoc(DynamicJsonDocument &doc) {
   return true;
 }
 
+static const char *salinAmanJson(char *dst, size_t cap, const char *src) {
+  size_t i = 0;
+  if (src) {
+    while (*src && i + 1 < cap) {
+      char c = *src++;
+      if (c == '"' || c == '\\' || (unsigned char)c < 0x20) c = ' ';
+      dst[i++] = c;
+    }
+  }
+  dst[i] = '\0';
+  return dst;
+}
+
 void handleScanWifi() {
   int n = WiFi.scanNetworks();
-  DynamicJsonDocument doc(2048);
-  JsonArray networks = doc.createNestedArray("networks");
-
-  for (int i = 0; i < n; ++i) {
-    JsonObject net = networks.createNestedObject();
-    net["ssid"] = WiFi.SSID(i);
-    net["rssi"] = WiFi.RSSI(i);
-    net["secure"] = (WiFi.encryptionType(i) != WIFI_AUTH_OPEN);
+  char buf[1536];
+  int pos = snprintf(buf, sizeof(buf), "{\"networks\":[");
+  char sSsid[40];
+  for (int i = 0; i < n && pos > 0 && pos + 80 < (int)sizeof(buf); ++i) {
+    salinAmanJson(sSsid, sizeof(sSsid), WiFi.SSID(i).c_str());
+    pos += snprintf(
+        buf + pos, sizeof(buf) - (size_t)pos,
+        "%s{\"ssid\":\"%s\",\"rssi\":%d,\"secure\":%s}",
+        (i == 0) ? "" : ",", sSsid, (int)WiFi.RSSI(i),
+        (WiFi.encryptionType(i) != WIFI_AUTH_OPEN) ? "true" : "false");
   }
-
-  kirimJsonDoc(200, doc);
+  if (pos > 0 && pos + 3 < (int)sizeof(buf)) {
+    buf[pos++] = ']';
+    buf[pos++] = '}';
+    buf[pos] = '\0';
+  }
+  kirimJsonStr(200, buf);
 }
 
 void handlePostWifiConfig() {
@@ -115,10 +134,9 @@ void handlePostWifiConfig() {
 void handlePostWifiMode() {
   DynamicJsonDocument doc(256);
   if (!bacaBodyJsonDoc(doc)) return;
-  String reqMode = doc["mode"] | "";
-  reqMode.toUpperCase();
-  const bool wantSta = (reqMode == "STA");
-  const bool wantAp = (reqMode == "AP");
+  const char *reqMode = doc["mode"] | "";
+  const bool wantSta = (strcasecmp(reqMode, "STA") == 0);
+  const bool wantAp = (strcasecmp(reqMode, "AP") == 0);
   if (!wantSta && !wantAp) {
     kirimJsonStr(400, "{\"error\":\"Mode harus AP atau STA\"}");
     return;
@@ -236,19 +254,6 @@ void handlePostSystem() {
       "{\"status\":\"success\"}",
       "{\"status\":\"restarting\"}",
       true);
-}
-
-static const char *salinAmanJson(char *dst, size_t cap, const char *src) {
-  size_t i = 0;
-  if (src) {
-    while (*src && i + 1 < cap) {
-      char c = *src++;
-      if (c == '"' || c == '\\' || (unsigned char)c < 0x20) c = ' ';
-      dst[i++] = c;
-    }
-  }
-  dst[i] = '\0';
-  return dst;
 }
 
 void handleGetInfo() {
@@ -528,9 +533,7 @@ void setupWebServer() {
   }
   serverHTTP.on("/api/ota", HTTP_POST, handleOTADone, handleOTAUpdate);
 
-  serverHTTP.onNotFound([]() {
-    serverHTTP.send(404, "text/plain", "Not Found: " + serverHTTP.uri());
-  });
+  serverHTTP.onNotFound([]() { kirimJsonStr(404, "{\"error\":\"Not Found\"}"); });
 
   serverHTTP.begin();
   gWebServerStarted = true;

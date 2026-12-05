@@ -39,7 +39,7 @@ class _DisplayModeSelectorCardState extends State<DisplayModeSelectorCard> {
   @override
   void initState() {
     super.initState();
-    final cur = widget.jws.settings.displayMode.clamp(0, 9);
+    final cur = widget.jws.settings.displayMode.clamp(0, 11);
     if (cur != 5) _lastManualMode = cur;
     _sinkronInputJeda(widget.jws.settings.autoModeCycleSeconds);
   }
@@ -47,7 +47,7 @@ class _DisplayModeSelectorCardState extends State<DisplayModeSelectorCard> {
   @override
   void didUpdateWidget(covariant DisplayModeSelectorCard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final cur = widget.jws.settings.displayMode.clamp(0, 9);
+    final cur = widget.jws.settings.displayMode.clamp(0, 11);
     if (cur != 5) _lastManualMode = cur;
     final autoSec = widget.jws.settings.autoModeCycleSeconds;
     if (autoSec != _lastSyncedAutoSec) {
@@ -217,9 +217,10 @@ class _DisplayModeSelectorCardState extends State<DisplayModeSelectorCard> {
   @override
   Widget build(BuildContext context) {
     final jws = widget.jws;
-    final activeId = jws.settings.displayMode.clamp(0, 9);
+    final activeId = jws.settings.displayMode.clamp(0, 11);
     final isAuto = activeId == 5;
-    final activeOpt = JwsDisplayModeOption.presets[activeId];
+    final activeOpt = JwsDisplayModeOption.presets.where((o) => o.id == activeId).firstOrNull ??
+        JwsDisplayModeOption.presets.first;
     final manualPresets = JwsDisplayModeOption.presets.where((o) => o.id != 5);
     final masjidName = jws.settings.messages['n_masjid']?.trim().isNotEmpty == true
         ? jws.settings.messages['n_masjid']!.trim()
@@ -298,8 +299,8 @@ class _DisplayModeSelectorCardState extends State<DisplayModeSelectorCard> {
             ),
             subtitle: Text(
               isAuto
-                  ? 'Aktif: memutar semua mode 0..9 bergantian setiap ${_formatJedaAuto(jws.settings.autoModeCycleSeconds)}; pemilihan mode manual dimatikan.'
-                  : 'Centang untuk menggilir seluruh mode 0..9 otomatis (jeda saat ini: ${_formatJedaAuto(jws.settings.autoModeCycleSeconds)}).',
+                  ? 'Aktif: memutar semua mode 0..11 bergantian setiap ${_formatJedaAuto(jws.settings.autoModeCycleSeconds)}; pemilihan mode manual dimatikan.'
+                  : 'Centang untuk menggilir seluruh mode 0..11 otomatis (jeda saat ini: ${_formatJedaAuto(jws.settings.autoModeCycleSeconds)}).',
               style: TextStyle(fontSize: 11.5, color: context.statusColors.textMuted),
             ),
             onChanged: jws.isBusy
@@ -546,6 +547,8 @@ class _DisplayModeSelectorCardState extends State<DisplayModeSelectorCard> {
       7 => Icons.subtitles_rounded,
       8 => Icons.calendar_month_rounded,
       9 => Icons.account_balance_wallet_rounded,
+      10 => Icons.schedule_rounded,
+      11 => Icons.av_timer_rounded,
       _ => Icons.view_quilt_rounded,
     };
   }
@@ -569,7 +572,7 @@ class _LedModePreview extends StatefulWidget {
 }
 
 class _LedModePreviewState extends State<_LedModePreview> {
-  static const List<int> _siklusAuto = [0, 1, 2, 3, 4, 6, 7, 8, 9];
+  static const List<int> _siklusAuto = [0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11];
   late Timer _animTimer;
   int _tick = 0;
   int _autoIdx = 0;
@@ -685,8 +688,9 @@ class _LedModePreviewState extends State<_LedModePreview> {
     required JwsSettings settings,
     required bool alt,
     required String colon,
+    bool paksaAdaptifStrip = false,
   }) {
-    final stripTunggal = settings.totalHeightPx <= 20 && settings.totalWidthPx < 64;
+    final stripTunggal = !paksaAdaptifStrip && settings.totalHeightPx <= 20 && settings.totalWidthPx < 64;
     if (stripTunggal) {
       return Column(
         mainAxisSize: MainAxisSize.min,
@@ -712,7 +716,8 @@ class _LedModePreviewState extends State<_LedModePreview> {
       );
     }
 
-    final jamTumpuk = effective == 2 || effective == 4 || effective == 8;
+    final jamTumpuk = (effective == 11) ||
+        (effective != 10 && (effective == 2 || effective == 4 || effective == 8));
     final widgetJam = jamTumpuk
         ? Row(
             mainAxisSize: MainAxisSize.min,
@@ -824,7 +829,8 @@ class _LedModePreviewState extends State<_LedModePreview> {
   @override
   Widget build(BuildContext context) {
     final effective = widget.mode == 5 ? _siklusAuto[_autoIdx] : widget.mode;
-    final strip16Aktif = widget.pratinjauStrip16 && effective != 7;
+    final paksaAdaptifStrip = effective == 10 || effective == 11;
+    final strip16Aktif = paksaAdaptifStrip || (widget.pratinjauStrip16 && effective != 7);
     final pakaiSisi = !strip16Aktif && (effective == 0 || effective == 1 || effective == 3);
     final masjidName = widget.masjidName;
     final settings = widget.settings;
@@ -866,6 +872,7 @@ class _LedModePreviewState extends State<_LedModePreview> {
                           settings: settings,
                           alt: alt,
                           colon: colon,
+                          paksaAdaptifStrip: paksaAdaptifStrip,
                         ),
                       ] else if (effective == 0) ...[
                         Row(

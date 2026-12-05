@@ -158,7 +158,9 @@ bool performCloudOta(String &statusOut) {
     http.addHeader("X-JWS-Proof", devProof);
     code = http.GET();
     if (code != 200) {
-      statusOut = "Gagal cek versi (HTTP " + String(code) + ")";
+      char sBuf[48];
+      snprintf(sBuf, sizeof(sBuf), "Gagal cek versi (HTTP %d)", code);
+      statusOut = sBuf;
       http.end();
       return false;
     }
@@ -177,7 +179,7 @@ bool performCloudOta(String &statusOut) {
   int expectedSize = doc["size"] | 0;
 
   if (remoteVer == FIRMWARE_VERSION || binUrl.length() == 0) {
-    statusOut = "Firmware sudah versi terbaru (" + String(FIRMWARE_VERSION) + ")";
+    statusOut = "Firmware sudah versi terbaru";
     return false;
   }
 
@@ -188,7 +190,9 @@ bool performCloudOta(String &statusOut) {
   }
   int dlCode = dlHttp.GET();
   if (dlCode != 200) {
-    statusOut = "Download gagal (HTTP " + String(dlCode) + ")";
+    char sBuf[40];
+    snprintf(sBuf, sizeof(sBuf), "Download gagal (HTTP %d)", dlCode);
+    statusOut = sBuf;
     dlHttp.end();
     return false;
   }
@@ -203,7 +207,7 @@ bool performCloudOta(String &statusOut) {
     delay(200);
     digitalWrite(ACTIVE_PIN.BUZZ, ACTIVE_PIN.BUZZ_OFF);
   }
-  statusOut = "Update ke " + remoteVer + " berhasil, restart...";
+  statusOut = "Update berhasil, restart...";
   return true;
 }
 
@@ -325,7 +329,9 @@ bool syncWithCloudPortal(String &statusOut) {
     code = http.POST(body);
   }
   if (code != 200) {
-    statusOut = "Sync HTTP " + String(code);
+    char sBuf[28];
+    snprintf(sBuf, sizeof(sBuf), "Sync HTTP %d", code);
+    statusOut = sBuf;
     http.end();
     return false;
   }

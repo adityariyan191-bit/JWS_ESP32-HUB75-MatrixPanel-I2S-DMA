@@ -1185,7 +1185,7 @@ bool applyJsonSettingsPatch(
   }
   JsonVariantConst vDm = doc["display_mode"];
   if (!vDm.isNull()) {
-    uint8_t mode = (uint8_t)constrain(vDm.as<int>(), 0, 9);
+    uint8_t mode = (uint8_t)constrain(vDm.as<int>(), 0, 11);
     EEPROM.put(966, mode);
     setDisplayMode(mode);
   }

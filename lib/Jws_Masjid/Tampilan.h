@@ -16,8 +16,8 @@ void drawImsak(int DrawAdd);
 void segarkanCacheTampilan(); // Invalidasi cache teks & gaya tampilan di RAM
 void setDefaultTemaWarna();    // Pulihkan seluruh elemen warna & ikon ke bawaan mode
 void setFontDefault5x7();      // Terapkan font bawaan Font5x78pt7b tanpa duplikasi simbol di Flash
-uint8_t getDisplayMode();     // Ambil mode tampilan panel LED aktif (0..9)
-void setDisplayMode(uint8_t mode); // Atur mode tampilan panel LED (0..9)
+uint8_t getDisplayMode();     // Ambil mode tampilan panel LED aktif (0..11)
+void setDisplayMode(uint8_t mode); // Atur mode tampilan panel LED (0..11)
 void setAutoModeCycleSeconds(uint32_t sec); // Atur jeda perpindahan Mode Otomatis (3..86400 detik)
 uint32_t getAutoModeCycleSeconds();         // Ambil jeda perpindahan Mode Otomatis (detik)
 void setNightModeSchedule(bool enabled, uint8_t startH, uint8_t startM, uint8_t endH, uint8_t endM);

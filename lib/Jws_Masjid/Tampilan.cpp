@@ -78,7 +78,7 @@ uint8_t getDisplayMode() {
 }
 
 void setDisplayMode(uint8_t mode) {
-  gDisplayMode = (mode <= 9) ? mode : 0;
+  gDisplayMode = (mode <= 11) ? mode : 0;
 }
 
 void setAutoModeCycleSeconds(uint32_t sec) {
@@ -347,13 +347,29 @@ static void gambarIkonMuadzin(int16_t x, int16_t y) {
   Disp->drawBitmap(x, y, kBmpMuadzin32, 32, 32, resolveWarnaElemen(WARNA_BMP_IKON, HIJAU, 42U));
 }
 
+__attribute__((noinline)) static void gambarBitmapSkala(
+    int16_t x, int16_t y, const uint8_t *bmp, uint8_t w, uint8_t h, uint8_t scale, uint16_t clr) {
+  if (scale <= 1) {
+    Disp->drawBitmap(x, y, bmp, w, h, clr);
+    return;
+  }
+  const uint8_t bpr = (uint8_t)((w + 7) >> 3);
+  for (uint8_t ry = 0; ry < h; ++ry) {
+    for (uint8_t rx = 0; rx < w; ++rx) {
+      if ((pgm_read_byte(&bmp[ry * bpr + (rx >> 3)]) & (0x80 >> (rx & 7))) != 0) {
+        Disp->fillRect(x + (int16_t)rx * scale, y + (int16_t)ry * scale, scale, scale, clr);
+      }
+    }
+  }
+}
+
 __attribute__((noinline)) static void gambarTitikDuaBitmap(
-    int16_t cx, int16_t y1, int16_t y2, bool besar, uint16_t clr) {
+    int16_t cx, int16_t y1, int16_t y2, bool besar, uint16_t clr, uint8_t scale = 1) {
   const uint8_t *bmp = besar ? kBmpTitikDuaBesar : kBmpTitikDuaDiamond;
-  const int16_t sz = besar ? 4 : 3;
+  const uint8_t sz = besar ? 4 : 3;
   const int16_t off = besar ? 2 : 1;
-  Disp->drawBitmap(cx - off, y1 - off, bmp, sz, sz, clr);
-  Disp->drawBitmap(cx - off, y2 - off, bmp, sz, sz, clr);
+  gambarBitmapSkala(cx - off * (int16_t)scale, y1 - off * (int16_t)scale, bmp, sz, sz, scale, clr);
+  gambarBitmapSkala(cx - off * (int16_t)scale, y2 - off * (int16_t)scale, bmp, sz, sz, scale, clr);
 }
 
 static int16_t lebarTeksJam16(const char *teks, bool rapat) {
@@ -374,34 +390,37 @@ static int16_t lebarTeksJam16(const char *teks, bool rapat) {
 }
 
 __attribute__((noinline)) static void gambarTeksJam16(
-    int16_t x, int16_t yTop, const char *teks, uint16_t clrDigit, uint16_t clrColon, bool rapat) {
+    int16_t x, int16_t yTop, const char *teks, uint16_t clrDigit, uint16_t clrColon,
+    bool rapat, uint8_t scale = 1) {
   int16_t cx = x;
   for (const char *p = teks; *p != '\0'; ++p) {
     if (*p >= '0' && *p <= '9') {
       const uint8_t dig = (uint8_t)(*p - '0');
       const uint8_t *bmp = rapat ? kBmpDigit16Rapat[dig] : kBmpDigit16[dig];
       const uint8_t w = rapat ? kLebarDigit16Rapat[dig] : kLebarDigit16[dig];
-      Disp->drawBitmap(cx, yTop, bmp, 8, 16, clrDigit);
-      cx += (int16_t)w + ((p[1] == ':') ? (rapat ? 0 : 1) : 1);
+      gambarBitmapSkala(cx, yTop, bmp, 8, 16, scale, clrDigit);
+      cx += ((int16_t)w + ((p[1] == ':') ? (rapat ? 0 : 1) : 1)) * (int16_t)scale;
     } else if (*p == ':') {
-      gambarTitikDuaBitmap(cx + 1, yTop + 4, yTop + 11, false, clrColon);
-      cx += 3 + (rapat ? 0 : 1);
+      gambarTitikDuaBitmap(cx + (int16_t)scale, yTop + 4 * (int16_t)scale, yTop + 11 * (int16_t)scale, false, clrColon, scale);
+      cx += (3 + (rapat ? 0 : 1)) * (int16_t)scale;
     } else {
-      cx += 5;
+      cx += 5 * (int16_t)scale;
     }
   }
 }
 
 // Jam 29x16: Jam HH (6x16) + 2 titik dua diamond + Menit 5x7 (atas) & Detik 5x7 (bawah) sesuai referensi 08:52/31
 __attribute__((noinline)) static void gambarJamTumpuk16(
-    int16_t xLeft, uint8_t hh, uint8_t mm, uint8_t ss, uint16_t clrJam, uint16_t clrColon) {
-  Disp->drawBitmap(xLeft, 0, kBmpDigit16Rapat[(hh / 10) % 10], 8, 16, clrJam);
-  Disp->drawBitmap(xLeft + 7, 0, kBmpDigit16Rapat[hh % 10], 8, 16, clrJam);
-  gambarTitikDuaBitmap(xLeft + 15, 4, 11, false, clrColon);
-  Disp->drawBitmap(xLeft + 18, 0, kBmpDigit5x7[(mm / 10) % 10], 8, 7, clrJam);
-  Disp->drawBitmap(xLeft + 24, 0, kBmpDigit5x7[mm % 10], 8, 7, clrJam);
-  Disp->drawBitmap(xLeft + 18, 9, kBmpDigit5x7[(ss / 10) % 10], 8, 7, clrJam);
-  Disp->drawBitmap(xLeft + 24, 9, kBmpDigit5x7[ss % 10], 8, 7, clrJam);
+    int16_t xLeft, uint8_t hh, uint8_t mm, uint8_t ss,
+    uint16_t clrJam, uint16_t clrColon, uint8_t scale = 1, int16_t yTop = 0) {
+  const int16_t sc = (int16_t)scale;
+  gambarBitmapSkala(xLeft, yTop, kBmpDigit16Rapat[(hh / 10) % 10], 8, 16, scale, clrJam);
+  gambarBitmapSkala(xLeft + 7 * sc, yTop, kBmpDigit16Rapat[hh % 10], 8, 16, scale, clrJam);
+  gambarTitikDuaBitmap(xLeft + 15 * sc, yTop + 4 * sc, yTop + 11 * sc, false, clrColon, scale);
+  gambarBitmapSkala(xLeft + 18 * sc, yTop, kBmpDigit5x7[(mm / 10) % 10], 8, 7, scale, clrJam);
+  gambarBitmapSkala(xLeft + 24 * sc, yTop, kBmpDigit5x7[mm % 10], 8, 7, scale, clrJam);
+  gambarBitmapSkala(xLeft + 18 * sc, yTop + 9 * sc, kBmpDigit5x7[(ss / 10) % 10], 8, 7, scale, clrJam);
+  gambarBitmapSkala(xLeft + 24 * sc, yTop + 9 * sc, kBmpDigit5x7[ss % 10], 8, 7, scale, clrJam);
 }
 
 static void gambarJamMerah(
@@ -1436,38 +1455,112 @@ void jadwalSholat() {
   Disp->print(teksJamUntukIdx(jadwal));
 }
 
-// Helper tata letak panel strip H <= 20 (mengikuti referensi P10/P5 16px: jam penuh 16px atau tumpuk HH:MM/SS)
-__attribute__((noinline)) static void gambarAtasStrip16(int16_t sx, int16_t sw, uint8_t modeEfektif) {
-  Disp->fillRect(sx, 0, sw, 8, HITAM);
-  setFontDefault5x7();
-  if (modeEfektif == 8) {
+// Tata letak adaptif Mode 10 (jam penuh 16px*skala) & Mode 11 (jam tumpuk detik) untuk P10/P5/P4/P2 (1x1..6x6)
+struct StripAdaptifInfo {
+  bool aktif;
+  bool jamTumpuk;
+  bool bottomFull;
+  uint8_t scale;
+  int16_t rx;
+  int16_t topH;
+  int16_t yClk;
+};
+
+__attribute__((noinline)) static StripAdaptifInfo hitungStripAdaptif(
+    uint16_t W, uint16_t H, uint8_t modeEfektif, bool modeRunningPenuh) {
+  StripAdaptifInfo sa{false, false, false, 1, 31, (int16_t)H, 0};
+  const bool modeKhas = (modeEfektif == 10 || modeEfektif == 11);
+  const bool stripH16 = (H <= 20 && W >= 64 && !modeRunningPenuh);
+  if ((!modeKhas && !stripH16) || W < 64 || modeRunningPenuh) return sa;
+
+  sa.aktif = true;
+  sa.jamTumpuk = (modeEfektif == 11) ||
+                 (stripH16 && modeEfektif != 10 &&
+                  (modeEfektif == 2 || modeEfektif == 4 || modeEfektif == 8));
+  int16_t baseW = 29;
+  if (!sa.jamTumpuk) {
+    char jamBuf[6];
+    snprintf(jamBuf, sizeof(jamBuf), "%02u:%02u", now.Hour() % 100, now.Minute() % 100);
+    baseW = lebarTeksJam16(jamBuf, true);
+  }
+  const int16_t needRight = (W < 96) ? 31 : 48;
+  const int16_t availH =
+      (H >= 48 && W < 180) ? (int16_t)(H - 18) : ((H >= 80) ? (int16_t)(H - 22) : (int16_t)H);
+  for (uint8_t sc = 4; sc >= 1; --sc) {
+    if (16 * (int16_t)sc <= availH && baseW * (int16_t)sc + 3 + needRight <= (int16_t)W) {
+      sa.scale = sc;
+      break;
+    }
+    if (sc == 1) break;
+  }
+  sa.bottomFull = (H >= 28) && (W < 96 || (H >= 48 && W < 180) || H >= 80);
+  sa.topH = sa.bottomFull
+                ? (int16_t)(H - ((H >= 80) ? 20 : ((H >= 48) ? 18 : 14)))
+                : (int16_t)H;
+  sa.yClk = max((int16_t)0, (int16_t)((sa.topH - 16 * (int16_t)sa.scale) / 2));
+  sa.rx = baseW * (int16_t)sa.scale + 3;
+  return sa;
+}
+
+__attribute__((noinline)) static int16_t gambarAtasStripAdaptif(
+    const StripAdaptifInfo &sa, uint16_t W, uint16_t H, uint8_t modeEfektif) {
+  const int16_t rw = max((int16_t)12, (int16_t)((int16_t)W - sa.rx));
+  if (modeEfektif == 8 && !sa.bottomFull) {
+    Disp->fillRect(sa.rx, 0, rw, (H <= 20) ? 8 : (int16_t)(sa.topH / 2), HITAM);
     char tgl[12];
     snprintf(tgl, sizeof(tgl), "%02d-%02d-%04d", now.Day(), now.Month(), now.Year());
-    cetakTeksTengahAtauMarquee(sx, 7, sw, tgl, resolveWarnaElemen(WARNA_TANGGAL, CIAN), 65);
-    return;
+    setFontDefault5x7();
+    cetakTeksTengahAtauMarquee(sa.rx, 7, rw, tgl, resolveWarnaElemen(WARNA_TANGGAL, CIAN), 65);
+    return (H <= 20) ? 8 : (int16_t)(sa.topH / 2);
   }
+
   char namaS[10], jamS[8], sisaS[12], barisAtas[20];
   int32_t sisaDet = 0;
   uint8_t nextIdx = cariJadwalBerikutnya(namaS, sizeof(namaS), jamS, sizeof(jamS), sisaS, sizeof(sisaS), &sisaDet);
-  snprintf(barisAtas, sizeof(barisAtas), "%s %s", labelJadwalUntukLebar(nextIdx, (sw < 74) ? 28 : sw), jamS);
-  cetakTeksTengahAtauMarquee(
-      sx, 7, sw, barisAtas,
-      (sisaDet < 900L) ? resolveWarnaElemen(WARNA_SOROT, KUNING) : resolveWarnaElemen(WARNA_LABEL, HIJAU),
-      65);
+  const uint16_t clrAtas = (sisaDet < 900L)
+                               ? resolveWarnaElemen(WARNA_SOROT, KUNING)
+                               : resolveWarnaElemen(WARNA_LABEL, HIJAU);
+
+  if (sa.bottomFull) {
+    Disp->fillRect(0, 0, W, sa.topH + 2, HITAM);
+    const bool besar64 = (H >= 60 && rw >= 54);
+    if (besar64) Disp->setFont(&SansSerif_bold_10);
+    else setFontDefault5x7();
+    Disp->setTextSize(1);
+    const int16_t yL = (H >= 48) ? max((int16_t)11, (int16_t)(sa.topH / 2 - 4)) : 8;
+    const int16_t yJ = (H >= 48) ? max((int16_t)23, (int16_t)(sa.topH / 2 + 10)) : 16;
+    cetakTeksTengahAtauMarquee(sa.rx, yL, rw, labelJadwalUntukLebar(nextIdx, rw), clrAtas, 65);
+    cetakTeksTengah(sa.rx, yJ, rw, jamS, resolveWarnaElemen(WARNA_JADWAL, PUTIH));
+    Disp->drawFastHLine(0, sa.topH + 1, W, resolveWarnaElemen(WARNA_TANGGAL, BIRU));
+    return sa.topH + 2;
+  }
+
+  const int16_t midY = (H <= 20) ? 8 : (int16_t)(sa.topH / 2);
+  Disp->fillRect(sa.rx, 0, rw, midY, HITAM);
+  snprintf(barisAtas, sizeof(barisAtas), "%s %s", labelJadwalUntukLebar(nextIdx, (rw < 65) ? 28 : rw), jamS);
+  const bool fnt10 = (H >= 48 && rw >= 80);
+  if (fnt10) Disp->setFont(&SansSerif_bold_10);
+  else setFontDefault5x7();
+  Disp->setTextSize(1);
+  if (fnt10 && (int16_t)ukurLebarTeks(barisAtas) > rw) setFontDefault5x7();
+  const int16_t yTop = (H <= 20) ? 7 : max((int16_t)9, (int16_t)(midY / 2 + 3));
+  cetakTeksTengahAtauMarquee(sa.rx, yTop, rw, barisAtas, clrAtas, 65);
+  return midY;
 }
 
-__attribute__((noinline)) static void gambarJamStrip16(int16_t maskW, uint16_t H, uint8_t modeEfektif) {
-  Disp->fillRect(0, 0, maskW - 1, H, HITAM);
+__attribute__((noinline)) static void gambarJamStripAdaptif(
+    const StripAdaptifInfo &sa, uint16_t H) {
+  Disp->fillRect(0, 0, sa.rx - 1, sa.bottomFull ? sa.topH : (int16_t)H, HITAM);
   const uint16_t clrJam = resolveWarnaElemen(WARNA_JAM, MERAH);
   const uint16_t clrTitikNyala =
       (gTemaWarna.el[WARNA_SOROT].mode != 0) ? resolveWarnaElemen(WARNA_SOROT, clrJam, 64U) : clrJam;
   const uint16_t warnaTitik = (now.Second() % 2 == 0) ? HITAM : clrTitikNyala;
-  if (modeEfektif == 2 || modeEfektif == 4 || modeEfektif == 8) {
-    gambarJamTumpuk16(1, now.Hour(), now.Minute(), now.Second(), clrJam, warnaTitik);
+  if (sa.jamTumpuk) {
+    gambarJamTumpuk16(1, now.Hour(), now.Minute(), now.Second(), clrJam, warnaTitik, sa.scale, sa.yClk);
   } else {
     char jamBuf[6];
     snprintf(jamBuf, sizeof(jamBuf), "%02u:%02u", now.Hour() % 100, now.Minute() % 100);
-    gambarTeksJam16(1, 0, jamBuf, clrJam, warnaTitik, true);
+    gambarTeksJam16(1, sa.yClk, jamBuf, clrJam, warnaTitik, true, sa.scale);
   }
 }
 
@@ -1509,10 +1602,10 @@ void informasi(int address, int style_addr, int DrawAdd) {
   const uint16_t H = Disp->height();
   Disp->setTextWrap(false);
   // Mode Malam Otomatis mengalihkan tampilan ke Mode 4 pada jam terjadwal tanpa menimpa gDisplayMode
-  static const uint8_t kSiklusAuto[9] = {0, 1, 2, 3, 4, 6, 7, 8, 9};
+  static const uint8_t kSiklusAuto[11] = {0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11};
   const uint32_t jedaAutoMs = ((gAutoModeSec >= 3UL) ? gAutoModeSec : 15UL) * 1000UL;
   const uint8_t modeDasar = (gDisplayMode == 5)
-      ? kSiklusAuto[(millis() / jedaAutoMs) % 9]
+      ? kSiklusAuto[(millis() / jedaAutoMs) % 11]
       : gDisplayMode;
   const uint8_t modeEfektif = isNightModeActiveNow() ? 4 : modeDasar;
   static uint8_t lastModeEfektif = 255;
@@ -1537,7 +1630,7 @@ void informasi(int address, int style_addr, int DrawAdd) {
 
   // Ikon 32x32 Allah & Muhammad hanya tampil pada Mode 0, 1, 3 (H >= 24) dan sembunyi saat adzan/iqomah/alarm audio
   static uint32_t lastAnim;
-  const bool strip16 = (H <= 20 && W >= 64 && !modeRunningPenuh);
+  const StripAdaptifInfo sa = hitungStripAdaptif(W, H, modeEfektif, modeRunningPenuh);
   const bool mode8Detik = (modeEfektif == 8 && W >= 192 && H >= 30 && H < 48);
   const uint8_t gayaEfektif =
       (modeEfektif == 1) ? SISI_BINGKAI_EMAS
@@ -1547,14 +1640,9 @@ void informasi(int address, int style_addr, int DrawAdd) {
   int16_t areaLeft = margin;
   int16_t areaRight = (int16_t)W - margin;
   const int16_t cwTengah = (int16_t)(areaRight - areaLeft);
-  if (strip16) {
-    if (modeEfektif == 2 || modeEfektif == 4 || modeEfektif == 8) {
-      areaLeft = 31;
-    } else {
-      char jamBuf[6];
-      snprintf(jamBuf, sizeof(jamBuf), "%02u:%02u", now.Hour() % 100, now.Minute() % 100);
-      areaLeft = lebarTeksJam16(jamBuf, true) + 3;
-    }
+  if (sa.aktif) {
+    areaLeft = sa.bottomFull ? 0 : sa.rx;
+    areaRight = (int16_t)W;
   } else if ((modeEfektif == 6 || modeEfektif == 8) && W >= 120 && cwTengah >= 100) {
     areaLeft = margin + lebarMaskJamBesar(W, H, mode8Detik);
   } else if (modeRunningPenuh && (style.flags & 4) && cwTengah >= 16) {
@@ -1563,9 +1651,9 @@ void informasi(int address, int style_addr, int DrawAdd) {
   }
   const int16_t areaW = max((int16_t)16, (int16_t)(areaRight - areaLeft));
 
-  // Rasio 1:1 proporsional; Mode 6 & 8 H=32 otomatis memakai font tebal 10pt bila masih bawaan 5x7
-  const uint8_t effFont = strip16
-      ? 3
+  // Rasio 1:1 proporsional; Mode 6/8 H=32 & strip adaptif memakai font bersih proporsional tinggi zona
+  const uint8_t effFont = sa.aktif
+      ? ((H <= 20) ? 3 : ((H >= 48 && W >= 120 && style.font == 3 && style.size == 1) ? 4 : style.font))
       : ((modeEfektif == 2 && H <= 32 && W >= 120)
              ? 3
              : (((modeEfektif == 6 || modeEfektif == 8) && W >= 120 && H >= 30 && H <= 32 &&
@@ -1575,7 +1663,10 @@ void informasi(int address, int style_addr, int DrawAdd) {
   int16_t bx = 0, by = -6;
   uint16_t th = 7;
   uint8_t effSz = max((uint8_t)1, min((uint8_t)4, style.size));
-  const uint16_t hBatas = modeRunningPenuh ? ((style.flags & 4) ? (uint16_t)(H - 2) : H) : ((H <= 32) ? ((modeEfektif == 2) ? 8 : 15) : 16);
+  const uint16_t hBatas = sa.aktif
+      ? (sa.bottomFull ? (uint16_t)(H - sa.topH - 3) : (uint16_t)max(8, (int)sa.topH / 2 - 1))
+      : (modeRunningPenuh ? ((style.flags & 4) ? (uint16_t)(H - 2) : H)
+                          : ((H <= 32) ? ((modeEfektif == 2) ? 8 : 15) : 16));
   while (effSz > 1) {
     uint16_t thTest = 0;
     pilihFontPesan(effFont, effSz);
@@ -1628,9 +1719,8 @@ void informasi(int address, int style_addr, int DrawAdd) {
   }
 
   int16_t clearTop = -1;
-  if (strip16) {
-    gambarAtasStrip16(areaLeft, areaW, modeEfektif);
-    clearTop = 8;
+  if (sa.aktif) {
+    clearTop = gambarAtasStripAdaptif(sa, W, H, modeEfektif);
   } else if (modeEfektif == 1) {
     gambarModeJamCountdown(W, H);
     clearTop = (H >= 48) ? (int16_t)(H - 13) : 18;
@@ -1701,8 +1791,12 @@ void informasi(int address, int style_addr, int DrawAdd) {
     if (modeRunningPenuh) {
       yBase = (th > 0) ? (int16_t)(((int)H - (int)th) / 2 - by) : (int16_t)(H / 2 + 6);
     } else if (H <= 32) {
-      if (strip16 || H <= 20) {
+      if (H <= 20) {
         yBase = (int16_t)(H - 1);
+      } else if (sa.aktif) {
+        const int16_t zTop = sa.bottomFull ? (int16_t)(sa.topH + 2) : (int16_t)(sa.topH / 2);
+        const int16_t zH = (int16_t)H - zTop;
+        yBase = (th > 0) ? (zTop + (int16_t)(((int)zH - (int)th) / 2 - by)) : (int16_t)(H - 3);
       } else if (modeEfektif == 2 && W >= 120) {
         yBase = 30; // Baris teks 24..30 tepat di bawah garis y=23
       } else if (W >= 120 && th > 0) {
@@ -1716,8 +1810,8 @@ void informasi(int address, int style_addr, int DrawAdd) {
     cetakTeksGaya(cursorX, yBase, teksPtr, style, style.color);
     if (effSz != 1) Disp->setTextSize(1);
   }
-  if (strip16) {
-    gambarJamStrip16(areaLeft, H, modeEfektif);
+  if (sa.aktif) {
+    gambarJamStripAdaptif(sa, H);
   } else if (modeEfektif == 0 && W < 120 && H > 20) {
     jadwalSholat();
   } else if (H <= 20) {
@@ -1952,26 +2046,17 @@ void Animasi_tanggal() {
   static uint32_t y;
   static uint8_t j;
   static uint32_t mT;
-  char out[24];
-  char thnH[8];
+  char out[28];
   uint8_t blnH = (tanggalHijriah.bulan >= 1 && tanggalHijriah.bulan <= 12)
                      ? tanggalHijriah.bulan
                      : 1;
-  sprintf(out, "%02d %s", tanggalHijriah.tanggal,
-          namaBulanHijriah[blnH - 1]);
-  sprintf(thnH, "%04dH", tanggalHijriah.tahun);
-  // sprintf(hari,"%s %s %02d - %02d - %04d
-  // ",weekDay[now.DayOfWeek()],namaHariPasaran[tanggalJawa.pasaran],now.Day(),now.Month(),now.Year());
-  // String Hari = hari;
   if ((millis() - mT) > 30) {
     if (x == 0 and y < 8) {
       mT = millis();
       y++;
     }
   }
-  if ((millis() - mT) > 3000 and y == 8) {
-    x = 1;
-  }
+  if ((millis() - mT) > 3000 and y == 8) x = 1;
   if (x == 1 and y >= 8) {
     mT = millis();
     y++;
@@ -1980,45 +2065,30 @@ void Animasi_tanggal() {
     j++;
     y = 0;
   }
-  if (y == 0 and x == 1) {
-    x = 0;
-  }
-  Disp->setFont(&Font5x78pt7b);
+  if (y == 0 and x == 1) x = 0;
+  if (j >= 4) j = 0;
+  setFontDefault5x7();
 
-  if (j >= 4) {
-    j = 0;
-  }
-
+  int16_t cx = 0;
+  uint16_t clrDef = CIAN;
+  uint8_t rgbOff = 0;
   if (j == 0) {
-    uint8_t hIdx = (now.DayOfWeek() <= 6) ? now.DayOfWeek() : 0;
-    uint8_t pIdx = (tanggalJawa.pasaran <= 4) ? tanggalJawa.pasaran : 0;
-    Disp->setCursor(0, 30 - y);
-    Disp->setTextColor(resolveWarnaElemen(WARNA_TANGGAL, CIAN));
-    Disp->print(weekDay[hIdx]);
-    Disp->print(".");
-    Disp->print(namaHariPasaran[pIdx]);
+    snprintf(out, sizeof(out), "%s.%s",
+             weekDay[(now.DayOfWeek() <= 6) ? now.DayOfWeek() : 0],
+             namaHariPasaran[(tanggalJawa.pasaran <= 4) ? tanggalJawa.pasaran : 0]);
+  } else if (j == 1) {
+    snprintf(out, sizeof(out), "%d-%d-%d", now.Day(), now.Month(), now.Year());
+    cx = 3; clrDef = PINK; rgbOff = 24U;
+  } else if (j == 2) {
+    snprintf(out, sizeof(out), "%02d %s", tanggalHijriah.tanggal, namaBulanHijriah[blnH - 1]);
+    clrDef = HIJAU; rgbOff = 48U;
+  } else {
+    snprintf(out, sizeof(out), "%04dH", tanggalHijriah.tahun);
+    cx = 16; clrDef = BIRU; rgbOff = 72U;
   }
-  if (j == 1) {
-    Disp->setCursor(3, 30 - y);
-    Disp->setTextColor(resolveWarnaElemen(WARNA_TANGGAL, PINK, 24U));
-    Disp->print(now.Day());
-    Disp->print("-");
-    Disp->print(now.Month());
-    Disp->print("-");
-    Disp->print(now.Year());
-  }
-
-  if (j == 2) {
-    Disp->setCursor(0, 30 - y);
-    Disp->setTextColor(resolveWarnaElemen(WARNA_TANGGAL, HIJAU, 48U));
-    Disp->print(out);
-  }
-
-  if (j == 3) {
-    Disp->setCursor(16, 30 - y);
-    Disp->setTextColor(resolveWarnaElemen(WARNA_TANGGAL, BIRU, 72U));
-    Disp->print(thnH);
-  }
+  Disp->setCursor(cx, 30 - y);
+  Disp->setTextColor(resolveWarnaElemen(WARNA_TANGGAL, clrDef, rgbOff));
+  Disp->print(out);
 }
 
 static int8_t sholatKeIndeksAudio(int8_t sholatNow) {

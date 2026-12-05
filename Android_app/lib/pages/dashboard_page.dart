@@ -78,7 +78,8 @@ class _DashboardPageState extends State<DashboardPage> {
   }
 
   String _ringkasanModeTampilan(JwsSettings s) {
-    final opt = JwsDisplayModeOption.presets[s.displayMode.clamp(0, 9)];
+    final opt = JwsDisplayModeOption.presets.where((o) => o.id == s.displayMode).firstOrNull ??
+        JwsDisplayModeOption.presets.first;
     final malam = s.nightModeEnabled
         ? ' • Malam ${s.nightStartHour.toString().padLeft(2, '0')}:${s.nightStartMinute.toString().padLeft(2, '0')}-${s.nightEndHour.toString().padLeft(2, '0')}:${s.nightEndMinute.toString().padLeft(2, '0')}'
         : '';
