@@ -17,13 +17,20 @@ void initWifiApMode(const WifiCreds &creds) {
 
   if (MDNS.begin("jws")) {
     MDNS.addService("http", "tcp", 80);
+#if CORE_DEBUG_LEVEL > 0
     Serial.println("mDNS: jws.local");
+#endif
   }
 
   server.begin();
   setupWebServer();
+#if CORE_DEBUG_LEVEL > 0
   Serial.printf("AP Active: SSID=%s apOk=%d ipOk=%d IP=%s\n",
                 WiFi.softAPSSID().c_str(), apOk ? 1 : 0, ipOk ? 1 : 0,
                 WiFi.softAPIP().toString().c_str());
+#else
+  (void)apOk;
+  (void)ipOk;
+#endif
   setLedStatusBanner("AP: " + creds.apSsid + " 11.11.11.11", 3000, false);
 }

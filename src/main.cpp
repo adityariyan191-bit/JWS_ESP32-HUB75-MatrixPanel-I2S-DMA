@@ -126,7 +126,9 @@ static uint32_t gCadanganWaktuMs = 0;
 // Indikator LED diagnostik aktif-LOW pada GPIO 14 (LOW = menyala, HIGH = padam)
 #define LED_DIAG_PIN 14
 static bool gLedDiagAktif = false;
-// 0 = RTC normal, 1 = kalender RTC tereset (<2024) saat boot, 2 = galat I2C RTC, 3 = RTC 0x68 tidak ada
+// Status bus I2C utama dari I2C_ClearBus: 0 = idle HIGH, 1/2 = SCL macet LOW, 3 = SDA macet LOW
+static uint8_t gI2cBusErr = 0;
+// 0 = RTC normal, 1 = kalender tereset (<2024), 2 = galat baca I2C, 3 = 0x68 NACK (bus HIGH), 4 = bus SDA/SCL macet LOW
 static uint8_t gRtcDiagKode = 0;
 char weekDay[][7] = {"AHAD",  "SENIN",  "SELASA", "RABU",
                      "KAMIS", "JUM'AT", "SABTU",  "AHAD"};
@@ -271,6 +273,9 @@ void scan() {
   }
 }
 
+static bool ujiDs3231PadaPin(int sdaPin, int sclPin, uint16_t settleMs = 2);
+static void pastikanOsilatorRtcAktif();
+
 void updateTime() {
   static uint32_t terakhirBacaRtc = 0;
   static bool sudahInisialisasi = false;
@@ -281,17 +286,26 @@ void updateTime() {
   sudahInisialisasi = true;
   terakhirBacaRtc = sekarangMs;
 
+  static uint32_t terakhirCobaUlangRtc = 0;
+  if (!gRtcTerdeteksi && (sekarangMs - terakhirCobaUlangRtc) >= 5000UL) {
+    terakhirCobaUlangRtc = sekarangMs;
+    if (ujiDs3231PadaPin(ACTIVE_PIN.SDA, ACTIVE_PIN.SCL, 2)) {
+      gRtcTerdeteksi = true;
+      pastikanOsilatorRtcAktif();
+    } else {
+      gRtcDiagKode = (gI2cBusErr != 0) ? 4 : 3;
+    }
+  }
   if (gRtcTerdeteksi) {
     RtcDateTime baca = Rtc.GetDateTime();
-    if (Rtc.LastError() == 0 && baca.IsValid() &&
-        baca.Year() >= 2024 && baca.Year() <= 2099) {
-      if (gRtcDiagKode == 2) {
-        gRtcDiagKode = 0;
+    if (Rtc.LastError() == 0 && baca.IsValid()) {
+      if (baca.Year() >= 2024 && baca.Year() <= 2099) {
+        if (gRtcDiagKode >= 2) gRtcDiagKode = 0;
+        sinkronCadanganWaktuPerangkat(baca, true);
+        return;
       }
-      sinkronCadanganWaktuPerangkat(baca, true);
-      return;
-    }
-    if (Rtc.LastError() != 0) {
+      gRtcDiagKode = 1;
+    } else if (Rtc.LastError() != 0) {
       gRtcDiagKode = 2;
     }
   }
@@ -392,22 +406,6 @@ static bool pinDipakaiHub75(int pin, const pin_config_t &p) {
          pin == p.OE     || pin == p.CLK;
 }
 
-static bool ujiDs3231PadaPin(int sdaPin, int sclPin, uint16_t settleMs = 2) {
-  if (sdaPin == sclPin || pinDipakaiHub75(sdaPin, ACTIVE_PIN) || pinDipakaiHub75(sclPin, ACTIVE_PIN)) {
-    return false;
-  }
-  Wire.end();
-  I2C_ClearBus(sdaPin, sclPin, settleMs);
-  if (!Wire.begin(sdaPin, sclPin)) return false;
-  for (int coba = 0; coba < 3; coba++) {
-    if (coba == 2) Wire.setClock(50000); // Cadangan 50 kHz untuk pull-up I2C lemah
-    Wire.beginTransmission(0x68);
-    if (Wire.endTransmission() == 0) return true;
-    delay(15);
-  }
-  return false;
-}
-
 static void pastikanOsilatorRtcAktif() {
   // Pastikan bit EOSC = 0 agar DS3231 tetap berjalan saat beralih ke baterai VBAT
   Rtc.SetIsRunning(true);
@@ -415,17 +413,43 @@ static void pastikanOsilatorRtcAktif() {
   Rtc.SetSquareWavePin(DS3231SquareWavePin_ModeNone);
 }
 
+static bool pinBebasUntukI2c(int pin) {
+  return !pinDipakaiHub75(pin, ACTIVE_PIN) &&
+         pin != ACTIVE_PIN.BUZZ && pin != ACTIVE_PIN.RXD2 &&
+         pin != ACTIVE_PIN.TXD2 && pin != ACTIVE_PIN.RELAY &&
+         pin != ACTIVE_PIN.SWITCH_PIN &&
+         !(gLedDiagAktif && pin == LED_DIAG_PIN);
+}
+
+static bool ujiDs3231PadaPin(int sdaPin, int sclPin, uint16_t settleMs) {
+  if (sdaPin == sclPin || !pinBebasUntukI2c(sdaPin) || !pinBebasUntukI2c(sclPin)) {
+    return false;
+  }
+  Wire.end();
+  const int busErr = I2C_ClearBus(sdaPin, sclPin, settleMs);
+  if (sdaPin == ACTIVE_PIN.SDA && sclPin == ACTIVE_PIN.SCL) {
+    gI2cBusErr = (uint8_t)busErr;
+  }
+  if (!Wire.begin(sdaPin, sclPin)) return false;
+  static const uint32_t kClocks[] = {100000UL, 40000UL, 10000UL};
+  for (int coba = 0; coba < 3; coba++) {
+    Wire.setClock(kClocks[coba]);
+    Wire.beginTransmission(0x68);
+    if (Wire.endTransmission() == 0) return true;
+    delay(15);
+  }
+  return false;
+}
+
 static bool ledDiagTersedia() {
-  return !pinDipakaiHub75(LED_DIAG_PIN, ACTIVE_PIN) &&
-         ACTIVE_PIN.BUZZ != LED_DIAG_PIN && ACTIVE_PIN.SDA != LED_DIAG_PIN &&
-         ACTIVE_PIN.SCL != LED_DIAG_PIN && ACTIVE_PIN.RXD2 != LED_DIAG_PIN &&
-         ACTIVE_PIN.TXD2 != LED_DIAG_PIN && ACTIVE_PIN.RELAY != LED_DIAG_PIN &&
-         ACTIVE_PIN.SWITCH_PIN != LED_DIAG_PIN;
+  return pinBebasUntukI2c(LED_DIAG_PIN) &&
+         ACTIVE_PIN.SDA != LED_DIAG_PIN && ACTIVE_PIN.SCL != LED_DIAG_PIN;
 }
 
 static uint8_t hitungKodeKedipLed() {
-  if (gRtcDiagKode == 3) return 5;                  // 5 kedip: RTC DS3231 (0x68) tidak terdeteksi
-  if (gRtcDiagKode == 2) return 4;                  // 4 kedip: Galat komunikasi I2C RTC
+  if (gRtcDiagKode == 4) return 8;                  // 8 kedip: Jalur I2C SDA/SCL macet LOW (0V)
+  if (gRtcDiagKode == 3) return 5;                  // 5 kedip: Bus HIGH, RTC DS3231 (0x68) tak membalas ACK
+  if (gRtcDiagKode == 2) return 4;                  // 4 kedip: Galat baca/tulis I2C RTC
   if (gRtcDiagKode == 1) return 3;                  // 3 kedip: Kalender RTC sempat tereset (<2024)
   if (!licenseManager.isActivated()) return 6;      // 6 kedip: RTC normal, lisensi belum aktif
   if (WiFi.getMode() == WIFI_STA) {
@@ -483,9 +507,78 @@ void simpanWaktuKeRtc(const RtcDateTime &dtSet) {
     }
     gRtcDiagKode = (Rtc.LastError() == 0) ? 0 : 2;
   } else {
-    gRtcDiagKode = 3;
+    gRtcDiagKode = (gI2cBusErr != 0) ? 4 : 3;
   }
   sinkronCadanganWaktuPerangkat(dtSet, true);
+}
+
+static void inisialisasiRtcDiBoot() {
+  // Deteksi RTC DS3231 sebelum HUB75 DMA & WiFi aktif agar jalur I2C bersih
+  bool rtcTerdeteksi = ujiDs3231PadaPin(ACTIVE_PIN.SDA, ACTIVE_PIN.SCL, 250);
+  if (!rtcTerdeteksi) {
+    if (ujiDs3231PadaPin(ACTIVE_PIN.SCL, ACTIVE_PIN.SDA, 2)) {
+      const int lama = ACTIVE_PIN.SDA;
+      ACTIVE_PIN.SDA = ACTIVE_PIN.SCL;
+      ACTIVE_PIN.SCL = lama;
+      rtcTerdeteksi = true;
+    } else {
+      static const int8_t kI2cKandidat[] = {32, 33, 23, 13, 14};
+      for (size_t a = 0; a < sizeof(kI2cKandidat) && !rtcTerdeteksi; a++) {
+        for (size_t b = 0; b < sizeof(kI2cKandidat) && !rtcTerdeteksi; b++) {
+          if (a == b) continue;
+          const int cSda = kI2cKandidat[a];
+          const int cScl = kI2cKandidat[b];
+          if (cSda == ACTIVE_PIN.SDA && cScl == ACTIVE_PIN.SCL) continue;
+          if (ujiDs3231PadaPin(cSda, cScl, 2)) {
+            ACTIVE_PIN.SDA = cSda;
+            ACTIVE_PIN.SCL = cScl;
+            rtcTerdeteksi = true;
+          }
+        }
+      }
+    }
+    if (!rtcTerdeteksi) {
+      Wire.end();
+      Wire.begin(ACTIVE_PIN.SDA, ACTIVE_PIN.SCL);
+    }
+  }
+
+  gRtcTerdeteksi = rtcTerdeteksi;
+  const RtcDateTime waktuAwal(2026, 12, 2, 12, 0, 0);
+  if (rtcTerdeteksi) {
+    pastikanOsilatorRtcAktif();
+    RtcDateTime baca(0);
+    uint8_t errBaca = 1;
+    for (int coba = 0; coba < 3; coba++) {
+      baca = Rtc.GetDateTime();
+      errBaca = Rtc.LastError();
+      if (errBaca == 0 && baca.IsValid()) break;
+      delay(15);
+    }
+    const bool kalenderValid = (errBaca == 0) && baca.IsValid() &&
+                               baca.Year() >= 2024 && baca.Year() <= 2099;
+    if (kalenderValid) {
+      if (!Rtc.IsDateTimeValid() && Rtc.LastError() == 0) {
+        const RtcDateTime bacaUlang = Rtc.GetDateTime();
+        if (Rtc.LastError() == 0 && bacaUlang.IsValid() && bacaUlang.Year() >= 2024) {
+          baca = bacaUlang;
+          Rtc.SetDateTime(baca);
+        }
+      }
+      gRtcDiagKode = 0;
+      sinkronCadanganWaktuPerangkat(baca, true);
+    } else if (errBaca == 0) {
+      gRtcDiagKode = 1;
+      Rtc.SetDateTime(waktuAwal);
+      sinkronCadanganWaktuPerangkat(waktuAwal, true);
+    } else {
+      gRtcDiagKode = 2;
+      sinkronCadanganWaktuPerangkat(waktuAwal, false);
+    }
+  } else {
+    gRtcDiagKode = (gI2cBusErr != 0) ? 4 : 3;
+    sinkronCadanganWaktuPerangkat(waktuAwal, false);
+  }
 }
 
 void setup() {
@@ -507,8 +600,14 @@ void setup() {
     pinMode(ACTIVE_PIN.BUZZ, OUTPUT);
     digitalWrite(ACTIVE_PIN.BUZZ, ACTIVE_PIN.BUZZ_OFF);
   }
+  gLedDiagAktif = ledDiagTersedia();
+  if (gLedDiagAktif) {
+    pinMode(LED_DIAG_PIN, OUTPUT);
+    digitalWrite(LED_DIAG_PIN, HIGH); // Awal padam (logika aktif LOW)
+  }
   licenseManager.begin();
   loadJwsConfig();
+  inisialisasiRtcDiBoot();
 
   // 2. Muat konfigurasi WiFi NVS: awal nyala selalu Mode AP; jadi Mode STA setelah dikonfigurasi WiFi + restart
   WifiCreds wifiCreds;
@@ -626,44 +725,10 @@ void setup() {
     initWifiApMode(wifiCreds);
   }
 
-  // 5. Inisialisasi RTC DS3231 (0x68) & DFPlayer Mini
-  bool rtcTerdeteksi = ujiDs3231PadaPin(ACTIVE_PIN.SDA, ACTIVE_PIN.SCL, 250);
-  if (!rtcTerdeteksi) {
-    static const int8_t kandidat[][2] = {
-        {(int8_t)ACTIVE_PIN.SCL, (int8_t)ACTIVE_PIN.SDA},
-        {32, 33}, {33, 32}, {23, 13}, {13, 23}, {14, 13}, {13, 14},
-    };
-    for (size_t k = 0; k < sizeof(kandidat) / sizeof(kandidat[0]); k++) {
-      const int cSda = kandidat[k][0];
-      const int cScl = kandidat[k][1];
-      if (cSda == ACTIVE_PIN.SDA && cScl == ACTIVE_PIN.SCL) continue;
-      if (cSda == ACTIVE_PIN.BUZZ || cScl == ACTIVE_PIN.BUZZ) continue;
-      if (ujiDs3231PadaPin(cSda, cScl, 2)) {
-        ACTIVE_PIN.SDA = cSda;
-        ACTIVE_PIN.SCL = cScl;
-        rtcTerdeteksi = true;
-        break;
-      }
-    }
-    if (!rtcTerdeteksi) {
-      Wire.end();
-      Wire.begin(ACTIVE_PIN.SDA, ACTIVE_PIN.SCL);
-    }
-  }
-
+  // 5. Inisialisasi Relay Amplifier & DFPlayer Mini
   if (ACTIVE_PIN.RELAY != -1) {
     pinMode(ACTIVE_PIN.RELAY, OUTPUT);
     digitalWrite(ACTIVE_PIN.RELAY, LOW);
-  }
-
-  gLedDiagAktif = ledDiagTersedia();
-  if (gLedDiagAktif) {
-    pinMode(LED_DIAG_PIN, OUTPUT);
-    digitalWrite(LED_DIAG_PIN, HIGH); // Awal padam (logika aktif LOW)
-  }
-
-  if (rtcTerdeteksi) {
-    pastikanOsilatorRtcAktif();
   }
 
   if (ACTIVE_PIN.RXD2 != -1 || ACTIVE_PIN.TXD2 != -1) {
@@ -690,50 +755,11 @@ void setup() {
     myDFPlayer.volume(constrain((int)PrmAudio.vol, 0, 30));
     (void)dfPlayerReady;
   }
-
-  gRtcTerdeteksi = rtcTerdeteksi;
-  const RtcDateTime waktuAwal(2026, 12, 2, 12, 0, 0);
-  if (rtcTerdeteksi) {
-    RtcDateTime baca(0);
-    uint8_t errBaca = 1;
-    for (int coba = 0; coba < 3; coba++) {
-      baca = Rtc.GetDateTime();
-      errBaca = Rtc.LastError();
-      if (errBaca == 0 && baca.IsValid()) break;
-      delay(15);
-    }
-    const bool kalenderValid = (errBaca == 0) && baca.IsValid() &&
-                               baca.Year() >= 2024 && baca.Year() <= 2099;
-    if (kalenderValid) {
-      // Pertahankan waktu DS3231 meski OSF sempat terpicu saat mati/nyala daya
-      if (!Rtc.IsDateTimeValid() && Rtc.LastError() == 0) {
-        const RtcDateTime bacaUlang = Rtc.GetDateTime();
-        if (Rtc.LastError() == 0 && bacaUlang.IsValid() && bacaUlang.Year() >= 2024) {
-          baca = bacaUlang;
-          Rtc.SetDateTime(baca);
-        }
-      }
-      gRtcDiagKode = 0;
-      sinkronCadanganWaktuPerangkat(baca, true);
-    } else if (errBaca == 0) {
-      // Reset ke waktuAwal hanya bila pembacaan sukses tetapi isi kalender rusak/kosong
-      gRtcDiagKode = 1;
-      Rtc.SetDateTime(waktuAwal);
-      sinkronCadanganWaktuPerangkat(waktuAwal, true);
-    } else {
-      gRtcDiagKode = 2;
-      sinkronCadanganWaktuPerangkat(waktuAwal, false);
-    }
-  } else {
-    gRtcDiagKode = 3;
-    // Tanpa modul RTC DS3231, gunakan jam siang awal 12:00 agar Mode Malam tidak mengunci kecerahan
-    sinkronCadanganWaktuPerangkat(waktuAwal, false);
-  }
 #if CORE_DEBUG_LEVEL > 0
   Serial.printf("RTC Boot: %02d/%02d/%04d %02d:%02d:%02d (det=%d val=%d err=%u)\n",
                 now.Day(), now.Month(), now.Year(),
                 now.Hour(), now.Minute(), now.Second(),
-                rtcTerdeteksi ? 1 : 0,
+                gRtcTerdeteksi ? 1 : 0,
                 gPernahWaktuRtcValid ? 1 : 0,
                 (unsigned)Rtc.LastError());
 #endif

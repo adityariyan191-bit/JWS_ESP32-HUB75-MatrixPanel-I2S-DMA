@@ -366,25 +366,35 @@ void handleOTAUpdate() {
     gHttpOtaErr = "";
     if (gHttpOtaRejectedLicense) {
       gHttpOtaDecoder.abort();
+#if CORE_DEBUG_LEVEL > 0
       Serial.println("[OTA] No license");
+#endif
       return;
     }
+#if CORE_DEBUG_LEVEL > 0
     Serial.printf("[OTA] Start: %s\n", upload.filename.c_str());
+#endif
     drawImmediateStatusScreen("TERIMA OTA...", "VERIFIKASI...");
     gHttpOtaDecoder.begin(getActivePcbType(), gHttpOtaErr);
   } else if (upload.status == UPLOAD_FILE_WRITE) {
     if (gHttpOtaRejectedLicense || gHttpOtaDecoder.hasFailed()) return;
     if (!gHttpOtaDecoder.write(upload.buf, upload.currentSize, gHttpOtaErr)) {
+#if CORE_DEBUG_LEVEL > 0
       Serial.printf("[OTA] Err: %s\n", gHttpOtaErr.c_str());
+#endif
     }
   } else if (upload.status == UPLOAD_FILE_END) {
     if (gHttpOtaRejectedLicense || gHttpOtaDecoder.hasFailed()) return;
     if (gHttpOtaDecoder.finalize(gHttpOtaErr)) {
+#if CORE_DEBUG_LEVEL > 0
       Serial.printf("[OTA] OK %s %uB\n",
                     gHttpOtaDecoder.versionString().c_str(),
                     (unsigned)gHttpOtaDecoder.payloadSize());
+#endif
     } else {
+#if CORE_DEBUG_LEVEL > 0
       Serial.printf("[OTA] Fin err: %s\n", gHttpOtaErr.c_str());
+#endif
     }
   } else if (upload.status == UPLOAD_FILE_ABORTED) {
     gHttpOtaDecoder.abort();
@@ -571,7 +581,9 @@ void setupWebServer() {
 
   serverHTTP.begin();
   gWebServerStarted = true;
+#if CORE_DEBUG_LEVEL > 0
   Serial.println("HTTP Web Server started on port 80");
+#endif
 }
 
 void handleWebServer() {

@@ -337,7 +337,9 @@ bool syncWithCloudPortal(String &statusOut) {
         if (licenseManager.isActivated()) {
           setLedStatusBanner("CONFIG UPDATED", 3500, false);
         }
+#if CORE_DEBUG_LEVEL > 0
         Serial.println("Sync cfg OK");
+#endif
       }
     }
   }
@@ -367,7 +369,9 @@ void initWifiStaMode(const WifiCreds &creds) {
   if (!creds.hasStaCreds || creds.staSsid.length() == 0) {
     WiFi.mode(WIFI_OFF);
     gStaState = STA_DISABLED_NO_CREDS;
+#if CORE_DEBUG_LEVEL > 0
     Serial.println("STA: NO CREDS");
+#endif
     setLedStatusBanner("NO WIFI CREDS", 6000, false);
     return;
   }
@@ -379,7 +383,9 @@ void initWifiStaMode(const WifiCreds &creds) {
   gStaStartedAt = millis();
   gStaBootCycleAt = gStaStartedAt;
   gInitialSyncDone = false;
+#if CORE_DEBUG_LEVEL > 0
   Serial.printf("STA->%s\n", creds.staSsid.c_str());
+#endif
   setLedStatusBanner("CONNECTING WIFI...", 0, true);
 }
 
@@ -399,7 +405,9 @@ void handleWebSyncLoop() {
         gStaCreds.staVerifiedOk = true;
         saveStaModeFlags(true, true, false, true);
       }
+#if CORE_DEBUG_LEVEL > 0
       Serial.println("STA IP:" + WiFi.localIP().toString());
+#endif
       if (MDNS.begin("jws")) {
         MDNS.addService("http", "tcp", 80);
       }
@@ -417,7 +425,9 @@ void handleWebSyncLoop() {
       gStaState = STA_FAILED;
       gLastRetryAt = nowMs;
       WiFi.disconnect(true);
+#if CORE_DEBUG_LEVEL > 0
       Serial.println("STA timeout");
+#endif
       setLedStatusBanner("WIFI FAILED", 5000, false);
     }
     return;
@@ -426,7 +436,9 @@ void handleWebSyncLoop() {
   if (gStaState == STA_FAILED) {
     // Jika kredensial STA baru gagal tersambung > 45 detik, kembali otomatis ke Mode AP agar tidak terkunci
     if (!gStaCreds.staVerifiedOk && (nowMs - gStaBootCycleAt) >= 45000UL) {
+#if CORE_DEBUG_LEVEL > 0
       Serial.println("STA->AP");
+#endif
       drawImmediateStatusScreen("WIFI GAGAL", "KEMBALI MODE AP");
       saveStaModeFlags(false, false, true, true);
       delay(500);
