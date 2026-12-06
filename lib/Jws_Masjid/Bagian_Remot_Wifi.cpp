@@ -30,9 +30,11 @@ void SerialWifi() {
     return;
   }
 
+#if CORE_DEBUG_LEVEL > 0
   // Keluaran debug perintah socket
   Serial.print("Socket Cmd: ");
   Serial.println(cmd);
+#endif
 
   bool solved = false;
 
@@ -419,7 +421,9 @@ void SavePrm() {
   if (pulihPrm) {
     tulisPrmKeEeprom();
     EEPROM.commit();
+#if CORE_DEBUG_LEVEL > 0
     Serial.println("PRM korup dipulihkan ke nilai bawaan aman");
+#endif
   }
 
   uint8_t dm = EEPROMReadint(966);

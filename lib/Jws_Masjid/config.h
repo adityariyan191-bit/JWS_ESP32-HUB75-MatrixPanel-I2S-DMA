@@ -2,16 +2,16 @@
 #include <Arduino.h>
 
 #ifndef FIRMWARE_VERSION
-#define FIRMWARE_VERSION "v1.7.35"
+#define FIRMWARE_VERSION "v1.7.36"
 #endif
 
 #ifndef FIRMWARE_VERSION_CODE
-#define FIRMWARE_VERSION_CODE 205
+#define FIRMWARE_VERSION_CODE 206
 #endif
 
-// PCB bawaan firmware: 2 = PCB Hijau (PCB_B: BUZZ=23, RXD2=13, TXD2=14, RELAY=12)
+// PCB bawaan firmware sementara: 1 = PCB Merah (PCB_A: BUZZ=12, SDA=32, SCL=33, TXD2=1, Relay=BUSY DFPlayer)
 #ifndef DEFAULT_PCB
-#define DEFAULT_PCB 2
+#define DEFAULT_PCB 1
 #endif
 
 #define HARDWARE_VARIANT "ESP32_HUB75"
