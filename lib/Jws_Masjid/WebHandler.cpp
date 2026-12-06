@@ -13,6 +13,7 @@
 #include <ArduinoJson.h>
 #include <Update.h>
 #include <WiFi.h>
+#include <esp_task_wdt.h>
 
 WebServer serverHTTP(80);
 static bool gWebServerStarted = false;
@@ -41,8 +42,9 @@ static void kirimJsonDoc(int code, DynamicJsonDocument &doc) {
     return;
   }
   String out;
-  out.reserve(4096);
-  serializeJson(doc, out);
+  const size_t est = doc.memoryUsage() + 256U;
+  out.reserve(est < 4096U ? est : 4096U);
+  jwsWriteJson(doc, out);
   kirimJsonStr(code, out.c_str());
 }
 
@@ -58,29 +60,18 @@ static bool bacaBodyJsonDoc(DynamicJsonDocument &doc) {
     kirimJsonStr(400, "{\"error\":\"Body not received\"}");
     return false;
   }
-  if (deserializeJson(doc, serverHTTP.arg("plain").c_str())) {
+  if (jwsParseJson(doc, serverHTTP.arg("plain").c_str())) {
     kirimJsonStr(400, "{\"error\":\"Invalid JSON\"}");
     return false;
   }
   return true;
 }
 
-static const char *salinAmanJson(char *dst, size_t cap, const char *src) {
-  size_t i = 0;
-  if (src) {
-    while (*src && i + 1 < cap) {
-      char c = *src++;
-      if (c == '"' || c == '\\' || (unsigned char)c < 0x20) c = ' ';
-      dst[i++] = c;
-    }
-  }
-  dst[i] = '\0';
-  return dst;
-}
-
 void handleScanWifi() {
   // Dwell aktif 120 ms/kanal lebih cepat (~2,5x) lalu WiFi.scanDelete() langsung bebaskan heap AP
+  esp_task_wdt_reset();
   int n = WiFi.scanNetworks(false, false, false, 120);
+  esp_task_wdt_reset();
   const size_t cap = 1536;
   char *buf = (char *)malloc(cap);
   if (!buf) {
@@ -125,7 +116,9 @@ void handlePostWifiConfig() {
     beepFeedback(80);
     const char *activeStr = (gpioSwitch.initialMode() == JWS_MODE_STA) ? "STA" : "AP";
     const char *nextStr = (creds.hasStaCreds && creds.staModeEnabled) ? "STA" : "AP";
+#if CORE_DEBUG_LEVEL > 0
     Serial.printf("NVS WiFi: %s->%s\n", activeStr, nextStr);
+#endif
 
   char respBuf[192];
   snprintf(respBuf, sizeof(respBuf),
@@ -203,7 +196,7 @@ void handleActivateDevice() {
 }
 
 void handleGetSettings() {
-  DynamicJsonDocument doc(8192);
+  DynamicJsonDocument doc(6144);
   if (doc.capacity() == 0) {
     kirimJsonStr(503, "{\"error\":\"OOM\"}");
     return;
@@ -214,7 +207,7 @@ void handleGetSettings() {
 
 void handlePostSettings() {
   if (!requireActivatedDevice()) return;
-  DynamicJsonDocument doc(8192);
+  DynamicJsonDocument doc(6144);
   if (!bacaBodyJsonDoc(doc)) return;
 
   bool ignoredRestart = false;
@@ -261,7 +254,7 @@ static void jalankanPatchSistem(
 
 void handlePostConfigImport() {
   jalankanPatchSistem(
-      8192, true, "Konfigurasi gagal diterapkan",
+      6144, true, "Konfigurasi gagal diterapkan",
       "{\"status\":\"imported\",\"restart\":false}",
       "{\"status\":\"imported\",\"restart\":true}");
 }
@@ -345,10 +338,13 @@ void handleGetInfo() {
       "Imsak", "Subuh", "Terbit", "Dhuha", "Dzuhur", "Ashar", "Maghrib", "Isya"};
   for (int i = 0; i < 8 && pos > 0 && pos < (int)cap; ++i) {
     const float jamEff = getWaktuSholatEfektif((uint8_t)i);
+    const float jamAman = (isfinite(jamEff) && jamEff >= 0.0f) ? jamEff : 0.0f;
+    const uint32_t scaled = (uint32_t)lroundf(jamAman * 10000.0f);
     pos += snprintf(
         buf + pos, cap - (size_t)pos,
-        "%s{\"n\":\"%s\",\"t\":%.4f}",
-        (i == 0) ? "" : ",", pNames[i], isfinite(jamEff) ? jamEff : 0.0f);
+        "%s{\"n\":\"%s\",\"t\":%lu.%04lu}",
+        (i == 0) ? "" : ",", pNames[i],
+        (unsigned long)(scaled / 10000UL), (unsigned long)(scaled % 10000UL));
   }
   if (pos > 0 && pos + 2 < (int)cap) {
     buf[pos++] = ']';
@@ -360,6 +356,7 @@ void handleGetInfo() {
 }
 
 void handleOTAUpdate() {
+  esp_task_wdt_reset();
   HTTPUpload &upload = serverHTTP.upload();
   if (upload.status == UPLOAD_FILE_START) {
     gHttpOtaRejectedLicense = !licenseManager.isActivated();
@@ -429,14 +426,14 @@ static void kirimHasilCloud(bool ok, const String &msg) {
 }
 
 void handleGetAudio() {
-  DynamicJsonDocument doc(2560);
+  DynamicJsonDocument doc(2048);
   populateAudioJson(doc.to<JsonObject>());
   kirimJsonDoc(200, doc);
 }
 
 void handlePostAudio() {
   if (!requireActivatedDevice()) return;
-  DynamicJsonDocument doc(2560);
+  DynamicJsonDocument doc(2048);
   if (!bacaBodyJsonDoc(doc)) return;
   applyAudioJson(doc.as<JsonObjectConst>());
 

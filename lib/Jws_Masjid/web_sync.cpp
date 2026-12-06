@@ -15,6 +15,8 @@
 #include <Update.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
+#include <esp_sntp.h>
+#include <esp_task_wdt.h>
 #include <mbedtls/md.h>
 
 static StaConnState gStaState = STA_DISABLED_NO_CREDS;
@@ -23,27 +25,30 @@ static uint32_t gStaBootCycleAt = 0;
 static uint32_t gLastSyncAt = 0;
 static uint32_t gLastRetryAt = 0;
 static bool gInitialSyncDone = false;
+static bool gNtpStarted = false;
+static uint32_t gNextNtpSyncAt = 0;
+static constexpr uint32_t NTP_SYNC_INTERVAL_MS = 21600000UL; // 6 jam sekali saat STA online
 static uint64_t gAppliedConfigVer = 0;
 static bool gConfigVerLoaded = false;
 static WifiCreds gStaCreds;
 static WiFiClient gPlainClient;
 static WiFiClientSecure gTlsClient;
 
-// Baca payload HTTP ke JSON via satu templat String agar ukuran kode ArduinoJson tetap ringkas
+// Baca payload HTTP ke JSON via helper tunggal agar ukuran kode ArduinoJson tetap ringkas
 static DeserializationError parseHttpJson(HTTPClient &http, JsonDocument &doc) {
   String body = http.getString();
-  return deserializeJson(doc, body.c_str());
+  return jwsParseJson(doc, body.c_str());
 }
 
-static bool beginHttpWithUrl(HTTPClient &http, const String &url, uint16_t timeoutMs = 5000) {
+static bool beginHttpWithUrl(HTTPClient &http, const char *url, uint16_t timeoutMs = 5000) {
   http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
   http.setReuse(true);
   http.setTimeout(timeoutMs);
-  if (url.startsWith("https://")) {
+  if (url && strncmp(url, "https://", 8) == 0) {
     gTlsClient.setCACert(kJwsCloudRootCa);
     return http.begin(gTlsClient, url);
   }
-  return http.begin(gPlainClient, url);
+  return http.begin(gPlainClient, url ? url : "");
 }
 
 static bool streamOtaWithSha256(HTTPClient &http, int expectedSize, const String &expectedSha256, String &statusOut) {
@@ -69,6 +74,7 @@ static bool streamOtaWithSha256(HTTPClient &http, int expectedSize, const String
   uint32_t lastDataMs = millis();
 
   while (http.connected() && (contentLen <= 0 || (int)totalRead < contentLen)) {
+    esp_task_wdt_reset();
     size_t avail = stream->available();
     if (avail > 0) {
       size_t toRead = avail < sizeof(buf) ? avail : sizeof(buf);
@@ -130,17 +136,29 @@ bool performCloudOta(String &statusOut) {
   if (pcb < 1 || pcb > 4) pcb = 0; // Mode Custom GPIO memakai rilis universal
 
   // Coba endpoint /api/firmware/check (sesuai Blueprint Lisensi/RBAC), fallback ke /api/public/firmware/latest
-  String checkUrl = cloudUrl + "/api/firmware/check?device_id=" + devId +
-                    "&current_version=" + String(FIRMWARE_VERSION_CODE) +
-                    "&pcb=" + String(pcb);
-
   HTTPClient http;
   int code = -1;
   DynamicJsonDocument doc(768);
   DeserializationError err = DeserializationError::EmptyInput;
 
   const String devProof = LicenseManager::computeDeviceSyncProof(devId);
-  if (beginHttpWithUrl(http, checkUrl, 10000)) {
+  char urlBuf[256];
+  for (int u = 0; u < 2 && code != 200; ++u) {
+    esp_task_wdt_reset();
+    if (u == 0) {
+      snprintf(urlBuf, sizeof(urlBuf), "%s/api/firmware/check?device_id=%s&current_version=%d&pcb=%u",
+               cloudUrl.c_str(), devId.c_str(), FIRMWARE_VERSION_CODE, (unsigned)pcb);
+    } else {
+      snprintf(urlBuf, sizeof(urlBuf), "%s/api/public/firmware/latest?pcb=%u&device_id=%s",
+               cloudUrl.c_str(), (unsigned)pcb, devId.c_str());
+    }
+    if (!beginHttpWithUrl(http, urlBuf, 10000)) {
+      if (u == 1) {
+        statusOut = "Gagal koneksi ke URL portal";
+        return false;
+      }
+      continue;
+    }
     http.addHeader("X-JWS-Proof", devProof);
     code = http.GET();
     if (code == 200) {
@@ -148,25 +166,11 @@ bool performCloudOta(String &statusOut) {
     }
     http.end();
   }
-
   if (code != 200) {
-    String fallbackUrl = cloudUrl + "/api/public/firmware/latest?pcb=" + String(pcb) +
-                         "&device_id=" + devId;
-    if (!beginHttpWithUrl(http, fallbackUrl, 10000)) {
-      statusOut = "Gagal koneksi ke URL portal";
-      return false;
-    }
-    http.addHeader("X-JWS-Proof", devProof);
-    code = http.GET();
-    if (code != 200) {
-      char sBuf[48];
-      snprintf(sBuf, sizeof(sBuf), "Gagal cek versi (HTTP %d)", code);
-      statusOut = sBuf;
-      http.end();
-      return false;
-    }
-    err = parseHttpJson(http, doc);
-    http.end();
+    char sBuf[48];
+    snprintf(sBuf, sizeof(sBuf), "Gagal cek versi (HTTP %d)", code);
+    statusOut = sBuf;
+    return false;
   }
 
   if (err) {
@@ -174,12 +178,12 @@ bool performCloudOta(String &statusOut) {
     return false;
   }
 
-  String remoteVer = doc["version"].as<String>();
-  String binUrl = doc["url"].as<String>();
-  String expectedSha = doc["sha256"].as<String>();
+  const char *remoteVer = doc["version"] | "";
+  const char *binUrl = doc["url"] | "";
+  const char *expectedSha = doc["sha256"] | "";
   int expectedSize = doc["size"] | 0;
 
-  if (remoteVer == FIRMWARE_VERSION || binUrl.length() == 0) {
+  if (strcmp(remoteVer, FIRMWARE_VERSION) == 0 || binUrl[0] == '\0') {
     statusOut = "Firmware sudah versi terbaru";
     return false;
   }
@@ -189,6 +193,7 @@ bool performCloudOta(String &statusOut) {
     statusOut = "Gagal membuka URL download .bin";
     return false;
   }
+  esp_task_wdt_reset();
   int dlCode = dlHttp.GET();
   if (dlCode != 200) {
     char sBuf[40];
@@ -216,13 +221,13 @@ static void terapkanStatusLisensiJson(JsonObjectConst licObj) {
   if (licObj.isNull()) return;
   bool revoked = licObj["revoked"] | false;
   bool licensed = licObj["licensed"] | false;
-  String actCode = licObj["activationCode"].as<String>();
+  const char *actPtr = licObj["activationCode"] | "";
   if (revoked) {
     if (licenseManager.isActivated()) {
       licenseManager.revoke();
     }
-  } else if (licensed && actCode.length() > 0 && !licenseManager.isActivated()) {
-    if (licenseManager.activateWithCode(actCode)) {
+  } else if (licensed && actPtr[0] != '\0' && !licenseManager.isActivated()) {
+    if (licenseManager.activateWithCode(actPtr)) {
       setLedStatusBanner("LISENSI AKTIF - TERIMA KASIH", 4000, false);
     }
   }
@@ -248,7 +253,9 @@ bool syncWithCloudPortal(String &statusOut) {
 
   // POST /api/public/device/sync sekaligus membawa bukti device & menerima objek license zero-touch
   HTTPClient http;
-  if (!beginHttpWithUrl(http, cloudUrl + "/api/public/device/sync", 5000)) {
+  char syncUrl[176];
+  snprintf(syncUrl, sizeof(syncUrl), "%s/api/public/device/sync", cloudUrl.c_str());
+  if (!beginHttpWithUrl(http, syncUrl, 5000)) {
     statusOut = "Gagal koneksi sync";
     return false;
   }
@@ -257,49 +264,59 @@ bool syncWithCloudPortal(String &statusOut) {
 
   int code = -1;
   {
-    DynamicJsonDocument payload(2048);
-    payload["deviceId"] = licenseManager.getDeviceId();
+    // Rakit payload telemetri lewat snprintf agar hemat Flash & tanpa alokasi DynamicJsonDocument 2 KB
+    const size_t cap = 1536;
+    char *bodyBuf = (char *)malloc(cap);
+    if (!bodyBuf) {
+      http.end();
+      statusOut = "Memori penuh";
+      return false;
+    }
     String masjid = bacaEEPROMString(550, 69);
-    payload["name"] = masjid.length() > 0 ? masjid : "JWS Al-JANNAH";
-    payload["firmwareVersion"] = FIRMWARE_VERSION;
-    payload["firmwareVersionCode"] = FIRMWARE_VERSION_CODE;
-    payload["hardwareVariant"] = HARDWARE_VARIANT;
-    payload["pcbType"] = getActivePcbType();
-    payload["ipAddress"] = WiFi.localIP().toString();
-    payload["mode"] = "STA";
-    payload["isLicensed"] = licenseManager.isActivated();
-    payload["licenseTier"] = licenseManager.getTier();
-    payload["licenseEpoch"] = licenseManager.getLicenseEpoch();
-    payload["panelWidth"] = cfg_panel_width;
-    payload["panelHeight"] = cfg_panel_height;
-    payload["panelCols"] = cfg_panel_cols;
-    payload["panelRows"] = cfg_panel_rows;
-    payload["updatedBy"] = "esp32";
-    payload["ackConfigVersion"] = gAppliedConfigVer;
-
-    JsonObject snap = payload.createNestedObject("settingsSnapshot");
-    snap["kecerahan"] = Prm.kecerahan;
-    snap["display_mode"] = getDisplayMode();
-    snap["iqom1"] = Iqomah[1];
-    snap["iqom4"] = Iqomah[4];
-    snap["iqom5"] = Iqomah[5];
-    snap["iqom6"] = Iqomah[6];
-    snap["iqom7"] = Iqomah[7];
-    snap["latitude"] = Prm.latitude;
-    snap["longitude"] = Prm.longitude;
-    snap["zonawaktu"] = Prm.zonawaktu;
-    snap["n_masjid"] = masjid;
-    snap["teks_jumat"] = bacaEEPROMString(710, 69);
-    snap["teks_kas"] = bacaEEPROMString(1520, 139);
+    String teksJumat = bacaEEPROMString(710, 69);
+    String teksKas = bacaEEPROMString(1520, 139);
+    char sName[76], sMasjid[76], sJumat[76], sKas[148], sLat[16], sLon[16], sTz[16], sJp[148];
+    salinAmanJson(sMasjid, sizeof(sMasjid), masjid.c_str());
+    salinAmanJson(sName, sizeof(sName), masjid.length() > 0 ? masjid.c_str() : "JWS Al-JANNAH");
+    salinAmanJson(sJumat, sizeof(sJumat), teksJumat.c_str());
+    salinAmanJson(sKas, sizeof(sKas), teksKas.c_str());
+    formatDesimal4(Prm.latitude, sLat, sizeof(sLat));
+    formatDesimal4(Prm.longitude, sLon, sizeof(sLon));
+    formatDesimal4(Prm.zonawaktu, sTz, sizeof(sTz));
+    int pos = snprintf(
+        bodyBuf, cap,
+        "{\"deviceId\":\"%s\",\"name\":\"%s\",\"firmwareVersion\":\"%s\",\"firmwareVersionCode\":%d,"
+        "\"hardwareVariant\":\"%s\",\"pcbType\":%u,\"ipAddress\":\"%s\",\"mode\":\"STA\","
+        "\"isLicensed\":%s,\"licenseTier\":\"%s\",\"licenseEpoch\":%lu,"
+        "\"panelWidth\":%u,\"panelHeight\":%u,\"panelCols\":%u,\"panelRows\":%u,"
+        "\"updatedBy\":\"esp32\",\"ackConfigVersion\":%llu,\"settingsSnapshot\":{"
+        "\"kecerahan\":%u,\"display_mode\":%u,\"iqom1\":%u,\"iqom4\":%u,\"iqom5\":%u,\"iqom6\":%u,\"iqom7\":%u,"
+        "\"latitude\":%s,\"longitude\":%s,\"zonawaktu\":%s,\"n_masjid\":\"%s\",\"teks_jumat\":\"%s\",\"teks_kas\":\"%s\"",
+        licenseManager.getDeviceId().c_str(), sName, FIRMWARE_VERSION, FIRMWARE_VERSION_CODE,
+        HARDWARE_VARIANT, (unsigned)getActivePcbType(), WiFi.localIP().toString().c_str(),
+        licenseManager.isActivated() ? "true" : "false", licenseManager.getTier().c_str(),
+        (unsigned long)licenseManager.getLicenseEpoch(),
+        (unsigned)cfg_panel_width, (unsigned)cfg_panel_height,
+        (unsigned)cfg_panel_cols, (unsigned)cfg_panel_rows,
+        (unsigned long long)gAppliedConfigVer,
+        (unsigned)Prm.kecerahan, (unsigned)getDisplayMode(),
+        (unsigned)Iqomah[1], (unsigned)Iqomah[4], (unsigned)Iqomah[5],
+        (unsigned)Iqomah[6], (unsigned)Iqomah[7],
+        sLat, sLon, sTz, sMasjid, sJumat, sKas);
     static const char *const kJumatKeys[5] = {
         "jumat_legi", "jumat_pahing", "jumat_pon", "jumat_wage", "jumat_kliwon"};
-    for (uint8_t i = 0; i < 5; i++) {
-      snap[kJumatKeys[i]] = getJumatPasaranText(i);
+    for (uint8_t i = 0; i < 5 && pos > 0 && pos < (int)cap; i++) {
+      salinAmanJson(sJp, sizeof(sJp), getJumatPasaranText(i));
+      pos += snprintf(bodyBuf + pos, cap - (size_t)pos, ",\"%s\":\"%s\"", kJumatKeys[i], sJp);
     }
-
-    String body;
-    serializeJson(payload, body);
-    code = http.POST(body);
+    if (pos > 0 && pos + 3 < (int)cap) {
+      bodyBuf[pos++] = '}';
+      bodyBuf[pos++] = '}';
+      bodyBuf[pos] = '\0';
+    }
+    esp_task_wdt_reset();
+    code = http.POST((uint8_t *)bodyBuf, (size_t)pos);
+    free(bodyBuf);
   }
   if (code != 200) {
     char sBuf[28];
@@ -393,6 +410,42 @@ StaConnState getStaConnState() {
   return gStaState;
 }
 
+static void mulaiSinkronNtp(uint32_t nowMs) {
+  if (!gNtpStarted) {
+    sntp_setoperatingmode(SNTP_OPMODE_POLL);
+    sntp_setservername(0, (char *)"pool.ntp.org");
+    sntp_setservername(1, (char *)"time.google.com");
+    sntp_setservername(2, (char *)"id.pool.ntp.org");
+    sntp_init();
+    gNtpStarted = true;
+  }
+  gNextNtpSyncAt = nowMs;
+}
+
+static void prosesSinkronNtpNonBlokir(uint32_t nowMs) {
+  if (!gNtpStarted || (int32_t)(nowMs - gNextNtpSyncAt) < 0) return;
+  static uint32_t lastPollMs = 0;
+  if ((nowMs - lastPollMs) < 2000UL) return;
+  lastPollMs = nowMs;
+
+  const time_t epoch = time(nullptr);
+  if (epoch < 1704067200L) return; // Tunggu SNTP menerima waktu >= 2024-01-01 UTC
+  const float tz = (isfinite(Prm.zonawaktu) && Prm.zonawaktu >= -12.0f && Prm.zonawaktu <= 14.0f)
+                       ? Prm.zonawaktu
+                       : 7.0f;
+  const int32_t tzOff = (int32_t)lroundf(tz * 3600.0f);
+  const uint32_t sec2000 = (uint32_t)((int64_t)(epoch - (time_t)c_UnixEpoch32) + tzOff);
+  const RtcDateTime ntpDt(sec2000);
+  if (ntpDt.IsValid() && ntpDt.Year() >= 2024 && ntpDt.Year() <= 2099) {
+    const uint32_t curSec = now.TotalSeconds();
+    const uint32_t selisih = (sec2000 >= curSec) ? (sec2000 - curSec) : (curSec - sec2000);
+    if (now.Year() < 2024 || selisih >= 2UL) {
+      simpanWaktuKeRtc(ntpDt);
+    }
+    gNextNtpSyncAt = nowMs + NTP_SYNC_INTERVAL_MS;
+  }
+}
+
 void handleWebSyncLoop() {
   if (gStaState == STA_DISABLED_NO_CREDS) return;
 
@@ -414,6 +467,7 @@ void handleWebSyncLoop() {
       server.begin();
       setupWebServer();
       setLedStatusBanner("ONLINE - READY " + WiFi.localIP().toString(), 4000, false);
+      mulaiSinkronNtp(nowMs);
       gLastSyncAt = nowMs;
       String msg;
       syncWithCloudPortal(msg);
@@ -459,6 +513,7 @@ void handleWebSyncLoop() {
       setLedStatusBanner("CONNECTING WIFI...", 0, true);
       return;
     }
+    prosesSinkronNtpNonBlokir(nowMs);
     const uint32_t interval = licenseManager.isActivated() ? STA_SYNC_INTERVAL_MS : STA_UNLICENSED_POLL_MS;
     if (!gInitialSyncDone || (nowMs - gLastSyncAt) >= interval) {
       gInitialSyncDone = true;

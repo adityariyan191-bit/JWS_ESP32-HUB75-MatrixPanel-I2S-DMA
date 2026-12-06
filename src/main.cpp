@@ -7,7 +7,6 @@
 #include <HardwareSerial.h>
 #include <PRayer.h>
 #include <RtcDS3231.h>
-#include <SPI.h>
 #include <Tampilan.h>
 #include <WebHandler.h>
 #include <WebServer.h>
@@ -25,6 +24,9 @@ RtcDS3231<TwoWire> Rtc(Wire);
 #include <ESPmDNS.h>
 #include <EEPROM.h>
 #include <esp_log.h>
+#include <esp_task_wdt.h>
+
+static constexpr uint32_t WDT_TIMEOUT_SEC = 30;
 
 // ===================================
 // KONFIGURASI PCB BAWAAN
@@ -267,12 +269,6 @@ void matrix_init() {
   }
   DmaDisp->clearScreen();
 }
-void scan() {
-  if (!Disp) return;
-  if ((int)now.Minute() == 0) {
-    Disp->fillScreen(0);
-  }
-}
 
 static bool ujiDs3231PadaPin(int sdaPin, int sclPin, uint16_t settleMs = 2);
 static void pastikanOsilatorRtcAktif();
@@ -339,8 +335,7 @@ void update_All_data() {
 }
 
 void loadSystemConfig() {
-  EEPROM.begin(2048);
-
+  // EEPROM.begin(2048) sudah dijalankan di awal setup()
   // Muat SSID Access Point
   String s = bacaEEPROMString(800, 31);
   if (s != "")
@@ -772,7 +767,7 @@ void setup() {
                 gPernahWaktuRtcValid ? 1 : 0,
                 (unsigned)Rtc.LastError());
 #endif
-  SavePrm();
+  update_All_data();
   SendCon();
   if (ACTIVE_PIN.BUZZ != -1) {
     pinMode(ACTIVE_PIN.BUZZ, OUTPUT);
@@ -784,6 +779,9 @@ void setup() {
     delay(100);
     digitalWrite(ACTIVE_PIN.BUZZ, ACTIVE_PIN.BUZZ_OFF);
   }
+  // Aktifkan Watchdog Hardware 30 detik agar perangkat pulih otomatis bila I2C/socket macet
+  esp_task_wdt_init(WDT_TIMEOUT_SEC, true);
+  esp_task_wdt_add(NULL);
 }
 
 void check_audio_timers() {
@@ -791,6 +789,7 @@ void check_audio_timers() {
 }
 
 void loop() {
+  esp_task_wdt_reset();
   // Deteksi tombol BOOT fisik (tahan GPIO 0 >= 3 detik saat STA untuk kembali ke Mode AP)
   if (gpioSwitch.pollSwitchChanged()) {
     drawImmediateStatusScreen("KE MODE AP...", "RESTARTING...");
@@ -838,7 +837,6 @@ void loop() {
         DmaDisp->flipDMABuffer();
       } else {
         DmaDisp->flipDMABuffer();
-        scan();
         matrix_init();
         informasi(550, 620, (RunSel == 105 || RunSel == 106) ? RunSel : 1); // Pesan Bulan / Nama Masjid (tetap tampil saat Qori/Tarkhim tanpa kaligrafi)
         informasi(100, 240, 2); // Info 1

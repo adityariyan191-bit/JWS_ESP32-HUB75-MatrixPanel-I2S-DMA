@@ -59,6 +59,7 @@ void SerialWifi() {
 
     const char *action = tok[0];
     auto tokInt = [](const char *s) -> long { return strtol(s, nullptr, 10); };
+    bool perluSimpan = true;
 
     if (strcmp(action, "SAVE_WAKTU") == 0) {
         if (tokenCount >= 7) {
@@ -125,6 +126,7 @@ void SerialWifi() {
         }
     }
     else if (strcmp(action, "PLAY") == 0) {
+        perluSimpan = false;
         if (tokenCount >= 2) {
             const char *trk = tok[1];
             uint8_t nTrk = (strcmp(trk, "QORI") == 0) ? 1 : (strcmp(trk, "TARKHIM") == 0 ? 2 : (strcmp(trk, "ADZAN1") == 0 ? 3 : (uint8_t)constrain((int)tokInt(trk), 1, 99)));
@@ -132,6 +134,7 @@ void SerialWifi() {
         }
     }
     else if (strcmp(action, "STOP") == 0) {
+        perluSimpan = false;
         audioHentikan(true);
     }
     else if (strcmp(action, "YNM") == 0) {
@@ -202,11 +205,13 @@ void SerialWifi() {
         }
     }
 
-    tulisPrmKeEeprom();
-    EEPROM.put(1100, PrmAudio);
-    EEPROM.commit();
-    SavePrm();
-    saveJwsConfigToLittleFs();
+    if (perluSimpan) {
+      tulisPrmKeEeprom();
+      EEPROM.put(1100, PrmAudio);
+      EEPROM.commit();
+      SavePrm();
+      saveJwsConfigToLittleFs();
+    }
     
     if (Prm.buzzer != 0) {
       picuBeepBuzzer(1, 80);

@@ -280,8 +280,8 @@ void loadHardwareConfig(uint8_t &pcbOut, pin_config_t &pinsOut) {
     if (f) {
       String raw = f.readString();
       f.close();
-      DynamicJsonDocument doc(8192);
-      if (deserializeJson(doc, raw.c_str()) == DeserializationError::Ok) {
+      DynamicJsonDocument doc(6144);
+      if (jwsParseJson(doc, raw.c_str()) == DeserializationError::Ok) {
         bool punyaPinEksplisit = doc["pins"].is<JsonObjectConst>();
         int jsonPcb = doc["pcb_config"] | 0;
         // Preset 1..4 pasca hapus NVS/EEPROM wajib mengikuti DEFAULT_PCB firmware terbaru (kecuali pin kustom 5)
@@ -523,19 +523,21 @@ void applyAudioJson(JsonObjectConst obj) {
   }
 }
 
-static void writeEepromFixedString(int addr, int maxLen, const String &val) {
-  int limit = min((int)val.length(), maxLen - 1);
+static void writeEepromFixedString(int addr, int maxLen, const char *val) {
+  const int limit = min((int)(val ? strlen(val) : 0), maxLen - 1);
   for (int i = 0; i < maxLen; ++i) {
-    EEPROM.write(addr + i, (i < limit) ? val[i] : '\0');
+    EEPROM.write(addr + i, (i < limit) ? (uint8_t)val[i] : 0);
   }
 }
 
 bool beginStorage() {
   if (!gLittleFsMounted) {
     gLittleFsMounted = LittleFS.begin(true);
+#if CORE_DEBUG_LEVEL > 0
     if (!gLittleFsMounted) {
       Serial.println("LittleFS Mount Failed");
     }
+#endif
   }
   return gLittleFsMounted;
 }
@@ -735,11 +737,11 @@ bool saveWifiCreds(const WifiCreds &in, bool mirrorEeprom) {
   hide_ssid_val = in.hideSsid;
 
   if (mirrorEeprom) {
-    writeEepromFixedString(800, 32, ssid_str);
-    writeEepromFixedString(850, 64, pw_str);
+    writeEepromFixedString(800, 32, ssid_str.c_str());
+    writeEepromFixedString(850, 64, pw_str.c_str());
     EEPROM.write(920, in.hideSsid ? 1 : 0);
-    writeEepromFixedString(1200, 32, in.staSsid);
-    writeEepromFixedString(1240, 64, in.staPassword);
+    writeEepromFixedString(1200, 32, in.staSsid.c_str());
+    writeEepromFixedString(1240, 64, in.staPassword.c_str());
     EEPROM.commit();
   }
   return ok;
@@ -856,7 +858,7 @@ bool saveCloudConfig(const String &cloudUrl, bool autoOta, bool hasUrl, bool has
     ok = true;
   }
 
-  writeEepromFixedString(1350, 128, nextUrl);
+  writeEepromFixedString(1350, 128, nextUrl.c_str());
   EEPROM.write(1512, nextAuto ? 1 : 0);
   EEPROM.commit();
   return ok;
@@ -985,18 +987,48 @@ void populateJwsConfigJson(DynamicJsonDocument &doc, bool includeNetwork) {
   populateTemaWarnaJson(doc.createNestedObject("tema_warna"));
 }
 
+DeserializationError jwsParseJson(JsonDocument &doc, const char *raw) {
+  return deserializeJson(doc, raw ? raw : "");
+}
+
+size_t jwsWriteJson(const JsonDocument &doc, String &out) {
+  return serializeJson(doc, out);
+}
+
+const char *salinAmanJson(char *dst, size_t cap, const char *src) {
+  size_t i = 0;
+  if (src) {
+    while (*src && i + 1 < cap) {
+      char c = *src++;
+      if (c == '"' || c == '\\' || (unsigned char)c < 0x20) c = ' ';
+      dst[i++] = c;
+    }
+  }
+  dst[i] = '\0';
+  return dst;
+}
+
+const char *formatDesimal4(float nilai, char *dst, size_t cap) {
+  const float aman = isfinite(nilai) ? nilai : 0.0f;
+  const bool neg = (aman < 0.0f);
+  const uint32_t scaled = (uint32_t)lroundf((neg ? -aman : aman) * 10000.0f);
+  snprintf(dst, cap, "%s%lu.%04lu", neg ? "-" : "",
+           (unsigned long)(scaled / 10000UL), (unsigned long)(scaled % 10000UL));
+  return dst;
+}
+
 bool saveJwsConfigToLittleFs() {
   if (!beginStorage()) return false;
-  DynamicJsonDocument doc(8192);
+  DynamicJsonDocument doc(6144);
   if (doc.capacity() == 0) return false;
   populateJwsConfigJson(doc, false);
 
   File f = LittleFS.open(JWS_CONFIG_TMP_PATH, FILE_WRITE);
   if (!f) return false;
-  // Serialisasi lewat String tunggal agar template Writer<fs::File> tidak terduplikasi di Flash
+  // Serialisasi lewat helper tunggal agar template ArduinoJson tidak terduplikasi di Flash
   String out;
-  out.reserve(4096);
-  serializeJson(doc, out);
+  out.reserve(3584);
+  jwsWriteJson(doc, out);
   size_t written = (out.length() > 0) ? f.print(out) : 0;
   f.close();
   if (written == 0) {
@@ -1005,6 +1037,10 @@ bool saveJwsConfigToLittleFs() {
   }
   LittleFS.remove(JWS_CONFIG_PATH);
   return LittleFS.rename(JWS_CONFIG_TMP_PATH, JWS_CONFIG_PATH);
+}
+
+static bool isJsonFlagTrue(JsonVariantConst v) {
+  return (v.as<int>() == 1) || (v.is<bool>() && v.as<bool>());
 }
 
 void terapkanPatchWifiCreds(
@@ -1017,9 +1053,6 @@ void terapkanPatchWifiCreds(
   const String devId = licenseManager.getDeviceId();
   const String autoSsid = bangunSsidDefaultJws(targetMasjid, devId);
   const String autoPw = LicenseManager::computeDefaultApPassword(devId);
-  auto isFlagTrue = [](JsonVariantConst v) -> bool {
-    return (v.as<int>() == 1) || (v.is<bool>() && v.as<bool>());
-  };
 
   JsonVariantConst vStaSsid = !doc["sta_ssid"].isNull() ? doc["sta_ssid"] : (ssidAsSta ? doc["ssid"] : JsonVariantConst());
   if (!vStaSsid.isNull()) {
@@ -1038,14 +1071,14 @@ void terapkanPatchWifiCreds(
   }
   JsonVariantConst vStaMode = doc["sta_mode"];
   if (!vStaMode.isNull()) {
-    wc.staModeEnabled = isFlagTrue(vStaMode) && wc.hasStaCreds;
+    wc.staModeEnabled = isJsonFlagTrue(vStaMode) && wc.hasStaCreds;
     outChanged = true;
   }
 
   JsonVariantConst vAutoSsid = doc["ap_ssid_auto"];
   JsonVariantConst vAutoPw = doc["ap_pw_auto"];
-  const bool mintaAuto = !vAutoSsid.isNull() && isFlagTrue(vAutoSsid);
-  const bool mintaPwAuto = !vAutoPw.isNull() && isFlagTrue(vAutoPw);
+  const bool mintaAuto = !vAutoSsid.isNull() && isJsonFlagTrue(vAutoSsid);
+  const bool mintaPwAuto = !vAutoPw.isNull() && isJsonFlagTrue(vAutoPw);
 
   JsonVariantConst vApSsid = !doc["ap_ssid"].isNull() ? doc["ap_ssid"] : (!ssidAsSta ? doc["ssid"] : JsonVariantConst());
   if (mintaAuto) {
@@ -1090,7 +1123,7 @@ void terapkanPatchWifiCreds(
 
   JsonVariantConst vHide = doc["hide_ssid"];
   if (!vHide.isNull()) {
-    const bool nh = isFlagTrue(vHide);
+    const bool nh = isJsonFlagTrue(vHide);
     if (nh != wc.hideSsid) {
       wc.hideSsid = nh;
       outApRestart = true;
@@ -1234,7 +1267,7 @@ bool applyJsonSettingsPatch(
     uint8_t nSh = 22, nSm = 0, nEh = 4, nEm = 0;
     getNightModeSchedule(nEn, nSh, nSm, nEh, nEm);
     if (!vNe.isNull()) {
-      nEn = (vNe.as<int>() == 1) || (vNe.is<bool>() && vNe.as<bool>());
+      nEn = isJsonFlagTrue(vNe);
     }
     if (!vNsh.isNull()) nSh = (uint8_t)constrain(vNsh.as<int>(), 0, 23);
     if (!vNsm.isNull()) nSm = (uint8_t)constrain(vNsm.as<int>(), 0, 59);
@@ -1286,7 +1319,7 @@ bool applyJsonSettingsPatch(
       masjidBaru = val;
       masjidBerubah = true;
     }
-    writeEepromFixedString(slot.txtAddr, slot.maxLen, val);
+    writeEepromFixedString(slot.txtAddr, slot.maxLen, val.c_str());
     writeMsgStyle(slot.styAddr, slot.pfx);
   }
   bool jumatPasaranBerubah = false;
@@ -1339,7 +1372,7 @@ bool applyJsonSettingsPatch(
       const bool hasUrl = !vUrl.isNull();
       const bool hasAuto = !vAuto.isNull();
       String cUrl = hasUrl ? vUrl.as<String>() : String("");
-      bool aOta = hasAuto && ((vAuto.as<int>() == 1) || (vAuto.is<bool>() && vAuto.as<bool>()));
+      bool aOta = hasAuto && isJsonFlagTrue(vAuto);
       saveCloudConfig(cUrl, aOta, hasUrl, hasAuto);
     }
   }
@@ -1372,14 +1405,21 @@ bool applyJsonSettingsPatch(
 
 void loadDefaultConfig() {
   set_default_prm();
-  writeEepromFixedString(550, 70, DEFAULT_MASJID_NAME);
-  String infoAwal = String("Selamat Datang di ") + DEFAULT_MASJID_NAME;
-  writeEepromFixedString(100, 140, infoAwal);
-  writeEepromFixedString(250, 140, "Luruskan dan rapatkan shaf sholat");
-  writeEepromFixedString(400, 140, "Matikan atau senyapkan ponsel Anda");
-  writeEepromFixedString(630, 70, "LURUS DAN RAPATKAN SHAF");
-  writeEepromFixedString(710, 70, "Khatib : USTADZ | Imam : USTADZ");
-  writeEepromFixedString(1520, 140, "Saldo : Rp 0 | Masuk : Rp 0");
+  struct SlotAwal {
+    uint16_t addr;
+    uint8_t len;
+    const char *txt;
+  };
+  static const SlotAwal kSlotAwal[7] = {
+      {550, 70, DEFAULT_MASJID_NAME},
+      {100, 140, "Selamat Datang di " DEFAULT_MASJID_NAME},
+      {250, 140, "Luruskan dan rapatkan shaf sholat"},
+      {400, 140, "Matikan atau senyapkan ponsel Anda"},
+      {630, 70, "LURUS DAN RAPATKAN SHAF"},
+      {710, 70, "Khatib : USTADZ | Imam : USTADZ"},
+      {1520, 140, "Saldo : Rp 0 | Masuk : Rp 0"},
+  };
+  for (const auto &s : kSlotAwal) writeEepromFixedString(s.addr, s.len, s.txt);
   memset(gJumatPasaran, 0, sizeof(gJumatPasaran));
   sinkronJumatNvs(true);
   EEPROM.put(966, (uint8_t)0);
@@ -1439,12 +1479,14 @@ bool loadJwsConfig() {
     return false;
   }
 
-  DynamicJsonDocument doc(8192);
+  DynamicJsonDocument doc(6144);
   String raw = f.readString();
   f.close();
-  DeserializationError err = deserializeJson(doc, raw.c_str());
+  DeserializationError err = jwsParseJson(doc, raw.c_str());
   if (err) {
+#if CORE_DEBUG_LEVEL > 0
     Serial.printf("LittleFS JSON parse failed: %s\n", err.c_str());
+#endif
     loadDefaultConfig();
     return false;
   }
@@ -1452,9 +1494,11 @@ bool loadJwsConfig() {
   loadTemaWarnaFromEeprom();
   bool ignored = false;
   applyJsonSettingsPatch(doc.as<JsonObjectConst>(), false, false, ignored);
-  // Tandai header EEPROM terinisialisasi agar SavePrm() tidak menimpa data /jws_config.json setelah NVS dihapus
-  EEPROM.write(0, 99);
-  EEPROM.commit();
+  // Tulis header EEPROM hanya bila belum terinisialisasi agar tidak mengauskan Flash tiap boot
+  if (EEPROM.read(0) != 99) {
+    EEPROM.write(0, 99);
+    EEPROM.commit();
+  }
   SavePrm();
   // Migrasikan bawaan lama ("Ayo Jumatan" / "Ayo Sholat") & pulihkan /jws_config.json jika rusak
   bool perluSimpanLittleFs = false;

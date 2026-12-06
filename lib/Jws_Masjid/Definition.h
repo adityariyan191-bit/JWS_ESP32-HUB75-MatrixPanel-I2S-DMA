@@ -6,7 +6,6 @@
 #include "Arduino.h"
 #include <EEPROM.h>
 #include <ESP32-HUB75-MatrixPanel-I2S-DMA.h>
-#include <SPI.h>
 #include <Wire.h>
 #include <RtcDS3231.h>
 extern RtcDS3231<TwoWire> Rtc;
@@ -14,8 +13,6 @@ extern RtcDS3231<TwoWire> Rtc;
 #include <Common.h>
 #include <WiFiClient.h>
 #include <Adafruit_GFX.h>
-#include "SholahTimeCalulation.h"
-extern SholahTimeCalulation sholat;
 #include <WiFi.h>
 #include <DFRobotDFPlayerMini.h>
 

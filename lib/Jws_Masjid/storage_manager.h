@@ -52,6 +52,10 @@ void applyTemaWarnaJson(JsonObjectConst obj);
 void loadDefaultConfig();
 bool loadJwsConfig();
 bool saveJwsConfigToLittleFs();
+DeserializationError jwsParseJson(JsonDocument &doc, const char *raw);
+size_t jwsWriteJson(const JsonDocument &doc, String &out);
+const char *salinAmanJson(char *dst, size_t cap, const char *src);
+const char *formatDesimal4(float nilai, char *dst, size_t cap);
 void populateJwsConfigJson(DynamicJsonDocument &doc, bool includeNetwork = true);
 void terapkanPatchWifiCreds(
     JsonObjectConst doc,

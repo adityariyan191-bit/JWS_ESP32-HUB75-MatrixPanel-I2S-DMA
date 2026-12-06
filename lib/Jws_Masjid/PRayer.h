@@ -2,8 +2,6 @@
 #define _WS_CALC_
 //#include "Arduino.h"
 #include "Definition.h"
-#include "SholahTimeCalulation.h"
-extern SholahTimeCalulation sholat;
 //------------------------------------------
 // Fungsi Penghitung Waktu Sholat
 //------------------------------------------

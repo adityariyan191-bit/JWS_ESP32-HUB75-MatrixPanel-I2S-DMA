@@ -2,7 +2,6 @@
 boolean dwDo(int DrawAdd);
 void dwDone(int DrawAdd);
 void jadwalSholat();
-void drawText(uint16_t x, uint16_t y,const char *msg);
 void informasi(int address, int style_addr, int DrawAdd);
 void blinkBlock(int DrawAdd);
 void drawAzzan(int DrawAdd);

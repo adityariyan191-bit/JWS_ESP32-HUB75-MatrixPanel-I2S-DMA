@@ -663,7 +663,7 @@ static const char *teksJamUntukIdx(uint8_t idx) {
 static const uint8_t kJadwalRingkas[6] = {1, 4, 5, 6, 7, 0};
 
 // Mode 0: Kaligrafi Hijau Kiri-Kanan + Jam Merah + Kolom Jadwal Sorot (4-6 karakter) + Progres Bar
-static void gambarModeKaligrafiJadwal(uint16_t W, uint16_t H) {
+__attribute__((noinline)) static void gambarModeKaligrafiJadwal(uint16_t W, uint16_t H) {
   const int16_t margin = lebarMarginMode(W, 0);
   const bool panel128 = (W >= 120 && W < 180);
   const uint16_t zonaAtasH = (H >= 48) ? (H - 14) : 16;
@@ -736,7 +736,7 @@ static uint16_t warnaInfoBerikutnya(bool tampilJam, bool segera) {
 }
 
 // Mode 1: Kaligrafi Bingkai Emas 32x32 + Jam Merah + Countdown Sholat + Progres Bar
-static void gambarModeJamCountdown(uint16_t W, uint16_t H) {
+__attribute__((noinline)) static void gambarModeJamCountdown(uint16_t W, uint16_t H) {
   const int16_t margin = lebarMarginMode(W, 1);
   const bool panel128 = (W >= 120 && W < 180);
   const uint16_t zonaAtasH = (H >= 48) ? (H - 14) : 17;
@@ -784,7 +784,7 @@ static void gambarModeJamCountdown(uint16_t W, uint16_t H) {
   gambarGarisProgres(sx - 1, zonaAtasH, (int16_t)W - margin - (sx - 1), sisaDet);
 }
 
-static void gambarModeMultiJadwal(uint16_t W, uint16_t H) {
+__attribute__((noinline)) static void gambarModeMultiJadwal(uint16_t W, uint16_t H) {
   const int16_t margin = 0; // Mode 2 selalu layar penuh tanpa kaligrafi sisi
   const int16_t cw = (int16_t)W - 2 * margin;
   uint16_t batasBawah = (H >= 48) ? (H - 12) : ((W >= 120) ? 24 : 19);
@@ -1042,7 +1042,7 @@ static void hitungJumatBerikutnya(uint8_t &outSisaHari, uint8_t &outPasaranIdx) 
 }
 
 // Mode 3: Kufi Biru-Putih + Info Jum'at Mendatang (Pasaran) + Petugas Terstruktur
-static void gambarModeMasjidKalender(uint16_t W, uint16_t H) {
+__attribute__((noinline)) static void gambarModeMasjidKalender(uint16_t W, uint16_t H) {
   const int16_t margin = lebarMarginMode(W, 3);
   const int16_t cw = (int16_t)W - 2 * margin;
   uint8_t sisaHari = 0, pJumat = 0;
@@ -1079,7 +1079,7 @@ static void gambarModeMasjidKalender(uint16_t W, uint16_t H) {
       true, getJumatPasaranText(pJumat));
 }
 
-static void gambarModeMinimalisMalam(uint16_t W, uint16_t H) {
+__attribute__((noinline)) static void gambarModeMinimalisMalam(uint16_t W, uint16_t H) {
   const int16_t margin = 0; // Mode 4 selalu layar penuh tanpa kaligrafi sisi
   const int16_t cw = (int16_t)W - 2 * margin;
   Disp->fillRect(margin, 0, cw, H, HITAM);
@@ -1264,7 +1264,7 @@ static void gambarJamBesarPenuh(uint16_t W, uint16_t H, bool denganDetik = false
 }
 
 // Mode 6 (bagian 2): Info sholat/countdown (4-6 huruf penuh) di sebelah kanan jam 7-segmen + progres
-static void gambarModeJamBesarInfoTop(uint16_t W, uint16_t H) {
+__attribute__((noinline)) static void gambarModeJamBesarInfoTop(uint16_t W, uint16_t H) {
   const int16_t margin = 0; // Mode 6 selalu layar penuh tanpa kaligrafi sisi
   const int16_t rx = margin + lebarMaskJamBesar(W, H);
   const int16_t rw = (int16_t)W - margin - rx;
@@ -1334,7 +1334,7 @@ static void gambarModeJamBesarInfoTop(uint16_t W, uint16_t H) {
 }
 
 // Mode 8: Jam merah 7-segmen + Kalender Hari/Pasaran/Masehi/Jum'at/Hijriah + Progres Bar
-static void gambarModeKalenderHijriahJawa(uint16_t W, uint16_t H) {
+__attribute__((noinline)) static void gambarModeKalenderHijriahJawa(uint16_t W, uint16_t H) {
   const int16_t margin = 0; // Mode 8 selalu layar penuh tanpa kaligrafi sisi
   const bool denganDetik = (W >= 192 && H >= 30 && H < 48);
   const int16_t rx = margin + lebarMaskJamBesar(W, H, denganDetik);
@@ -1565,12 +1565,6 @@ __attribute__((noinline)) static void gambarJamStripAdaptif(
   }
 }
 
-void drawText(uint16_t x, uint16_t y, const char *msg) {
-  Disp->setCursor(x, y);
-  // Disp->setTextColor(color);
-  Disp->print(msg);
-}
-
 void informasi(int address, int style_addr, int DrawAdd) {
   if (!dwDo(DrawAdd)) return;
   
@@ -1578,25 +1572,13 @@ void informasi(int address, int style_addr, int DrawAdd) {
   if (reset_x != 0) { x = 0; reset_x = 0; }
 
   SlotTampilanCache *cached = ambilCacheSlot(address, style_addr);
-  char fallbackData[144];
-  MessageStyle style;
-  const char *teksPtr = nullptr;
-  uint16_t w = 0;
-
-  if (cached) {
-    teksPtr = cached->teks;
-    style = cached->style;
-    w = cached->textWidth;
-  } else {
-    String s = bacaEEPROMString(address, 143);
-    snprintf(fallbackData, sizeof(fallbackData), "%s", s.c_str());
-    teksPtr = fallbackData;
-    EEPROM.get(style_addr, style);
-    if (style.color == 0xFFFF && style.font == 0xFF) { // Bawaan
-      style.color = KUNING; style.font = 3; style.effect = 0; style.speed = 50;
-      style.size = 1; style.flags = 0;
-    }
+  if (!cached) {
+    if (DrawAdd < 105) dwDone(DrawAdd);
+    return;
   }
+  const char *teksPtr = cached->teks;
+  MessageStyle style = cached->style;
+  uint16_t w = cached->textWidth;
   if (style.size < 1 || style.size > 4) style.size = 1;
 
   const uint16_t W = Disp->width();
@@ -1946,6 +1928,9 @@ void blinkBlock(int DrawAdd) {
 }
 
 static int8_t sholatKeIndeksAudio(int8_t sholatNow);
+static int8_t gPendingIqomahPIdx = -1;
+static uint32_t gPendingIqomahStartMs = 0;
+static uint32_t gPendingIqomahDelayMs = 0;
 
 void drawAzzan(int DrawAdd) {
   if (!dwDo(DrawAdd))
@@ -1978,12 +1963,17 @@ void drawAzzan(int DrawAdd) {
 
 void drawIqomah1(int DrawAdd) // Hitung mundur iqomah (menit)
 {
-  if (!dwDo(DrawAdd))
-    return;
-
   static uint32_t lsRn;
-  uint32_t Tmr = millis();
   static int ct;
+  if (!dwDo(DrawAdd)) {
+    if (ct > 0) {
+      ct = 0;
+      if (ACTIVE_PIN.BUZZ != -1) digitalWrite(ACTIVE_PIN.BUZZ, ACTIVE_PIN.BUZZ_OFF);
+    }
+    return;
+  }
+
+  uint32_t Tmr = millis();
   const int cn_l = (Iqomah[SholatNow] * 60);
 
   if ((Tmr - lsRn) > 1000 && ct <= cn_l) {
@@ -2001,6 +1991,7 @@ void drawIqomah1(int DrawAdd) // Hitung mundur iqomah (menit)
 
   if (ct > cn_l) {
     const int8_t pIdx = sholatKeIndeksAudio(SholatNow);
+    gPendingIqomahPIdx = -1; // Sudah ditangani tampilan aktif agar tidak putar ganda
     if (pIdx != -1 && PrmAudio.prayers[pIdx].i_en == 1 && PrmAudio.prayers[pIdx].i_trk > 0) {
       audioMulaiTrack(PrmAudio.prayers[pIdx].i_trk, AUDIO_IQOMAH);
     }
@@ -2119,6 +2110,7 @@ void resetAudioSchedulerTriggers() {
   gLastScDayKey = 0xFFFFFFFFUL;
   gLastAzzanDayKey = 0xFFFFFFFFUL;
   gJfManualStopDay = 255;
+  gPendingIqomahPIdx = -1;
 }
 
 static void kirimPlayDfPlayer(uint8_t trk, uint8_t modeSumber) {
@@ -2271,6 +2263,15 @@ void updateAudioScheduler() {
   if ((nowMs - lastSecMs) < 1000UL) return;
   lastSecMs = nowMs;
 
+  // Cadangan audio Iqomah saat layar sedang mati (screen_off) agar MP3 Iqomah tetap jalan
+  if (gPendingIqomahPIdx >= 0 && (nowMs - gPendingIqomahStartMs) >= gPendingIqomahDelayMs) {
+    const int8_t iqIdx = gPendingIqomahPIdx;
+    gPendingIqomahPIdx = -1;
+    if (PrmAudio.prayers[iqIdx].i_en == 1 && PrmAudio.prayers[iqIdx].i_trk > 0) {
+      audioMulaiTrack(PrmAudio.prayers[iqIdx].i_trk, AUDIO_IQOMAH);
+    }
+  }
+
   const uint16_t curMin = (uint16_t)jame * 60U + menite;
   const uint32_t dayMinKey = ((uint32_t)now.Day() << 12) | curMin;
   const bool dndAktif = (PrmAudioExt.dnd_night == 1) && isNightModeActiveNow();
@@ -2393,6 +2394,13 @@ void check_azzan() {
           audioMulaiTrack(PrmAudio.prayers[pIdx].a_trk, AUDIO_ADZAN);
         } else if (gAudioMode != AUDIO_IDLE && gAudioMode != AUDIO_ADZAN) {
           audioHentikan(false);
+        }
+        if (!jumat && pIdx != -1 && PrmAudio.prayers[pIdx].i_en == 1 && PrmAudio.prayers[pIdx].i_trk > 0) {
+          gPendingIqomahPIdx = pIdx;
+          gPendingIqomahStartMs = millis();
+          gPendingIqomahDelayMs = (180UL + (uint32_t)Iqomah[SholatNow] * 60UL) * 1000UL;
+        } else {
+          gPendingIqomahPIdx = -1;
         }
         azzan = true;
         RunSel = 100; // Masuk Adzan tepat waktu tanpa menunda jadwal
