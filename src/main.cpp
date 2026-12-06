@@ -591,8 +591,12 @@ void setup() {
   const bool dfPakaiUart0 = (ACTIVE_PIN.RXD2 == 1 || ACTIVE_PIN.TXD2 == 1 ||
                              ACTIVE_PIN.RXD2 == 3 || ACTIVE_PIN.TXD2 == 3);
   if (dfPakaiUart0) {
-    // Lepaskan UART0 (GPIO 1/3) agar debug Serial tidak bentrok dengan TX DFPlayer (PCB A/D)
+    // Lepaskan UART0 penuh dari GPIO 1/3 lalu tahan idle HIGH agar DFPlayer tidak terima sampah boot
     Serial.end();
+    if (ACTIVE_PIN.TXD2 != -1) {
+      digitalWrite(ACTIVE_PIN.TXD2, HIGH);
+      pinMode(ACTIVE_PIN.TXD2, OUTPUT);
+    }
   } else {
     Serial.begin(115200);
   }
@@ -746,13 +750,17 @@ void setup() {
       }
     }
     if (!dfPlayerReady) {
-      // Mode satu arah TX-only (RXD2 == -1 seperti PCB A pin 1) atau modul klon tanpa ACK
+      // Mode satu arah TX-only (RXD2 == -1 seperti PCB A pin 1): jangan reset ulang agar tidak terblokir ~1.5s
       myDFPlayer.begin(Serial2, false, false);
-      myDFPlayer.reset();
-      delay(600);
+      delay(200);
+      myDFPlayer.outputDevice(DFPLAYER_DEVICE_SD);
+      delay(250);
       dfPlayerReady = true;
     }
-    myDFPlayer.volume(constrain((int)PrmAudio.vol, 0, 30));
+    const uint8_t volInit = (uint8_t)constrain((int)PrmAudio.vol, 0, 30);
+    myDFPlayer.volume(volInit);
+    delay(60);
+    myDFPlayer.volume(volInit);
     (void)dfPlayerReady;
   }
 #if CORE_DEBUG_LEVEL > 0

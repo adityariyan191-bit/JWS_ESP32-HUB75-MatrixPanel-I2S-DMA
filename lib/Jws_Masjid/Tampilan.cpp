@@ -2176,6 +2176,7 @@ void audioMulaiTrack(uint8_t trk, uint8_t modeSumber) {
   gPendingTrk = 0;
   gAudioMode = modeSumber;
   gAudioTrk = trk;
+  myDFPlayer.volume((uint8_t)constrain((int)PrmAudio.vol, 0, 30));
   myDFPlayer.play(trk);
 }
 
