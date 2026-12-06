@@ -24,6 +24,7 @@
 RtcDS3231<TwoWire> Rtc(Wire);
 #include <ESPmDNS.h>
 #include <EEPROM.h>
+#include <esp_log.h>
 
 // ===================================
 // KONFIGURASI PCB BAWAAN
@@ -591,7 +592,8 @@ void setup() {
   const bool dfPakaiUart0 = (ACTIVE_PIN.RXD2 == 1 || ACTIVE_PIN.TXD2 == 1 ||
                              ACTIVE_PIN.RXD2 == 3 || ACTIVE_PIN.TXD2 == 3);
   if (dfPakaiUart0) {
-    // Lepaskan UART0 penuh dari GPIO 1/3 lalu tahan idle HIGH agar DFPlayer tidak terima sampah boot
+    // Matikan log IDF dan lepaskan UART0 penuh lalu tahan pin 1 HIGH sebelum dipakai 9600 baud DFPlayer
+    esp_log_level_set("*", ESP_LOG_NONE);
     Serial.end();
     if (ACTIVE_PIN.TXD2 != -1) {
       digitalWrite(ACTIVE_PIN.TXD2, HIGH);
@@ -736,13 +738,14 @@ void setup() {
   }
 
   if (ACTIVE_PIN.RXD2 != -1 || ACTIVE_PIN.TXD2 != -1) {
-    Serial2.begin(9600, SERIAL_8N1, ACTIVE_PIN.RXD2, ACTIVE_PIN.TXD2);
+    HardwareSerial &dfUart = dfPakaiUart0 ? Serial : Serial2;
+    dfUart.begin(9600, SERIAL_8N1, ACTIVE_PIN.RXD2, ACTIVE_PIN.TXD2);
     delay(350);
     const bool pakaiAck = (ACTIVE_PIN.RXD2 != -1);
     bool dfPlayerReady = false;
     if (pakaiAck) {
       for (int i = 0; i < 2; i++) {
-        if (myDFPlayer.begin(Serial2, true, true)) {
+        if (myDFPlayer.begin(dfUart, true, true)) {
           dfPlayerReady = true;
           break;
         }
@@ -750,17 +753,12 @@ void setup() {
       }
     }
     if (!dfPlayerReady) {
-      // Mode satu arah TX-only (RXD2 == -1 seperti PCB A pin 1): jangan reset ulang agar tidak terblokir ~1.5s
-      myDFPlayer.begin(Serial2, false, false);
-      delay(200);
-      myDFPlayer.outputDevice(DFPLAYER_DEVICE_SD);
+      // Mode satu arah TX-only (RXD2 == -1 seperti PCB A pin 1): pakai UART0 native tanpa reset ulang
+      myDFPlayer.begin(dfUart, false, false);
       delay(250);
       dfPlayerReady = true;
     }
-    const uint8_t volInit = (uint8_t)constrain((int)PrmAudio.vol, 0, 30);
-    myDFPlayer.volume(volInit);
-    delay(60);
-    myDFPlayer.volume(volInit);
+    myDFPlayer.volume((uint8_t)constrain((int)PrmAudio.vol, 0, 30));
     (void)dfPlayerReady;
   }
 #if CORE_DEBUG_LEVEL > 0
