@@ -284,8 +284,7 @@ void OpenCon() {
       const RtcDateTime dtSet(
           p2(CH_Prm + 7), p2(CH_Prm + 5), p2(CH_Prm + 3),
           p2(CH_Prm + 9), p2(CH_Prm + 11), p2(CH_Prm + 13));
-      Rtc.SetDateTime(dtSet);
-      sinkronCadanganWaktuPerangkat(dtSet);
+      simpanWaktuKeRtc(dtSet);
     }
   } else if (CH_Prm[0] == 'Z' and CH_Prm[1] == 'B' and CH_Prm[2] == 'B') {
     int count = (CH_Prm[3] >= '1' && CH_Prm[3] <= '9') ? (CH_Prm[3] - '0') : 1;
@@ -509,14 +508,12 @@ int I2C_ClearBus(int sdaPin, int sclPin, uint16_t settleMs) {
 
   while (SDA_LOW && (clockCount > 0)) { // Jika jalur SDA masih LOW,
     clockCount--;
-    // Catatan: bus I2C bertipe open-collector, JANGAN dorong SCL/SDA menjadi HIGH paksa.
-    pinMode(sclPin, INPUT);        // Lepaskan pull-up SCL agar saat output bernilai LOW
-    pinMode(sclPin, OUTPUT);       // Kemudian turunkan clock SCL ke LOW
-    delayMicroseconds(10);         // selama >5 mikrodetik
-    pinMode(sclPin, INPUT);        // Lepas status LOW pada SCL
-    pinMode(sclPin, INPUT_PULLUP); // Aktifkan kembali resistor pull-up
-    // Jangan dipaksa HIGH karena perangkat slave mungkin menahan clock stretching.
-    delayMicroseconds(10); // selama >5 mikrodetik
+    // Bus I2C bertipe open-drain: pastikan latch bernilai LOW sebelum mode OUTPUT
+    digitalWrite(sclPin, LOW);
+    pinMode(sclPin, OUTPUT);
+    delayMicroseconds(10);
+    pinMode(sclPin, INPUT_PULLUP);
+    delayMicroseconds(10);
     SCL_LOW = (digitalRead(sclPin) == LOW); // Periksa ulang status SCL.
     int counter = 20;
     while (SCL_LOW && (counter > 0)) { // Tunggu hingga SCL kembali HIGH maksimal 2 detik.
@@ -534,13 +531,10 @@ int I2C_ClearBus(int sdaPin, int sclPin, uint16_t settleMs) {
   }
 
   // Tarik SDA ke LOW lalu lepas ke HIGH untuk mengirim kondisi STOP I2C
-  pinMode(sdaPin, INPUT);
+  digitalWrite(sdaPin, LOW);
   pinMode(sdaPin, OUTPUT);
   delayMicroseconds(10);
-  pinMode(sdaPin, INPUT);
   pinMode(sdaPin, INPUT_PULLUP);
   delayMicroseconds(10);
-  pinMode(sdaPin, INPUT); // Kembalikan pin ke input tri-state bawaan
-  pinMode(sclPin, INPUT);
   return 0; // Semua normal
 }

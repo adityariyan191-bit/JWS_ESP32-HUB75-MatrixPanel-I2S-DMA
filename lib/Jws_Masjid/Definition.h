@@ -202,6 +202,7 @@ extern bool gAlarmAudioAktif;
 extern uint32_t gAlarmAudioStartMs;
 bool isNightDimEfektifAktif();
 void sinkronCadanganWaktuPerangkat(const RtcDateTime &dt, bool waktuValid = true);
+void simpanWaktuKeRtc(const RtcDateTime &dtSet);
 extern uint8_t daynow;
 extern boolean jumat;
 extern uint8_t reset_x;
