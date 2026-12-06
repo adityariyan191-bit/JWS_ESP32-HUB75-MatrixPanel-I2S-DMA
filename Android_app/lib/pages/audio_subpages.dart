@@ -830,7 +830,13 @@ class _SubHalamanAudioLimaWaktuState extends State<SubHalamanAudioLimaWaktu> {
                           track: aktif.qTrk,
                           leadMin: aktif.qLeadMin,
                           leadOptions: const [0, 5, 10, 15, 20, 30, 45, 60],
-                          onToggle: (v) => _updatePrayer(_sholatIdx, (p) => p.copyWith(qEn: v)),
+                          onToggle: (v) => _updatePrayer(
+                            _sholatIdx,
+                            (p) => p.copyWith(
+                              qEn: v,
+                              qLeadMin: (v && p.qLeadMin == 0) ? 15 : p.qLeadMin,
+                            ),
+                          ),
                           onTrack: (t) => _updatePrayer(_sholatIdx, (p) => p.copyWith(qTrk: t)),
                           onLeadChanged: (m) =>
                               _updatePrayer(_sholatIdx, (p) => p.copyWith(qLeadMin: m)),
@@ -841,7 +847,13 @@ class _SubHalamanAudioLimaWaktuState extends State<SubHalamanAudioLimaWaktu> {
                           track: aktif.tTrk,
                           leadMin: aktif.tLeadMin,
                           leadOptions: const [0, 3, 5, 10, 15, 20],
-                          onToggle: (v) => _updatePrayer(_sholatIdx, (p) => p.copyWith(tEn: v)),
+                          onToggle: (v) => _updatePrayer(
+                            _sholatIdx,
+                            (p) => p.copyWith(
+                              tEn: v,
+                              tLeadMin: (v && p.tLeadMin == 0) ? 5 : p.tLeadMin,
+                            ),
+                          ),
                           onTrack: (t) => _updatePrayer(_sholatIdx, (p) => p.copyWith(tTrk: t)),
                           onLeadChanged: (m) =>
                               _updatePrayer(_sholatIdx, (p) => p.copyWith(tLeadMin: m)),

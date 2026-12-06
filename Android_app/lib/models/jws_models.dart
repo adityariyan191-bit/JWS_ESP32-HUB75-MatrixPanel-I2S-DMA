@@ -350,10 +350,10 @@ class PrayerAudioConfig {
   const PrayerAudioConfig({
     this.qTrk = 1,
     this.qEn = false,
-    this.qLeadMin = 0,
+    this.qLeadMin = 15,
     this.tTrk = 2,
     this.tEn = false,
-    this.tLeadMin = 0,
+    this.tLeadMin = 5,
     this.aTrk = 3,
     this.aEn = true,
     this.iTrk = 4,

@@ -378,6 +378,8 @@ void loadSystemConfig() {
       PrmAudio.prayers[i].i_trk = 4;
       PrmAudio.prayers[i].i_en = 1;
     }
+    PrmAudio.al_trk = 1;
+    PrmAudio.sc_trk = 1;
     PrmAudio.vol = 20;
     EEPROM.put(1100, PrmAudio);
     EEPROM.commit();
@@ -511,6 +513,7 @@ void simpanWaktuKeRtc(const RtcDateTime &dtSet) {
     gRtcDiagKode = (gI2cBusErr != 0) ? 4 : 3;
   }
   sinkronCadanganWaktuPerangkat(dtSet, true);
+  resetAudioSchedulerTriggers();
 }
 
 static void inisialisasiRtcDiBoot() {

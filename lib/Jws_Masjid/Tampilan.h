@@ -33,5 +33,6 @@ bool isRelayOn();
 void setRelayManual(bool on);
 bool isJumatQoriActiveNow();
 void resetJumatManualStop();
+void resetAudioSchedulerTriggers();
 
  

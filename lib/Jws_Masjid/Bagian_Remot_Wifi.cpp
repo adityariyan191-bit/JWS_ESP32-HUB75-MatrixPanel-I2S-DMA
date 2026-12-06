@@ -105,6 +105,7 @@ void SerialWifi() {
         if (tokenCount >= 2) {
             PrmAudio.vol = tokInt(tok[1]);
             myDFPlayer.volume(PrmAudio.vol);
+            resetAudioSchedulerTriggers();
         }
     }
     else if (strcmp(action, "SAVE_ALARM") == 0) {
@@ -114,6 +115,7 @@ void SerialWifi() {
             PrmAudio.al_trk = tokInt(tok[3]);
             PrmAudio.al_en = tokInt(tok[4]);
             PrmAudio.vol = tokInt(tok[5]);
+            resetAudioSchedulerTriggers();
         }
     }
     else if (strcmp(action, "VOL") == 0) {

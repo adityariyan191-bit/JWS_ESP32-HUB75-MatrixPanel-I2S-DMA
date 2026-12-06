@@ -2668,6 +2668,14 @@ void _registerExtraPanelLicenseTests() {
     final pubspec = File('pubspec.yaml').readAsStringSync();
     expect(pubspec, isNot(contains('cupertino_icons')));
   });
+
+  test('PrayerAudioConfig bawaan memakai jeda Murotal 15 menit dan Tarkhim 5 menit', () {
+    final defaults = JwsAudioSettings.defaults();
+    for (final p in defaults.prayers) {
+      expect(p.qLeadMin, 15);
+      expect(p.tLeadMin, 5);
+    }
+  });
 }
 
 class _RelayTestClient extends _StubClient {

@@ -380,6 +380,10 @@ static const ExtAudioField kExtAudioFields[20] = {
 void setDefaultAudioExt() {
   memset(&PrmAudioExt, 0, sizeof(PrmAudioExt));
   PrmAudioExt.ver = 1;
+  for (uint8_t i = 0; i < 5; i++) {
+    PrmAudioExt.q_lead[i] = 15;
+    PrmAudioExt.t_lead[i] = 5;
+  }
   PrmAudioExt.imsak_off = 10;
   PrmAudioExt.imsak_trk = 5;
   PrmAudioExt.imsak_beep = 1;

@@ -443,7 +443,7 @@ void handlePostAudio() {
   EEPROM.put(1100, PrmAudio);
   saveAudioExtToEeprom(false);
   EEPROM.commit();
-  resetJumatManualStop();
+  resetAudioSchedulerTriggers();
   sholatCal();
   saveJwsConfigToLittleFs();
   myDFPlayer.volume(PrmAudio.vol);
