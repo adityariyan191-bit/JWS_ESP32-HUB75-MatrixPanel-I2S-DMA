@@ -2,6 +2,7 @@
 #include "Definition.h"
 #include "Tampilan.h"
 #include <ESP32-HUB75-MatrixPanel-I2S-DMA.h>
+#include <esp_task_wdt.h>
 
 static String gBannerText;
 static uint32_t gBannerUntilMs = 0;
@@ -86,7 +87,7 @@ static void drawMarqueeLine(int yBottom, const String &text, uint16_t color, uin
   Disp->print(text.c_str());
 }
 
-void drawImmediateStatusScreen(const String &line1, const String &line2) {
+void drawImmediateStatusScreen(const char *line1, const char *line2) {
   if (!Disp) return;
   Disp->fillScreen(0);
   setFontDefault5x7();
@@ -94,13 +95,104 @@ void drawImmediateStatusScreen(const String &line1, const String &line2) {
   Disp->setTextWrap(false);
   Disp->setTextColor(KUNING);
   Disp->setCursor(2, 12);
-  Disp->print(line1.c_str());
-  if (line2.length() > 0) {
+  if (line1) Disp->print(line1);
+  if (line2 && line2[0]) {
     Disp->setTextColor(CIAN);
     Disp->setCursor(2, 26);
-    Disp->print(line2.c_str());
+    Disp->print(line2);
   }
   if (DmaDisp) DmaDisp->flipDMABuffer();
+}
+
+void drawOtaProgressScreen(uint8_t percent, const char *statusText) {
+  if (!Disp) return;
+  if (percent > 100) percent = 100;
+  const int16_t W = Disp->width();
+  const int16_t H = Disp->height();
+  Disp->fillScreen(0);
+  setFontDefault5x7();
+  Disp->setTextSize(1);
+  Disp->setTextWrap(false);
+
+  // Baris 1: judul di kiri + persentase 0%..100% rata kanan
+  const int16_t yTop = (H <= 20) ? 7 : 9;
+  const char *judul = (W < 64) ? "OTA" : ((W < 96) ? "UPDATE" : "OTA UPDATE");
+  Disp->setTextColor(KUNING);
+  Disp->setCursor(2, yTop);
+  Disp->print(judul);
+
+  char pctBuf[6];
+  snprintf(pctBuf, sizeof(pctBuf), "%u%%", (unsigned)percent);
+  const int16_t pctW = (int16_t)strlen(pctBuf) * 6;
+  Disp->setTextColor(percent >= 100 ? HIJAU : PUTIH);
+  Disp->setCursor(max<int16_t>(2, W - pctW - 1), yTop);
+  Disp->print(pctBuf);
+
+  // Baris 2: progress bar visual adaptif lebar & tinggi panel
+  const int16_t barW = max<int16_t>(8, W - 4);
+  const int16_t barH = (H <= 20) ? 6 : (H >= 48 ? 10 : 7);
+  const int16_t barY = (H <= 20) ? (H - barH - 1) : ((H >= 32) ? (H / 2 - barH / 2) : 13);
+  Disp->drawRect(2, barY, barW, barH, CIAN);
+  const int16_t innerW = (int16_t)((int32_t)(barW - 2) * percent / 100);
+  if (innerW > 0) {
+    Disp->fillRect(3, barY + 1, innerW, barH - 2, percent >= 100 ? HIJAU : KUNING);
+  }
+
+  // Baris 3 (panel tinggi >= 32px): status proses OTA
+  if (H >= 32) {
+    const char *st = (statusText && statusText[0])
+                         ? statusText
+                         : (percent >= 100 ? "SELESAI!" : (percent >= 99 ? "VERIFIKASI" : "MENGUNDUH"));
+    const int16_t stW = (int16_t)strlen(st) * 6;
+    Disp->setTextColor(percent >= 100 ? HIJAU : CIAN);
+    Disp->setCursor(max<int16_t>(2, (W - stW) / 2), H - 3);
+    Disp->print(st);
+  }
+  if (DmaDisp) DmaDisp->flipDMABuffer();
+}
+
+void drawOtaSuccessScreen(const char *verStr, uint32_t durationMs) {
+  if (!Disp) return;
+  // Tahan tampilan 100% SELESAI sejenak + bunyi buzzer sukses 2x
+  drawOtaProgressScreen(100, "SELESAI!");
+  picuBeepBuzzer(2, 110, 100);
+  const uint32_t t100 = millis();
+  while ((millis() - t100) < 650UL) {
+    esp_task_wdt_reset();
+    updateBuzzerNonBlokir();
+    delay(15);
+  }
+
+  const int16_t W = Disp->width();
+  const int16_t H = Disp->height();
+  const char *hdr = (W < 64) ? "SUKSES!" : "OTA SUKSES!";
+  const int16_t hdrX = max<int16_t>(2, (W - (int16_t)strlen(hdr) * 6) / 2);
+  char msgBuf[72];
+  if (verStr && verStr[0]) {
+    snprintf(msgBuf, sizeof(msgBuf), "FIRMWARE BERHASIL DI-UPDATE %s", verStr);
+  } else {
+    snprintf(msgBuf, sizeof(msgBuf), "FIRMWARE BERHASIL DI-UPDATE");
+  }
+  const String pesan(msgBuf);
+
+  const uint32_t startMs = millis();
+  while ((millis() - startMs) < durationMs) {
+    esp_task_wdt_reset();
+    updateBuzzerNonBlokir();
+    Disp->fillScreen(0);
+    setFontDefault5x7();
+    Disp->setTextSize(1);
+    Disp->setTextWrap(false);
+    Disp->setTextColor(HIJAU);
+    Disp->setCursor(hdrX, (H <= 20) ? 7 : 10);
+    Disp->print(hdr);
+    if (H >= 32) {
+      Disp->drawFastHLine(2, 13, W - 4, CIAN);
+    }
+    drawMarqueeLine((H <= 20) ? (H - 2) : (H - 4), pesan, PUTIH, 22);
+    if (DmaDisp) DmaDisp->flipDMABuffer();
+    delay(20);
+  }
 }
 
 static void gambarLayarTesPanelTerkunci(const String &deviceId, uint32_t licEpoch, bool bannerActive) {

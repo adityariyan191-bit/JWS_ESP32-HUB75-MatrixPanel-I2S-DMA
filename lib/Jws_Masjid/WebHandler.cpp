@@ -19,6 +19,7 @@ WebServer serverHTTP(80);
 static bool gWebServerStarted = false;
 static OtaCapsuleDecoder gHttpOtaDecoder;
 static bool gHttpOtaRejectedLicense = false;
+static uint8_t gHttpOtaLastPct = 255;
 static String gHttpOtaErr;
 
 static void beepFeedback(int ms = 100) {
@@ -371,24 +372,36 @@ void handleOTAUpdate() {
 #if CORE_DEBUG_LEVEL > 0
     Serial.printf("[OTA] Start: %s\n", upload.filename.c_str());
 #endif
-    drawImmediateStatusScreen("TERIMA OTA...", "VERIFIKASI...");
+    gHttpOtaLastPct = 0;
+    drawOtaProgressScreen(0, "MENERIMA");
     gHttpOtaDecoder.begin(getActivePcbType(), gHttpOtaErr);
   } else if (upload.status == UPLOAD_FILE_WRITE) {
     if (gHttpOtaRejectedLicense || gHttpOtaDecoder.hasFailed()) return;
     if (!gHttpOtaDecoder.write(upload.buf, upload.currentSize, gHttpOtaErr)) {
+      drawImmediateStatusScreen("OTA GAGAL", "CEK PAKET");
 #if CORE_DEBUG_LEVEL > 0
       Serial.printf("[OTA] Err: %s\n", gHttpOtaErr.c_str());
 #endif
+    } else {
+      uint8_t pct = gHttpOtaDecoder.progressPercent();
+      if (pct >= 100) pct = 99; // Tahan 99% sampai verifikasi ECDSA & SHA-256 lulus
+      if (pct != gHttpOtaLastPct) {
+        gHttpOtaLastPct = pct;
+        drawOtaProgressScreen(pct, pct >= 99 ? "VERIFIKASI" : "MENGUNDUH");
+      }
     }
   } else if (upload.status == UPLOAD_FILE_END) {
     if (gHttpOtaRejectedLicense || gHttpOtaDecoder.hasFailed()) return;
+    drawOtaProgressScreen(99, "VERIFIKASI");
     if (gHttpOtaDecoder.finalize(gHttpOtaErr)) {
+      drawOtaProgressScreen(100, "SELESAI!");
 #if CORE_DEBUG_LEVEL > 0
       Serial.printf("[OTA] OK %s %uB\n",
                     gHttpOtaDecoder.versionString().c_str(),
                     (unsigned)gHttpOtaDecoder.payloadSize());
 #endif
     } else {
+      drawImmediateStatusScreen("OTA GAGAL", "VERIFIKASI ERR");
 #if CORE_DEBUG_LEVEL > 0
       Serial.printf("[OTA] Fin err: %s\n", gHttpOtaErr.c_str());
 #endif
@@ -396,6 +409,7 @@ void handleOTAUpdate() {
   } else if (upload.status == UPLOAD_FILE_ABORTED) {
     gHttpOtaDecoder.abort();
     gHttpOtaErr = "Unggahan OTA dibatalkan sebelum selesai";
+    drawImmediateStatusScreen("OTA BATAL", "TERPUTUS");
   }
 }
 
@@ -408,14 +422,15 @@ void handleOTADone() {
   if (gHttpOtaDecoder.hasFailed() || gHttpOtaErr.length() > 0) {
     String err = gHttpOtaErr.length() > 0 ? gHttpOtaErr : "Paket OTA tidak valid";
     gHttpOtaDecoder.abort();
+    drawImmediateStatusScreen("OTA GAGAL", "COBA LAGI");
     serverHTTP.send(400, "text/plain", err);
     return;
   }
   saveLastModeBeforeRestart(gpioSwitch.initialMode());
-  drawImmediateStatusScreen("OTA SUKSES", "RESTARTING...");
-  beepFeedback(180);
+  // Kirim 200 OK duluan agar aplikasi Android langsung menerima status sukses sebelum animasi layar & restart
   serverHTTP.send(200, "text/plain", "OK");
-  delay(500);
+  delay(150);
+  drawOtaSuccessScreen(gHttpOtaDecoder.versionString().c_str(), 5200);
   ESP.restart();
 }
 

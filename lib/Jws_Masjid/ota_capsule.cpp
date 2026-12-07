@@ -57,10 +57,10 @@ void OtaCapsuleDecoder::reset() {
   memset(streamBlock_, 0, sizeof(streamBlock_));
 }
 
-bool OtaCapsuleDecoder::failWith(const String &msg, String &errOut) {
+bool OtaCapsuleDecoder::failWith(const char *msg, String &errOut) {
   failed_ = true;
-  lastError_ = msg;
-  errOut = msg;
+  lastError_ = msg ? msg : "";
+  errOut = lastError_;
   abort();
   return false;
 }
@@ -166,7 +166,9 @@ bool OtaCapsuleDecoder::write(const uint8_t *data, size_t len, String &errOut) {
       }
       mbedtls_md_update(&plainShaCtx_, plainBuf, step);
       if (Update.write(plainBuf, step) != step) {
-        return failWith("Gagal menulis blok OTA ke flash: " + String(Update.getError()), errOut);
+        char eb[52];
+        snprintf(eb, sizeof(eb), "Gagal menulis blok OTA ke flash: %u", (unsigned)Update.getError());
+        return failWith(eb, errOut);
       }
       payloadWritten_ += (uint32_t)step;
       off += step;
@@ -217,7 +219,9 @@ bool OtaCapsuleDecoder::finalize(String &errOut) {
   }
   if (!Update.end(true)) {
     updateBegun_ = false;
-    return failWith("Finalisasi partisi OTA gagal: " + String(Update.getError()), errOut);
+    char eb[52];
+    snprintf(eb, sizeof(eb), "Finalisasi partisi OTA gagal: %u", (unsigned)Update.getError());
+    return failWith(eb, errOut);
   }
   updateBegun_ = false;
   return true;

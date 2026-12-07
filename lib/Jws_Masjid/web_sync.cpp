@@ -72,6 +72,8 @@ static bool streamOtaWithSha256(HTTPClient &http, int expectedSize, const String
   uint8_t buf[1024];
   size_t totalRead = 0;
   uint32_t lastDataMs = millis();
+  uint8_t lastPct = 0;
+  drawOtaProgressScreen(0, "CLOUD OTA");
 
   while (http.connected() && (contentLen <= 0 || (int)totalRead < contentLen)) {
     esp_task_wdt_reset();
@@ -85,16 +87,25 @@ static bool streamOtaWithSha256(HTTPClient &http, int expectedSize, const String
         }
         if (!decoder.write(buf, (size_t)readBytes, statusOut)) {
           if (checkSha) mbedtls_md_free(&shaCtx);
+          drawImmediateStatusScreen("CLOUD OTA", "GAGAL");
           return false;
         }
         totalRead += (size_t)readBytes;
         lastDataMs = millis();
+        uint8_t pct = decoder.progressPercent();
+        if (pct >= 100) pct = 99;
+        if (pct != lastPct) {
+          lastPct = pct;
+          drawOtaProgressScreen(pct, pct >= 99 ? "VERIFIKASI" : "CLOUD OTA");
+        }
       }
     } else {
       if ((millis() - lastDataMs) > 15000UL) break;
       delay(2);
     }
   }
+
+  drawOtaProgressScreen(99, "VERIFIKASI");
 
   if (checkSha) {
     uint8_t digest[32];
@@ -203,16 +214,14 @@ bool performCloudOta(String &statusOut) {
     return false;
   }
 
-  drawImmediateStatusScreen("CLOUD OTA...", remoteVer);
   const bool ok = streamOtaWithSha256(dlHttp, expectedSize, expectedSha, statusOut);
   dlHttp.end();
-  if (!ok) return false;
-
-  if (ACTIVE_PIN.BUZZ != -1) {
-    digitalWrite(ACTIVE_PIN.BUZZ, ACTIVE_PIN.BUZZ_ON);
-    delay(200);
-    digitalWrite(ACTIVE_PIN.BUZZ, ACTIVE_PIN.BUZZ_OFF);
+  if (!ok) {
+    drawImmediateStatusScreen("CLOUD OTA", "GAGAL");
+    return false;
   }
+
+  drawOtaSuccessScreen(remoteVer, 4500);
   statusOut = "Update berhasil, restart...";
   return true;
 }

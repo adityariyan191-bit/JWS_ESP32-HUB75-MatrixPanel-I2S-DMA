@@ -18,6 +18,9 @@ class OtaCapsuleDecoder {
   bool hasFailed() const { return failed_; }
   const String &error() const { return lastError_; }
   uint32_t payloadSize() const { return payloadSize_; }
+  uint8_t progressPercent() const {
+    return payloadSize_ ? (uint8_t)min<uint32_t>(100U, (payloadWritten_ * 100UL) / payloadSize_) : 0;
+  }
   uint32_t versionCode() const { return versionCode_; }
   const String &versionString() const { return versionStr_; }
 
@@ -31,7 +34,7 @@ class OtaCapsuleDecoder {
   };
 
   bool parseHeaderAndInitUpdate(String &errOut);
-  bool failWith(const String &msg, String &errOut);
+  bool failWith(const char *msg, String &errOut);
   void freeContexts();
   static uint32_t readLe32(const uint8_t *p);
   static bool constTimeEq32(const uint8_t *a, const uint8_t *b);
