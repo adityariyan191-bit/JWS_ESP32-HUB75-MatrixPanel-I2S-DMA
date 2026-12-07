@@ -1523,6 +1523,9 @@ class _SubHalamanRelayMalamState extends State<SubHalamanRelayMalam> {
                           contentPadding: EdgeInsets.zero,
                           dense: true,
                           title: const Text('Buzzer Notifikasi Saat Adzan'),
+                          subtitle: Text(
+                            'Lama tampilan ${_draft.adzanDurMin} mnt • Alarm beep ${_draft.adzanBeepSec} dtk (ubah di Durasi Adzan & Iqomah)',
+                          ),
                           value: _draft.aBeep,
                           onChanged: (v) => setState(() => _draft = _draft.copyWith(aBeep: v)),
                         ),

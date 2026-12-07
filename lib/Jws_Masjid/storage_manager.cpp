@@ -342,12 +342,13 @@ struct AudioScalarField {
   uint8_t AudioConfig::*ptr;
 };
 
-static const AudioScalarField kAudioScalars[9] = {
-    {"al_h", &AudioConfig::al_h},     {"al_m", &AudioConfig::al_m},
-    {"al_trk", &AudioConfig::al_trk}, {"al_en", &AudioConfig::al_en},
-    {"sc_h", &AudioConfig::sc_h},     {"sc_m", &AudioConfig::sc_m},
-    {"sc_trk", &AudioConfig::sc_trk}, {"sc_en", &AudioConfig::sc_en},
-    {"audio_vol", &AudioConfig::vol},
+static const AudioScalarField kAudioScalars[11] = {
+    {"al_h", &AudioConfig::al_h},           {"al_m", &AudioConfig::al_m},
+    {"al_trk", &AudioConfig::al_trk},       {"al_en", &AudioConfig::al_en},
+    {"sc_h", &AudioConfig::sc_h},           {"sc_m", &AudioConfig::sc_m},
+    {"sc_trk", &AudioConfig::sc_trk},       {"sc_en", &AudioConfig::sc_en},
+    {"audio_vol", &AudioConfig::vol},       {"adzan_dur", &AudioConfig::adzan_dur},
+    {"adzan_beep", &AudioConfig::adzan_beep},
 };
 
 struct ExtAudioField {
@@ -414,6 +415,8 @@ void setDefaultAudioExt() {
 }
 
 static void normalisasiExtSahur() {
+  if (PrmAudio.adzan_dur < 1 || PrmAudio.adzan_dur > 15) PrmAudio.adzan_dur = 3;
+  if (PrmAudio.adzan_beep < 5 || PrmAudio.adzan_beep > 180) PrmAudio.adzan_beep = 20;
   if (PrmAudioExt.sahur_trk == 0 || PrmAudioExt.sahur_trk > 99) {
     PrmAudioExt.sahur_trk = (PrmAudioExt.imsak_trk > 0) ? PrmAudioExt.imsak_trk : 1;
     if (PrmAudioExt.imsak_lead > 0) PrmAudioExt.sahur_en = 1;

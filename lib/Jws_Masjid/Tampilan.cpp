@@ -1935,7 +1935,9 @@ static uint32_t gPendingIqomahDelayMs = 0;
 void drawAzzan(int DrawAdd) {
   if (!dwDo(DrawAdd))
     return;
-  const uint16_t ct_limit = 180; // Batas durasi tampilan adzan 180 detik (genap)
+  const uint8_t adzanMenit = (PrmAudio.adzan_dur >= 1 && PrmAudio.adzan_dur <= 15) ? PrmAudio.adzan_dur : 3;
+  const uint16_t ct_limit = (uint16_t)adzanMenit * 60U;
+  const uint8_t beepDetik = (PrmAudio.adzan_beep >= 5 && PrmAudio.adzan_beep <= 180) ? PrmAudio.adzan_beep : 20;
   static uint16_t ct;
   static uint32_t lsRn;
   uint32_t Tmr = millis();
@@ -1945,7 +1947,7 @@ void drawAzzan(int DrawAdd) {
     ct++;
   }
   if (ACTIVE_PIN.BUZZ != -1) {
-    const bool nyala = (PrmAudioExt.a_beep != 0) && ((ct % 2) == 0) && (ct <= 20);
+    const bool nyala = (PrmAudioExt.a_beep != 0) && ((ct % 2) == 0) && (ct <= beepDetik);
     digitalWrite(ACTIVE_PIN.BUZZ, nyala ? ACTIVE_PIN.BUZZ_ON : ACTIVE_PIN.BUZZ_OFF);
   }
 

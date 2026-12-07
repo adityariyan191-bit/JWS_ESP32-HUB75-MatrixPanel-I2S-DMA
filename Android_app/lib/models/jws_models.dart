@@ -526,6 +526,8 @@ class JwsAudioSettings {
   final bool aBeep;
   final bool iBeep;
   final int sunnahBeep; // bit0=Terbit, bit1=Dhuha
+  final int adzanDurMin; // Lama tampilan Adzan sebelum Iqomah (1..15 menit, bawaan 3)
+  final int adzanBeepSec; // Lama bunyi buzzer alarm Adzan (5..180 detik, bawaan 20)
 
   const JwsAudioSettings({
     required this.prayers,
@@ -568,6 +570,8 @@ class JwsAudioSettings {
     this.aBeep = true,
     this.iBeep = true,
     this.sunnahBeep = 0,
+    this.adzanDurMin = 3,
+    this.adzanBeepSec = 20,
   });
 
   bool get sahurRamadhanOnly => (sahurFlags & 1) != 0;
@@ -616,6 +620,8 @@ class JwsAudioSettings {
     bool? aBeep,
     bool? iBeep,
     int? sunnahBeep,
+    int? adzanDurMin,
+    int? adzanBeepSec,
   }) {
     List<JwsCustomAlarm> nextAlarms = alarms ?? List<JwsCustomAlarm>.from(this.alarms);
     if (alarms == null && (alH != null || alM != null || alTrk != null || alEn != null)) {
@@ -677,6 +683,8 @@ class JwsAudioSettings {
       aBeep: aBeep ?? this.aBeep,
       iBeep: iBeep ?? this.iBeep,
       sunnahBeep: sunnahBeep ?? this.sunnahBeep,
+      adzanDurMin: (adzanDurMin ?? this.adzanDurMin).clamp(1, 15),
+      adzanBeepSec: (adzanBeepSec ?? this.adzanBeepSec).clamp(5, 180),
     );
   }
 
@@ -763,6 +771,14 @@ class JwsAudioSettings {
       aBeep: ((json['a_beep'] as num?)?.toInt() ?? 1) == 1,
       iBeep: ((json['i_beep'] as num?)?.toInt() ?? 1) == 1,
       sunnahBeep: ((json['sunnah_beep'] as num?)?.toInt() ?? 0).clamp(0, 3),
+      adzanDurMin: () {
+        final v = (json['adzan_dur'] as num?)?.toInt() ?? 3;
+        return v <= 0 ? 3 : v.clamp(1, 15);
+      }(),
+      adzanBeepSec: () {
+        final v = (json['adzan_beep'] as num?)?.toInt() ?? 20;
+        return v <= 0 ? 20 : v.clamp(5, 180);
+      }(),
     );
   }
 
@@ -805,6 +821,8 @@ class JwsAudioSettings {
       'a_beep': aBeep ? 1 : 0,
       'i_beep': iBeep ? 1 : 0,
       'sunnah_beep': sunnahBeep,
+      'adzan_dur': adzanDurMin,
+      'adzan_beep': adzanBeepSec,
     };
     for (int i = 0; i < bounded.length; i++) {
       map['al$i'] = bounded[i].toWireString();

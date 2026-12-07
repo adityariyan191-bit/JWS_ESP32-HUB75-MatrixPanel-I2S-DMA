@@ -73,7 +73,9 @@ struct AudioConfig {
   uint8_t al_h, al_m, al_trk, al_en;
   uint8_t sc_h, sc_m, sc_trk, sc_en;
   uint8_t vol;
-  uint8_t res[7]; // Cadangan (reserved)
+  uint8_t adzan_dur;  // Lama tampilan Adzan sebelum Iqomah (1..15 menit, bawaan 3)
+  uint8_t adzan_beep; // Lama bunyi alarm buzzer Adzan (5..180 detik, bawaan 20)
+  uint8_t res[5];     // Cadangan (reserved)
 };
 
 // Konfigurasi tambahan audio (EEPROM 981..1018): Imsak, jeda pra-adzan, Qori Jumat 2 mode, & relay

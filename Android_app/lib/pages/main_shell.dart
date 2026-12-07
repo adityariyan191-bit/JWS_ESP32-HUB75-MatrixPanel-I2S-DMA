@@ -104,7 +104,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       primaryNav: true,
     ),
     _NavItem(id: 11, title: 'Aktivasi Lisensi', shortLabel: 'Aktivasi', icon: Icons.verified_user_rounded),
-    _NavItem(id: 3, title: 'Durasi Iqomah', icon: Icons.timer_outlined),
+    _NavItem(id: 3, title: 'Durasi Adzan & Iqomah', icon: Icons.timer_outlined),
     _NavItem(id: 6, title: 'Alarm & Jadwal', icon: Icons.alarm_rounded),
     _NavItem(id: 7, title: 'Pengaturan Sistem', icon: Icons.settings_rounded, systemRoleOnly: true),
     _NavItem(

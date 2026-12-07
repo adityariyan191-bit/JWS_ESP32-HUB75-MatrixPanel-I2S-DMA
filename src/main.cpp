@@ -377,6 +377,8 @@ void loadSystemConfig() {
     PrmAudio.al_trk = 1;
     PrmAudio.sc_trk = 1;
     PrmAudio.vol = 20;
+    PrmAudio.adzan_dur = 3;
+    PrmAudio.adzan_beep = 20;
     EEPROM.put(1100, PrmAudio);
     EEPROM.commit();
   }

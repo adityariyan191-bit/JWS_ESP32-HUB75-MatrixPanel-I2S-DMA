@@ -126,7 +126,7 @@ Future<void> _auditViewport(WidgetTester tester, Size size) async {
   }
 
   const drawerTitles = [
-    'Durasi Iqomah',
+    'Durasi Adzan & Iqomah',
     'Alarm & Jadwal',
     'Pengaturan Sistem',
     'Update Firmware JWS',

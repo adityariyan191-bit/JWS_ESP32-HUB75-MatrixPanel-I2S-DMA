@@ -24,6 +24,7 @@ import 'package:jws_al_barokah/pages/auth_pages.dart';
 import 'package:jws_al_barokah/pages/dashboard_page.dart';
 import 'package:jws_al_barokah/pages/firmware_page.dart';
 import 'package:jws_al_barokah/pages/firmware_subpages.dart';
+import 'package:jws_al_barokah/pages/iqomah_page.dart';
 import 'package:jws_al_barokah/pages/pesan_page.dart';
 import 'package:jws_al_barokah/pages/pesan_subpages.dart';
 import 'package:jws_al_barokah/pages/sistem_page.dart';
@@ -2706,6 +2707,8 @@ void _registerExtraPanelLicenseTests() {
       sahurFlags: 1 | 2 | 4,
       imsakPreMin: 5,
       imsakPreTrk: 2,
+      adzanDurMin: 4,
+      adzanBeepSec: 45,
       alarms: [alarm],
     );
     final roundTrip = JwsAudioSettings.fromJson(audio.toJson());
@@ -2717,6 +2720,8 @@ void _registerExtraPanelLicenseTests() {
     expect(roundTrip.sahurBeep, isTrue);
     expect(roundTrip.imsakPreMin, 5);
     expect(roundTrip.imsakPreTrk, 2);
+    expect(roundTrip.adzanDurMin, 4);
+    expect(roundTrip.adzanBeepSec, 45);
     expect(roundTrip.alarms.length, 1);
     expect(roundTrip.alarms.first.name, 'Pengajian Ibu-ibu');
 
@@ -2774,6 +2779,18 @@ void _registerExtraPanelLicenseTests() {
     expect(find.text('Generate Preset'), findsOneWidget);
     expect(find.text('Alarm Harian'), findsOneWidget);
     expect(find.text('Sampai Selesai'), findsWidgets);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(body: IqomahPage(jws: jws)),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Lama Alarm & Tampilan Adzan'), findsOneWidget);
+    expect(find.text('Lama Tampilan Adzan'), findsOneWidget);
+    expect(find.text('Alarm Buzzer Saat Adzan'), findsOneWidget);
+    expect(find.text('Lama Alarm Buzzer Adzan'), findsOneWidget);
   });
 }
 
