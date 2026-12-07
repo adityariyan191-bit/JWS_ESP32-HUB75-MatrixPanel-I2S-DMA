@@ -2094,6 +2094,23 @@ static uint32_t gLastPraDayKey = 0xFFFFFFFFUL;
 static uint32_t gLastAlDayKey = 0xFFFFFFFFUL;
 static uint32_t gLastScDayKey = 0xFFFFFFFFUL;
 static uint32_t gLastAzzanDayKey = 0xFFFFFFFFUL;
+static HardwareSerial *gDfUart = nullptr;
+static uint8_t gDfBootInitStep = 0; // 0=tunggu 1.8 dtk (SD), 1=tunggu 2.2 dtk (vol), 2=selesai
+
+static void dfFlushUart() {
+  if (gDfUart) gDfUart->flush();
+  gLastDfCmdMs = millis();
+}
+
+void audioSetUart(HardwareSerial *uart) {
+  gDfUart = uart;
+  gDfBootInitStep = (uart != nullptr) ? 0 : 2;
+}
+
+void audioSetVolume(uint8_t vol) {
+  myDFPlayer.volume((uint8_t)constrain((int)vol, 0, 30));
+  dfFlushUart();
+}
 
 static void setRelayOutput(bool on) {
   gRelayOn = (ACTIVE_PIN.RELAY != -1) ? on : false;
@@ -2120,7 +2137,7 @@ static void kirimPlayDfPlayer(uint8_t trk, uint8_t modeSumber) {
   } else {
     myDFPlayer.play(trk);
   }
-  gLastDfCmdMs = millis();
+  dfFlushUart();
 }
 
 uint8_t getAudioStatusMode() { return gAudioMode; }
@@ -2198,7 +2215,7 @@ void audioMulaiTrack(uint8_t trk, uint8_t modeSumber) {
 
 void audioHentikan(bool userStop) {
   myDFPlayer.stop();
-  gLastDfCmdMs = millis();
+  dfFlushUart();
   gPendingTrk = 0;
   gAudioTrk = 0;
   gAudioPlayTrk = 0;
@@ -2211,6 +2228,17 @@ void audioHentikan(bool userStop) {
 
 void updateAudioScheduler() {
   const uint32_t nowMs = millis();
+  // Inisialisasi tunda non-blokir setelah DFPlayer selesai mount kartu microSD (1.8 & 2.2 detik pasca boot)
+  if (gDfBootInitStep < 2 && gAudioMode == AUDIO_IDLE) {
+    if (gDfBootInitStep == 0 && nowMs >= 1800UL) {
+      myDFPlayer.outputDevice(DFPLAYER_DEVICE_SD);
+      dfFlushUart();
+      gDfBootInitStep = 1;
+    } else if (gDfBootInitStep == 1 && nowMs >= 2200UL) {
+      audioSetVolume(PrmAudio.vol);
+      gDfBootInitStep = 2;
+    }
+  }
   if (gAudioMode == AUDIO_WARMUP && gPendingTrk > 0) {
     if ((nowMs - gWarmupStartMs) >= gWarmupDelayMs) {
       gAudioMode = gPendingMode;
@@ -2241,6 +2269,7 @@ void updateAudioScheduler() {
             gAudioTrk = gAudioPlayTrk;
             gAudioStartMs = nowMs;
             myDFPlayer.play(gAudioTrk);
+            dfFlushUart();
           } else {
             finished = true;
           }

@@ -239,7 +239,7 @@ static void jalankanPatchSistem(
     kirimJsonError(400, errMsg, errCadangan);
     return;
   }
-  if (updateVol && !belumAktif) myDFPlayer.volume(PrmAudio.vol);
+  if (updateVol && !belumAktif) audioSetVolume(PrmAudio.vol);
   if (shouldRestart) {
     saveLastModeBeforeRestart(gpioSwitch.initialMode());
     beepFeedback(200);
@@ -443,7 +443,7 @@ void handlePostAudio() {
   resetAudioSchedulerTriggers();
   sholatCal();
   saveJwsConfigToLittleFs();
-  myDFPlayer.volume(PrmAudio.vol);
+  audioSetVolume(PrmAudio.vol);
   beepFeedback();
   kirimJsonStr(200, "{\"status\":\"ok\"}");
 }
@@ -468,7 +468,7 @@ void handleSetVolume() {
   if (!bacaBodyJsonDoc(doc)) return;
   int vol = doc["vol"] | 20;
   PrmAudio.vol = constrain(vol, 0, 30);
-  myDFPlayer.volume(PrmAudio.vol);
+  audioSetVolume(PrmAudio.vol);
   EEPROM.put(1100, PrmAudio);
   EEPROM.commit();
   kirimJsonStr(200, "{\"status\":\"ok\"}");

@@ -738,7 +738,15 @@ void setup() {
   if (ACTIVE_PIN.RXD2 != -1 || ACTIVE_PIN.TXD2 != -1) {
     HardwareSerial &dfUart = dfPakaiUart0 ? Serial : Serial2;
     dfUart.begin(9600, SERIAL_8N1, ACTIVE_PIN.RXD2, ACTIVE_PIN.TXD2);
+    audioSetUart(&dfUart);
     delay(350);
+    if (dfPakaiUart0) {
+      // Tutup sisa frame acak 115200 baud dari ROM bootloader ESP32 pada pin TX0 sebelum kirim perintah 9600 baud
+      dfUart.write((uint8_t)0xEF);
+      dfUart.write((uint8_t)0xEF);
+      dfUart.flush();
+      delay(30);
+    }
     const bool pakaiAck = (ACTIVE_PIN.RXD2 != -1);
     bool dfPlayerReady = false;
     if (pakaiAck) {
@@ -756,7 +764,7 @@ void setup() {
       delay(250);
       dfPlayerReady = true;
     }
-    myDFPlayer.volume((uint8_t)constrain((int)PrmAudio.vol, 0, 30));
+    audioSetVolume(PrmAudio.vol);
     (void)dfPlayerReady;
   }
 #if CORE_DEBUG_LEVEL > 0

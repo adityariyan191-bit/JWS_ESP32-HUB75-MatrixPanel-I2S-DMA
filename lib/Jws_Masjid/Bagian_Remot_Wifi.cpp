@@ -105,7 +105,7 @@ void SerialWifi() {
     else if (strcmp(action, "SAVE_AUDIO") == 0) {
         if (tokenCount >= 2) {
             PrmAudio.vol = tokInt(tok[1]);
-            myDFPlayer.volume(PrmAudio.vol);
+            audioSetVolume(PrmAudio.vol);
             resetAudioSchedulerTriggers();
         }
     }
@@ -122,7 +122,7 @@ void SerialWifi() {
     else if (strcmp(action, "VOL") == 0) {
         if (tokenCount >= 2) {
             PrmAudio.vol = tokInt(tok[1]);
-            myDFPlayer.volume(PrmAudio.vol);
+            audioSetVolume(PrmAudio.vol);
         }
     }
     else if (strcmp(action, "PLAY") == 0) {
@@ -236,6 +236,7 @@ void OpenCon() {
   uint16_t eeadd = 0;
   uint8_t eeput = 0;
   bool perluSimpanLittleFs = false;
+  bool perluMuatUlangPrm = false;
   if (CH_Prm[0] == 'Y') {
     const char c1 = CH_Prm[1], c2 = CH_Prm[2];
     const char *arg = CH_Prm + 3;
@@ -278,11 +279,13 @@ void OpenCon() {
     if (eeput == 1) {
       EEPROM.put(eeadd, (float)strtod(arg, nullptr));
       perluSimpanLittleFs = true;
+      perluMuatUlangPrm = true;
     } else if (eeput == 2) {
       EEPROM.put(eeadd, (uint8_t)strtol(arg, nullptr, 10));
       perluSimpanLittleFs = true;
+      perluMuatUlangPrm = true;
     }
-    EEPROM.commit();
+    if (perluMuatUlangPrm) EEPROM.commit();
   }
 
   else if (CH_Prm[0] == 'Z' and CH_Prm[1] == 'D' and CH_Prm[2] == 'T') {
@@ -294,6 +297,7 @@ void OpenCon() {
           p2(CH_Prm + 7), p2(CH_Prm + 5), p2(CH_Prm + 3),
           p2(CH_Prm + 9), p2(CH_Prm + 11), p2(CH_Prm + 13));
       simpanWaktuKeRtc(dtSet);
+      update_All_data();
     }
   } else if (CH_Prm[0] == 'Z' and CH_Prm[1] == 'B' and CH_Prm[2] == 'B') {
     int count = (CH_Prm[3] >= '1' && CH_Prm[3] <= '9') ? (CH_Prm[3] - '0') : 1;
@@ -317,7 +321,9 @@ void OpenCon() {
   } else if (CH_Prm[0] == 'Z' and CH_Prm[1] == 'P' and CH_Prm[2] == 'O') {
     screen_off = !screen_off;
   }
-  SavePrm();
+  if (perluMuatUlangPrm) {
+    SavePrm();
+  }
   if (perluSimpanLittleFs) {
     saveJwsConfigToLittleFs();
   }

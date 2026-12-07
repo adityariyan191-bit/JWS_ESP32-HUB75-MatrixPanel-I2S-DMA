@@ -23,6 +23,9 @@ void setNightModeSchedule(bool enabled, uint8_t startH, uint8_t startM, uint8_t 
 void getNightModeSchedule(bool &enabled, uint8_t &startH, uint8_t &startM, uint8_t &endH, uint8_t &endM);
 bool isNightModeActiveNow();
 float getWaktuSholatEfektif(uint8_t idx);
+class HardwareSerial;
+void audioSetUart(HardwareSerial *uart);
+void audioSetVolume(uint8_t vol);
 void audioMulaiTrack(uint8_t trk, uint8_t modeSumber);
 void audioHentikan(bool userStop = false);
 void updateAudioScheduler();
