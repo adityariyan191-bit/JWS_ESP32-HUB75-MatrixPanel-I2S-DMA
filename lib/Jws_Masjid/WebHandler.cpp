@@ -196,7 +196,7 @@ void handleActivateDevice() {
 }
 
 void handleGetSettings() {
-  DynamicJsonDocument doc(6144);
+  DynamicJsonDocument doc(8192);
   if (doc.capacity() == 0) {
     kirimJsonStr(503, "{\"error\":\"OOM\"}");
     return;
@@ -207,7 +207,7 @@ void handleGetSettings() {
 
 void handlePostSettings() {
   if (!requireActivatedDevice()) return;
-  DynamicJsonDocument doc(6144);
+  DynamicJsonDocument doc(8192);
   if (!bacaBodyJsonDoc(doc)) return;
 
   bool ignoredRestart = false;
@@ -254,7 +254,7 @@ static void jalankanPatchSistem(
 
 void handlePostConfigImport() {
   jalankanPatchSistem(
-      6144, true, "Konfigurasi gagal diterapkan",
+      8192, true, "Konfigurasi gagal diterapkan",
       "{\"status\":\"imported\",\"restart\":false}",
       "{\"status\":\"imported\",\"restart\":true}");
 }
@@ -426,14 +426,14 @@ static void kirimHasilCloud(bool ok, const String &msg) {
 }
 
 void handleGetAudio() {
-  DynamicJsonDocument doc(2048);
+  DynamicJsonDocument doc(3072);
   populateAudioJson(doc.to<JsonObject>());
   kirimJsonDoc(200, doc);
 }
 
 void handlePostAudio() {
   if (!requireActivatedDevice()) return;
-  DynamicJsonDocument doc(2048);
+  DynamicJsonDocument doc(3072);
   if (!bacaBodyJsonDoc(doc)) return;
   applyAudioJson(doc.as<JsonObjectConst>());
 
