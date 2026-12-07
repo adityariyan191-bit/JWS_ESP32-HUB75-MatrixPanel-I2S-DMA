@@ -99,33 +99,33 @@ uint8_t getActivePcbType() {
 bool validasiPinoutJws(const pin_config_t &p, bool ketatBentrok, String &alasanOut) {
   struct ItemPin {
     const char *nama;
-    int pin;
-    bool wajib;
-    bool inputOnlyBoleh;
+    int pin_config_t::*ptr;
+    uint8_t flags; // bit0=wajib, bit1=inputOnlyBoleh
   };
-  const ItemPin daftar[] = {
-      {"R1", p.R1_PIN, true, false},    {"G1", p.G1_PIN, true, false},
-      {"B1", p.B1_PIN, true, false},    {"R2", p.R2_PIN, true, false},
-      {"G2", p.G2_PIN, true, false},    {"B2", p.B2_PIN, true, false},
-      {"A", p.A_PIN, true, false},      {"B", p.B_PIN, true, false},
-      {"C", p.C_PIN, true, false},      {"D", p.D_PIN, false, false},
-      {"E", p.E_PIN, false, false},     {"LAT", p.LAT, true, false},
-      {"OE", p.OE, true, false},        {"CLK", p.CLK, true, false},
-      {"BUZZ", p.BUZZ, false, false},   {"SDA", p.SDA, false, false},
-      {"SCL", p.SCL, false, false},     {"RXD2", p.RXD2, false, true},
-      {"TXD2", p.TXD2, false, false},   {"RELAY", p.RELAY, false, false},
-      {"SWITCH", p.SWITCH_PIN, false, true},
+  static const ItemPin daftar[21] = {
+      {"R1", &pin_config_t::R1_PIN, 1},      {"G1", &pin_config_t::G1_PIN, 1},
+      {"B1", &pin_config_t::B1_PIN, 1},      {"R2", &pin_config_t::R2_PIN, 1},
+      {"G2", &pin_config_t::G2_PIN, 1},      {"B2", &pin_config_t::B2_PIN, 1},
+      {"A", &pin_config_t::A_PIN, 1},        {"B", &pin_config_t::B_PIN, 1},
+      {"C", &pin_config_t::C_PIN, 1},        {"D", &pin_config_t::D_PIN, 0},
+      {"E", &pin_config_t::E_PIN, 0},        {"LAT", &pin_config_t::LAT, 1},
+      {"OE", &pin_config_t::OE, 1},          {"CLK", &pin_config_t::CLK, 1},
+      {"BUZZ", &pin_config_t::BUZZ, 0},      {"SDA", &pin_config_t::SDA, 0},
+      {"SCL", &pin_config_t::SCL, 0},        {"RXD2", &pin_config_t::RXD2, 2},
+      {"TXD2", &pin_config_t::TXD2, 0},      {"RELAY", &pin_config_t::RELAY, 0},
+      {"SWITCH", &pin_config_t::SWITCH_PIN, 2},
   };
   uint64_t terpakaiMask = 0;
   for (const auto &it : daftar) {
-    if (!cekSatuPin(it.nama, it.pin, it.wajib, it.inputOnlyBoleh, alasanOut)) {
+    const int pinVal = p.*(it.ptr);
+    if (!cekSatuPin(it.nama, pinVal, (it.flags & 1) != 0, (it.flags & 2) != 0, alasanOut)) {
       return false;
     }
-    if (ketatBentrok && it.pin >= 0) {
-      uint64_t bit = 1ULL << (uint8_t)it.pin;
+    if (ketatBentrok && pinVal >= 0) {
+      uint64_t bit = 1ULL << (uint8_t)pinVal;
       if (terpakaiMask & bit) {
         char ebuf[48];
-        snprintf(ebuf, sizeof(ebuf), "Bentrok GPIO %d di %s", it.pin, it.nama);
+        snprintf(ebuf, sizeof(ebuf), "Bentrok GPIO %d di %s", pinVal, it.nama);
         alasanOut = ebuf;
         return false;
       }

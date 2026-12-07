@@ -2131,6 +2131,7 @@ void resetAudioSchedulerTriggers() {
 }
 
 static void kirimPlayDfPlayer(uint8_t trk, uint8_t modeSumber) {
+  picuKedipLedDfPlayer();
   if (modeSumber == AUDIO_QORI_JUMAT && ACTIVE_PIN.RXD2 == -1 &&
       PrmAudioExt.jf_loop == 1 && PrmAudioExt.jf_trk_end <= PrmAudioExt.jf_trk) {
     myDFPlayer.loop(trk);
@@ -2268,6 +2269,7 @@ void updateAudioScheduler() {
             }
             gAudioTrk = gAudioPlayTrk;
             gAudioStartMs = nowMs;
+            picuKedipLedDfPlayer();
             myDFPlayer.play(gAudioTrk);
             dfFlushUart();
           } else {

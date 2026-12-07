@@ -456,15 +456,50 @@ static uint8_t hitungKodeKedipLed() {
   return 1;                                         // 1 kedip: RTC normal, lisensi aktif, Mode AP siap
 }
 
+static uint8_t gLedDfKedipSisa = 0;
+
+void picuKedipLedDfPlayer() {
+  if (gLedDiagAktif) gLedDfKedipSisa = 2;
+}
+
 static void updateLedDiagnostik() {
   if (!gLedDiagAktif) return;
   const uint32_t sekarangMs = millis();
-  const uint8_t target = hitungKodeKedipLed();
   static uint8_t targetAktif = 0;
   static uint8_t kedipSelesai = 0;
   static bool nyala = false;
+  static bool modeDfCepat = false;
   static uint32_t batasMs = 0;
 
+  // Prioritaskan kedip 2x cepat (70 ms ON / 70 ms OFF) saat akan memutar trek DFPlayer
+  if (gLedDfKedipSisa > 0 && !modeDfCepat) {
+    modeDfCepat = true;
+    nyala = false;
+    kedipSelesai = 0;
+    digitalWrite(LED_DIAG_PIN, HIGH);
+    batasMs = sekarangMs;
+  }
+  if (modeDfCepat) {
+    if ((int32_t)(sekarangMs - batasMs) < 0) return;
+    if (nyala) {
+      nyala = false;
+      digitalWrite(LED_DIAG_PIN, HIGH);
+      if (gLedDfKedipSisa > 0) gLedDfKedipSisa--;
+      if (gLedDfKedipSisa == 0) {
+        modeDfCepat = false;
+        batasMs = sekarangMs + 450UL;
+      } else {
+        batasMs = sekarangMs + 70UL;
+      }
+    } else {
+      nyala = true;
+      digitalWrite(LED_DIAG_PIN, LOW);
+      batasMs = sekarangMs + 70UL;
+    }
+    return;
+  }
+
+  const uint8_t target = hitungKodeKedipLed();
   if (target != targetAktif) {
     targetAktif = target;
     kedipSelesai = 0;
