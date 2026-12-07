@@ -25,6 +25,7 @@ RtcDS3231<TwoWire> Rtc(Wire);
 #include <EEPROM.h>
 #include <esp_log.h>
 #include <esp_task_wdt.h>
+#include <driver/gpio.h>
 
 static constexpr uint32_t WDT_TIMEOUT_SEC = 30;
 
@@ -773,15 +774,12 @@ void setup() {
   if (ACTIVE_PIN.RXD2 != -1 || ACTIVE_PIN.TXD2 != -1) {
     HardwareSerial &dfUart = dfPakaiUart0 ? Serial : Serial2;
     dfUart.begin(9600, SERIAL_8N1, ACTIVE_PIN.RXD2, ACTIVE_PIN.TXD2);
+    if (ACTIVE_PIN.TXD2 >= 0) {
+      // Kekuatan dorong maksimum 40mA agar sinyal 9600 baud tetap tajam melewati R 1K & jembatan USB mati
+      gpio_set_drive_capability((gpio_num_t)ACTIVE_PIN.TXD2, GPIO_DRIVE_CAP_3);
+    }
     audioSetUart(&dfUart);
     delay(350);
-    if (dfPakaiUart0) {
-      // Tutup sisa frame acak 115200 baud dari ROM bootloader ESP32 pada pin TX0 sebelum kirim perintah 9600 baud
-      dfUart.write((uint8_t)0xEF);
-      dfUart.write((uint8_t)0xEF);
-      dfUart.flush();
-      delay(30);
-    }
     const bool pakaiAck = (ACTIVE_PIN.RXD2 != -1);
     bool dfPlayerReady = false;
     if (pakaiAck) {

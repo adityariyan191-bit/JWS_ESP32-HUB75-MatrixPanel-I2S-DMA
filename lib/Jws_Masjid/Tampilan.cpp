@@ -2229,16 +2229,10 @@ void audioHentikan(bool userStop) {
 
 void updateAudioScheduler() {
   const uint32_t nowMs = millis();
-  // Inisialisasi tunda non-blokir setelah DFPlayer selesai mount kartu microSD (1.8 & 2.2 detik pasca boot)
-  if (gDfBootInitStep < 2 && gAudioMode == AUDIO_IDLE) {
-    if (gDfBootInitStep == 0 && nowMs >= 1800UL) {
-      myDFPlayer.outputDevice(DFPLAYER_DEVICE_SD);
-      dfFlushUart();
-      gDfBootInitStep = 1;
-    } else if (gDfBootInitStep == 1 && nowMs >= 2200UL) {
-      audioSetVolume(PrmAudio.vol);
-      gDfBootInitStep = 2;
-    }
+  // Sinkron volume tunda sekali setelah DFPlayer selesai mount microSD (tanpa outputDevice 0x09 agar klon DFPlayer tidak hang)
+  if (gDfBootInitStep == 0 && gAudioMode == AUDIO_IDLE && nowMs >= 2000UL) {
+    audioSetVolume(PrmAudio.vol);
+    gDfBootInitStep = 2;
   }
   if (gAudioMode == AUDIO_WARMUP && gPendingTrk > 0) {
     if ((nowMs - gWarmupStartMs) >= gWarmupDelayMs) {
