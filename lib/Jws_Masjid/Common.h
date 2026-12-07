@@ -101,7 +101,25 @@ struct AudioExtConfig {
   uint8_t a_beep;         // 0|1 buzzer saat Adzan (bawaan 1)
   uint8_t i_beep;         // 0|1 buzzer saat akhir Iqomah (bawaan 1)
   uint8_t sunnah_beep;    // bit0=Terbit, bit1=Dhuha beep+notifikasi
-  uint8_t res[6];         // Cadangan
+  uint8_t sahur_en;       // 0|1 aktifkan audio/murotal sahur terpisah sebelum Imsak
+  uint8_t sahur_trk;      // Track khusus Murotal/Bangunkan Sahur (1..99, bawaan 1)
+  uint8_t imsak_disp_sec; // Durasi layar notifikasi WAKTU IMSAK (15..240 detik, bawaan 60)
+  uint8_t sahur_flags;    // bit0=Khusus Ramadhan, bit1=Biarkan Sahur selesai di Imsak, bit2=Buzzer saat mulai Sahur
+  uint8_t imsak_pre_min;  // Peringatan menjelang Imsak (0|3|5|10|15 menit sebelum Imsak)
+  uint8_t imsak_pre_trk;  // Track peringatan pra-Imsak (0=hanya beep, 1..99=putar MP3)
+};
+
+static constexpr uint8_t MAX_CUSTOM_ALARMS = 8;
+
+// Satu kartu alarm/jadwal audio kustom yang dapat ditambah, dinamai, diatur hari & durasinya
+struct CustomAlarmItem {
+  char name[28];   // Nama/keperluan alarm (mis. "Tahajud", "Pengajian Ibu-ibu")
+  uint8_t h;       // Jam (0..23)
+  uint8_t m;       // Menit (0..59)
+  uint8_t trk;     // Nomor track MP3 (1..99)
+  uint8_t en;      // 0=nonaktif, 1=aktif
+  uint8_t days;    // Bitmask hari aktif: bit0=Min..bit6=Sab (0x7F = setiap hari)
+  uint8_t dur_min; // 0=putar sampai selesai penuh; 1..180=batas durasi menit opsional
 };
 
 enum JwsAudioState {

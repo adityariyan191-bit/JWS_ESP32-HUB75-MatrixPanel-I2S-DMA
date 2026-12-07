@@ -387,7 +387,99 @@ class PrayerAudioConfig {
   }
 }
 
+/// Satu kartu alarm / jadwal audio kustom yang dapat dinamai, diatur hari aktif, track, & mode putar penuh.
+class JwsCustomAlarm {
+  static const List<String> namaHariSingkat = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+
+  final String name;
+  final int hour;
+  final int minute;
+  final int track;
+  final bool enabled;
+  final int daysMask; // bit0=Min..bit6=Sab (0x7F = setiap hari)
+  final int durationMin; // 0 = putar sampai selesai penuh; 1..180 = batas menit opsional
+
+  const JwsCustomAlarm({
+    required this.name,
+    this.hour = 4,
+    this.minute = 0,
+    this.track = 1,
+    this.enabled = true,
+    this.daysMask = 0x7F,
+    this.durationMin = 0,
+  });
+
+  bool get playUntilFinished => durationMin <= 0;
+
+  JwsCustomAlarm copyWith({
+    String? name,
+    int? hour,
+    int? minute,
+    int? track,
+    bool? enabled,
+    int? daysMask,
+    int? durationMin,
+  }) {
+    return JwsCustomAlarm(
+      name: name ?? this.name,
+      hour: (hour ?? this.hour).clamp(0, 23),
+      minute: (minute ?? this.minute).clamp(0, 59),
+      track: (track ?? this.track).clamp(1, 99),
+      enabled: enabled ?? this.enabled,
+      daysMask: ((daysMask ?? this.daysMask) & 0x7F) == 0 ? 0x7F : ((daysMask ?? this.daysMask) & 0x7F),
+      durationMin: (durationMin ?? this.durationMin).clamp(0, 180),
+    );
+  }
+
+  /// Format ringkas untuk disinkronkan ke ESP32 (`nama|jam|menit|track|aktif|hari|durasi`).
+  String toWireString() {
+    final bersih = name.replaceAll('|', ' ').trim();
+    final safeName = bersih.isEmpty ? 'Alarm' : (bersih.length > 27 ? bersih.substring(0, 27) : bersih);
+    final mask = (daysMask & 0x7F) == 0 ? 0x7F : (daysMask & 0x7F);
+    return '$safeName|${hour.clamp(0, 23)}|${minute.clamp(0, 59)}|${track.clamp(1, 99)}|${enabled ? 1 : 0}|$mask|${durationMin.clamp(0, 180)}';
+  }
+
+  factory JwsCustomAlarm.fromWireString(String raw) {
+    final parts = raw.split('|');
+    final nm = parts.isNotEmpty && parts[0].trim().isNotEmpty ? parts[0].trim() : 'Alarm';
+    final h = (parts.length > 1 ? int.tryParse(parts[1]) : null) ?? 4;
+    final m = (parts.length > 2 ? int.tryParse(parts[2]) : null) ?? 0;
+    final t = (parts.length > 3 ? int.tryParse(parts[3]) : null) ?? 1;
+    final e = (parts.length > 4 ? int.tryParse(parts[4]) : null) ?? 0;
+    final d = (parts.length > 5 ? int.tryParse(parts[5]) : null) ?? 0x7F;
+    final u = (parts.length > 6 ? int.tryParse(parts[6]) : null) ?? 0;
+    return JwsCustomAlarm(
+      name: nm,
+      hour: h.clamp(0, 23),
+      minute: m.clamp(0, 59),
+      track: t.clamp(1, 99),
+      enabled: e != 0,
+      daysMask: (d & 0x7F) == 0 ? 0x7F : (d & 0x7F),
+      durationMin: u.clamp(0, 180),
+    );
+  }
+
+  String get jamLabel =>
+      '${hour.clamp(0, 23).toString().padLeft(2, '0')}:${minute.clamp(0, 59).toString().padLeft(2, '0')}';
+
+  String get durasiLabel => playUntilFinished ? 'Sampai Selesai' : 'Maks $durationMin Mnt';
+
+  String get hariLabel {
+    final m = (daysMask & 0x7F) == 0 ? 0x7F : (daysMask & 0x7F);
+    if (m == 0x7F) return 'Setiap Hari';
+    if (m == 0x3E) return 'Sen–Jum';
+    if (m == 0x41) return 'Akhir Pekan';
+    if (m == 0x20) return 'Khusus Jum\'at';
+    final aktif = <String>[];
+    for (int i = 0; i < 7; i++) {
+      if ((m & (1 << i)) != 0) aktif.add(namaHariSingkat[i]);
+    }
+    return aktif.join(', ');
+  }
+}
+
 class JwsAudioSettings {
+  static const int maxCustomAlarms = 8;
   static const List<String> prayerNames = [
     'Subuh',
     'Dzuhur',
@@ -405,13 +497,20 @@ class JwsAudioSettings {
   final int scM;
   final int scTrk;
   final bool scEn;
+  final List<JwsCustomAlarm> alarms;
   final int volume;
-  // Ekstensi: Imsak, Qori Jumat 2 Mode, Pengaman Relay & DND Malam
+  // Ekstensi: Imsak/Sahur interaktif, Qori Jumat 2 Mode, Pengaman Relay & DND Malam
   final int imsakOffsetMin;
   final bool imsakEn;
   final int imsakTrk;
   final int imsakLeadMin;
   final bool imsakBeep;
+  final bool sahurEn;
+  final int sahurTrk;
+  final int imsakDispSec;
+  final int sahurFlags; // bit0=Khusus Ramadhan, bit1=Biarkan Sahur selesai, bit2=Buzzer Sahur
+  final int imsakPreMin;
+  final int imsakPreTrk;
   final int jfMode; // 0=Mati, 1=Ikuti Jadwal GPS, 2=Paten/Permanen
   final int jfTrk;
   final int jfTrkEnd;
@@ -438,12 +537,22 @@ class JwsAudioSettings {
     this.scM = 0,
     this.scTrk = 1,
     this.scEn = false,
+    this.alarms = const [
+      JwsCustomAlarm(name: 'Alarm Harian', hour: 4, minute: 0, track: 1, enabled: false),
+      JwsCustomAlarm(name: 'Jadwal Audio', hour: 6, minute: 0, track: 1, enabled: false),
+    ],
     this.volume = 20,
     this.imsakOffsetMin = 10,
     this.imsakEn = false,
     this.imsakTrk = 5,
-    this.imsakLeadMin = 0,
+    this.imsakLeadMin = 30,
     this.imsakBeep = true,
+    this.sahurEn = false,
+    this.sahurTrk = 1,
+    this.imsakDispSec = 60,
+    this.sahurFlags = 2,
+    this.imsakPreMin = 0,
+    this.imsakPreTrk = 0,
     this.jfMode = 1,
     this.jfTrk = 1,
     this.jfTrkEnd = 0,
@@ -461,6 +570,10 @@ class JwsAudioSettings {
     this.sunnahBeep = 0,
   });
 
+  bool get sahurRamadhanOnly => (sahurFlags & 1) != 0;
+  bool get sahurLetFinish => (sahurFlags & 2) != 0;
+  bool get sahurBeep => (sahurFlags & 4) != 0;
+
   factory JwsAudioSettings.defaults() => JwsAudioSettings(
         prayers: List.generate(5, (_) => const PrayerAudioConfig()),
       );
@@ -475,12 +588,19 @@ class JwsAudioSettings {
     int? scM,
     int? scTrk,
     bool? scEn,
+    List<JwsCustomAlarm>? alarms,
     int? volume,
     int? imsakOffsetMin,
     bool? imsakEn,
     int? imsakTrk,
     int? imsakLeadMin,
     bool? imsakBeep,
+    bool? sahurEn,
+    int? sahurTrk,
+    int? imsakDispSec,
+    int? sahurFlags,
+    int? imsakPreMin,
+    int? imsakPreTrk,
     int? jfMode,
     int? jfTrk,
     int? jfTrkEnd,
@@ -497,22 +617,51 @@ class JwsAudioSettings {
     bool? iBeep,
     int? sunnahBeep,
   }) {
+    List<JwsCustomAlarm> nextAlarms = alarms ?? List<JwsCustomAlarm>.from(this.alarms);
+    if (alarms == null && (alH != null || alM != null || alTrk != null || alEn != null)) {
+      if (nextAlarms.isEmpty) {
+        nextAlarms = [
+          JwsCustomAlarm(
+            name: 'Alarm Harian',
+            hour: alH ?? this.alH,
+            minute: alM ?? this.alM,
+            track: alTrk ?? this.alTrk,
+            enabled: alEn ?? this.alEn,
+          ),
+        ];
+      } else {
+        nextAlarms[0] = nextAlarms[0].copyWith(hour: alH, minute: alM, track: alTrk, enabled: alEn);
+      }
+    }
+    if (alarms == null && (scH != null || scM != null || scTrk != null || scEn != null)) {
+      while (nextAlarms.length < 2) {
+        nextAlarms.add(const JwsCustomAlarm(name: 'Jadwal Audio', hour: 6, minute: 0, track: 1, enabled: false));
+      }
+      nextAlarms[1] = nextAlarms[1].copyWith(hour: scH, minute: scM, track: scTrk, enabled: scEn);
+    }
     return JwsAudioSettings(
       prayers: prayers ?? this.prayers,
-      alH: alH ?? this.alH,
-      alM: alM ?? this.alM,
-      alTrk: alTrk ?? this.alTrk,
-      alEn: alEn ?? this.alEn,
-      scH: scH ?? this.scH,
-      scM: scM ?? this.scM,
-      scTrk: scTrk ?? this.scTrk,
-      scEn: scEn ?? this.scEn,
+      alH: alH ?? (nextAlarms.isNotEmpty ? nextAlarms[0].hour : this.alH),
+      alM: alM ?? (nextAlarms.isNotEmpty ? nextAlarms[0].minute : this.alM),
+      alTrk: alTrk ?? (nextAlarms.isNotEmpty ? nextAlarms[0].track : this.alTrk),
+      alEn: alEn ?? (nextAlarms.isNotEmpty ? nextAlarms[0].enabled : this.alEn),
+      scH: scH ?? (nextAlarms.length > 1 ? nextAlarms[1].hour : this.scH),
+      scM: scM ?? (nextAlarms.length > 1 ? nextAlarms[1].minute : this.scM),
+      scTrk: scTrk ?? (nextAlarms.length > 1 ? nextAlarms[1].track : this.scTrk),
+      scEn: scEn ?? (nextAlarms.length > 1 ? nextAlarms[1].enabled : this.scEn),
+      alarms: nextAlarms,
       volume: volume ?? this.volume,
       imsakOffsetMin: imsakOffsetMin ?? this.imsakOffsetMin,
       imsakEn: imsakEn ?? this.imsakEn,
       imsakTrk: imsakTrk ?? this.imsakTrk,
       imsakLeadMin: imsakLeadMin ?? this.imsakLeadMin,
       imsakBeep: imsakBeep ?? this.imsakBeep,
+      sahurEn: sahurEn ?? this.sahurEn,
+      sahurTrk: sahurTrk ?? this.sahurTrk,
+      imsakDispSec: imsakDispSec ?? this.imsakDispSec,
+      sahurFlags: sahurFlags ?? this.sahurFlags,
+      imsakPreMin: imsakPreMin ?? this.imsakPreMin,
+      imsakPreTrk: imsakPreTrk ?? this.imsakPreTrk,
       jfMode: jfMode ?? this.jfMode,
       jfTrk: jfTrk ?? this.jfTrk,
       jfTrkEnd: jfTrkEnd ?? this.jfTrkEnd,
@@ -549,22 +698,56 @@ class JwsAudioSettings {
         ),
       );
     }
+    final alH = ((json['al_h'] as num?)?.toInt() ?? 4).clamp(0, 23);
+    final alM = ((json['al_m'] as num?)?.toInt() ?? 0).clamp(0, 59);
+    final alTrk = ((json['al_trk'] as num?)?.toInt() ?? 1).clamp(1, 99);
+    final alEn = ((json['al_en'] as num?)?.toInt() ?? 0) == 1;
+    final scH = ((json['sc_h'] as num?)?.toInt() ?? 6).clamp(0, 23);
+    final scM = ((json['sc_m'] as num?)?.toInt() ?? 0).clamp(0, 59);
+    final scTrk = ((json['sc_trk'] as num?)?.toInt() ?? 1).clamp(1, 99);
+    final scEn = ((json['sc_en'] as num?)?.toInt() ?? 0) == 1;
+
+    final alarms = <JwsCustomAlarm>[];
+    if (json.containsKey('al_cnt')) {
+      final cnt = ((json['al_cnt'] as num?)?.toInt() ?? 0).clamp(0, maxCustomAlarms);
+      for (int i = 0; i < cnt; i++) {
+        final raw = json['al$i']?.toString() ?? '';
+        if (raw.isNotEmpty) {
+          alarms.add(JwsCustomAlarm.fromWireString(raw));
+        }
+      }
+    } else {
+      alarms.add(JwsCustomAlarm(name: 'Alarm Harian', hour: alH, minute: alM, track: alTrk, enabled: alEn));
+      alarms.add(JwsCustomAlarm(name: 'Jadwal Audio', hour: scH, minute: scM, track: scTrk, enabled: scEn));
+    }
+
+    final imsakLead = ((json['imsak_lead'] as num?)?.toInt() ?? 0).clamp(0, 60);
+    final imsakTrk = ((json['imsak_trk'] as num?)?.toInt() ?? 5).clamp(1, 99);
+    final hasSahurEn = json.containsKey('sahur_en');
+
     return JwsAudioSettings(
       prayers: list,
-      alH: ((json['al_h'] as num?)?.toInt() ?? 4).clamp(0, 23),
-      alM: ((json['al_m'] as num?)?.toInt() ?? 0).clamp(0, 59),
-      alTrk: ((json['al_trk'] as num?)?.toInt() ?? 1).clamp(1, 99),
-      alEn: ((json['al_en'] as num?)?.toInt() ?? 0) == 1,
-      scH: ((json['sc_h'] as num?)?.toInt() ?? 6).clamp(0, 23),
-      scM: ((json['sc_m'] as num?)?.toInt() ?? 0).clamp(0, 59),
-      scTrk: ((json['sc_trk'] as num?)?.toInt() ?? 1).clamp(1, 99),
-      scEn: ((json['sc_en'] as num?)?.toInt() ?? 0) == 1,
+      alH: alarms.isNotEmpty ? alarms[0].hour : alH,
+      alM: alarms.isNotEmpty ? alarms[0].minute : alM,
+      alTrk: alarms.isNotEmpty ? alarms[0].track : alTrk,
+      alEn: alarms.isNotEmpty ? alarms[0].enabled : alEn,
+      scH: alarms.length > 1 ? alarms[1].hour : scH,
+      scM: alarms.length > 1 ? alarms[1].minute : scM,
+      scTrk: alarms.length > 1 ? alarms[1].track : scTrk,
+      scEn: alarms.length > 1 ? alarms[1].enabled : scEn,
+      alarms: alarms,
       volume: ((json['audio_vol'] as num?)?.toInt() ?? 20).clamp(0, 30),
       imsakOffsetMin: ((json['imsak_off'] as num?)?.toInt() ?? 10).clamp(5, 30),
       imsakEn: ((json['imsak_en'] as num?)?.toInt() ?? 0) == 1,
-      imsakTrk: ((json['imsak_trk'] as num?)?.toInt() ?? 5).clamp(1, 99),
-      imsakLeadMin: ((json['imsak_lead'] as num?)?.toInt() ?? 0).clamp(0, 60),
+      imsakTrk: imsakTrk,
+      imsakLeadMin: imsakLead,
       imsakBeep: ((json['imsak_beep'] as num?)?.toInt() ?? 1) == 1,
+      sahurEn: hasSahurEn ? ((json['sahur_en'] as num?)?.toInt() ?? 0) == 1 : imsakLead > 0,
+      sahurTrk: ((json['sahur_trk'] as num?)?.toInt() ?? imsakTrk).clamp(1, 99),
+      imsakDispSec: ((json['imsak_disp_sec'] as num?)?.toInt() ?? 60).clamp(15, 240),
+      sahurFlags: ((json['sahur_flags'] as num?)?.toInt() ?? 2).clamp(0, 7),
+      imsakPreMin: ((json['imsak_pre_min'] as num?)?.toInt() ?? 0).clamp(0, 15),
+      imsakPreTrk: ((json['imsak_pre_trk'] as num?)?.toInt() ?? 0).clamp(0, 99),
       jfMode: ((json['jf_mode'] as num?)?.toInt() ?? 1).clamp(0, 2),
       jfTrk: ((json['jf_trk'] as num?)?.toInt() ?? 1).clamp(1, 99),
       jfTrkEnd: ((json['jf_trk_end'] as num?)?.toInt() ?? 0).clamp(0, 99),
@@ -584,21 +767,29 @@ class JwsAudioSettings {
   }
 
   Map<String, dynamic> toJson() {
+    final bounded = alarms.take(maxCustomAlarms).toList();
     final map = <String, dynamic>{
-      'al_h': alH,
-      'al_m': alM,
-      'al_trk': alTrk,
-      'al_en': alEn ? 1 : 0,
-      'sc_h': scH,
-      'sc_m': scM,
-      'sc_trk': scTrk,
-      'sc_en': scEn ? 1 : 0,
+      'al_h': bounded.isNotEmpty ? bounded[0].hour : alH,
+      'al_m': bounded.isNotEmpty ? bounded[0].minute : alM,
+      'al_trk': bounded.isNotEmpty ? bounded[0].track : alTrk,
+      'al_en': (bounded.isNotEmpty ? bounded[0].enabled : alEn) ? 1 : 0,
+      'sc_h': bounded.length > 1 ? bounded[1].hour : scH,
+      'sc_m': bounded.length > 1 ? bounded[1].minute : scM,
+      'sc_trk': bounded.length > 1 ? bounded[1].track : scTrk,
+      'sc_en': (bounded.length > 1 ? bounded[1].enabled : scEn) ? 1 : 0,
+      'al_cnt': bounded.length,
       'audio_vol': volume,
       'imsak_off': imsakOffsetMin,
       'imsak_en': imsakEn ? 1 : 0,
       'imsak_trk': imsakTrk,
       'imsak_lead': imsakLeadMin,
       'imsak_beep': imsakBeep ? 1 : 0,
+      'sahur_en': sahurEn ? 1 : 0,
+      'sahur_trk': sahurTrk,
+      'imsak_disp_sec': imsakDispSec,
+      'sahur_flags': sahurFlags,
+      'imsak_pre_min': imsakPreMin,
+      'imsak_pre_trk': imsakPreTrk,
       'jf_mode': jfMode,
       'jf_trk': jfTrk,
       'jf_trk_end': jfTrkEnd,
@@ -615,6 +806,9 @@ class JwsAudioSettings {
       'i_beep': iBeep ? 1 : 0,
       'sunnah_beep': sunnahBeep,
     };
+    for (int i = 0; i < bounded.length; i++) {
+      map['al$i'] = bounded[i].toWireString();
+    }
     for (int i = 0; i < 5 && i < prayers.length; i++) {
       final p = prayers[i];
       map['q${i}_trk'] = p.qTrk;

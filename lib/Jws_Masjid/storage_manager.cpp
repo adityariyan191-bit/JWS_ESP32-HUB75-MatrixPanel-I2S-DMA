@@ -26,6 +26,9 @@ static const char *kSysNs = "sys_state";
 static const char *kCloudNs = "cloud_cfg";
 static const char *kHwNs = "hw_cfg";
 static const char *kJumatNs = "jws_jumat";
+static const char *kAlarmNs = "jws_alarms";
+CustomAlarmItem gCustomAlarms[MAX_CUSTOM_ALARMS];
+uint8_t gCustomAlarmCount = 0;
 static const char *const kJumatPasaranKeys[5] = {
     "jumat_legi", "jumat_pahing", "jumat_pon", "jumat_wage", "jumat_kliwon"};
 static char gJumatPasaran[5][140] = {{0}};
@@ -354,7 +357,7 @@ struct ExtAudioField {
   uint8_t maxVal;
 };
 
-static const ExtAudioField kExtAudioFields[20] = {
+static const ExtAudioField kExtAudioFields[26] = {
     {"imsak_off", &AudioExtConfig::imsak_off, 5, 30},
     {"imsak_en", &AudioExtConfig::imsak_en, 0, 1},
     {"imsak_trk", &AudioExtConfig::imsak_trk, 1, 99},
@@ -375,6 +378,12 @@ static const ExtAudioField kExtAudioFields[20] = {
     {"a_beep", &AudioExtConfig::a_beep, 0, 1},
     {"i_beep", &AudioExtConfig::i_beep, 0, 1},
     {"sunnah_beep", &AudioExtConfig::sunnah_beep, 0, 3},
+    {"sahur_en", &AudioExtConfig::sahur_en, 0, 1},
+    {"sahur_trk", &AudioExtConfig::sahur_trk, 1, 99},
+    {"imsak_disp_sec", &AudioExtConfig::imsak_disp_sec, 15, 240},
+    {"sahur_flags", &AudioExtConfig::sahur_flags, 0, 7},
+    {"imsak_pre_min", &AudioExtConfig::imsak_pre_min, 0, 15},
+    {"imsak_pre_trk", &AudioExtConfig::imsak_pre_trk, 0, 99},
 };
 
 void setDefaultAudioExt() {
@@ -387,6 +396,9 @@ void setDefaultAudioExt() {
   PrmAudioExt.imsak_off = 10;
   PrmAudioExt.imsak_trk = 5;
   PrmAudioExt.imsak_beep = 1;
+  PrmAudioExt.sahur_trk = 1;
+  PrmAudioExt.imsak_disp_sec = 60;
+  PrmAudioExt.sahur_flags = 2; // Biarkan audio sahur selesai alami bila imsak_en mati
   PrmAudioExt.jf_mode = 1;
   PrmAudioExt.jf_trk = 1;
   PrmAudioExt.jf_lead = 60;
@@ -400,6 +412,80 @@ void setDefaultAudioExt() {
   PrmAudioExt.a_beep = 1;
   PrmAudioExt.i_beep = 1;
 }
+
+static void normalisasiExtSahur() {
+  if (PrmAudioExt.sahur_trk == 0 || PrmAudioExt.sahur_trk > 99) {
+    PrmAudioExt.sahur_trk = (PrmAudioExt.imsak_trk > 0) ? PrmAudioExt.imsak_trk : 1;
+    if (PrmAudioExt.imsak_lead > 0) PrmAudioExt.sahur_en = 1;
+  }
+  if (PrmAudioExt.imsak_disp_sec < 15 || PrmAudioExt.imsak_disp_sec > 240) {
+    PrmAudioExt.imsak_disp_sec = 60;
+  }
+  if (PrmAudioExt.imsak_pre_min > 15) PrmAudioExt.imsak_pre_min = 0;
+  if (PrmAudioExt.imsak_pre_trk > 99) PrmAudioExt.imsak_pre_trk = 0;
+}
+
+static void sanitasiAlarmItem(CustomAlarmItem &dst) {
+  dst.name[sizeof(dst.name) - 1] = '\0';
+  if (dst.h > 23) dst.h = 0;
+  if (dst.m > 59) dst.m = 0;
+  if (dst.trk == 0 || dst.trk > 99) dst.trk = 1;
+  dst.en = (dst.en != 0) ? 1 : 0;
+  dst.days &= 0x7F;
+  if (dst.days == 0) dst.days = 0x7F;
+  if (dst.dur_min > 180) dst.dur_min = 0;
+}
+
+static void isiAlarmBawaanDariLegacy() {
+  memset(gCustomAlarms, 0, sizeof(gCustomAlarms));
+  gCustomAlarmCount = 2;
+  const uint8_t hh[2] = {PrmAudio.al_h, PrmAudio.sc_h};
+  const uint8_t mm[2] = {PrmAudio.al_m, PrmAudio.sc_m};
+  const uint8_t tt[2] = {PrmAudio.al_trk, PrmAudio.sc_trk};
+  const uint8_t ee[2] = {PrmAudio.al_en, PrmAudio.sc_en};
+  static const char *const kNm[2] = {"Alarm Harian", "Jadwal Audio"};
+  for (uint8_t i = 0; i < 2; i++) {
+    strcpy(gCustomAlarms[i].name, kNm[i]);
+    gCustomAlarms[i].h = (hh[i] <= 23) ? hh[i] : (i == 0 ? 4 : 6);
+    gCustomAlarms[i].m = mm[i];
+    gCustomAlarms[i].trk = tt[i];
+    gCustomAlarms[i].en = ee[i];
+    gCustomAlarms[i].days = 0x7F;
+    sanitasiAlarmItem(gCustomAlarms[i]);
+  }
+}
+
+static void sinkronAlarmNvs(bool simpan) {
+  Preferences prefs;
+  if (!prefs.begin(kAlarmNs, !simpan)) {
+    if (!simpan) isiAlarmBawaanDariLegacy();
+    return;
+  }
+  if (simpan) {
+    prefs.putUChar("cnt", gCustomAlarmCount);
+    if (gCustomAlarmCount > 0) {
+      prefs.putBytes("list", gCustomAlarms, (size_t)gCustomAlarmCount * sizeof(CustomAlarmItem));
+    }
+  } else {
+    uint8_t cnt = prefs.getUChar("cnt", 0xFF);
+    bool ok = false;
+    if (cnt <= MAX_CUSTOM_ALARMS) {
+      memset(gCustomAlarms, 0, sizeof(gCustomAlarms));
+      const size_t need = (size_t)cnt * sizeof(CustomAlarmItem);
+      if (cnt == 0 || prefs.getBytesLength("list") == need) {
+        if (cnt > 0) prefs.getBytes("list", gCustomAlarms, need);
+        gCustomAlarmCount = cnt;
+        for (uint8_t i = 0; i < cnt; i++) sanitasiAlarmItem(gCustomAlarms[i]);
+        ok = true;
+      }
+    }
+    if (!ok) isiAlarmBawaanDariLegacy();
+  }
+  prefs.end();
+}
+
+void saveCustomAlarms() { sinkronAlarmNvs(true); }
+void loadCustomAlarms() { sinkronAlarmNvs(false); }
 
 void saveAudioExtToEeprom(bool commitNow) {
   PrmAudioExt.ver = 1;
@@ -419,7 +505,9 @@ void loadAudioExtFromEeprom() {
       PrmAudioExt.jf_mode > 2 || PrmAudioExt.jf_lead == 0 || PrmAudioExt.jf_lead > 120) {
     setDefaultAudioExt();
     saveAudioExtToEeprom(true);
+    return;
   }
+  normalisasiExtSahur();
 }
 
 static const char *const kTemaWarnaKeys[JUMLAH_WARNA_TEMA] = {
@@ -491,6 +579,16 @@ void populateAudioJson(JsonObject obj) {
   for (const auto &ef : kExtAudioFields) {
     obj[ef.key] = PrmAudioExt.*(ef.ptr);
   }
+  obj["al_cnt"] = gCustomAlarmCount;
+  char ak[4] = {'a', 'l', '0', '\0'};
+  char abuf[56];
+  for (uint8_t i = 0; i < gCustomAlarmCount; i++) {
+    const CustomAlarmItem &al = gCustomAlarms[i];
+    ak[2] = (char)('0' + i);
+    snprintf(abuf, sizeof(abuf), "%s|%u|%u|%u|%u|%u|%u",
+             al.name, al.h, al.m, al.trk, al.en, al.days, al.dur_min);
+    obj[ak] = abuf;
+  }
 }
 
 void applyAudioJson(JsonObjectConst obj) {
@@ -520,6 +618,45 @@ void applyAudioJson(JsonObjectConst obj) {
     if (!vef.isNull()) {
       PrmAudioExt.*(ef.ptr) = (uint8_t)constrain(vef.as<int>(), (int)ef.minVal, (int)ef.maxVal);
     }
+  }
+  normalisasiExtSahur();
+
+  JsonVariantConst vCnt = obj["al_cnt"];
+  if (!vCnt.isNull()) {
+    memset(gCustomAlarms, 0, sizeof(gCustomAlarms));
+    const uint8_t reqCnt = (uint8_t)constrain(vCnt.as<int>(), 0, (int)MAX_CUSTOM_ALARMS);
+    uint8_t idx = 0;
+    char ak[4] = {'a', 'l', '0', '\0'};
+    for (uint8_t i = 0; i < reqCnt; i++) {
+      ak[2] = (char)('0' + i);
+      const char *p = obj[ak] | "";
+      if (!p[0]) continue;
+      CustomAlarmItem &dst = gCustomAlarms[idx];
+      const char *sep = strchr(p, '|');
+      size_t nLen = sep ? (size_t)(sep - p) : strlen(p);
+      if (nLen >= sizeof(dst.name)) nLen = sizeof(dst.name) - 1;
+      memcpy(dst.name, p, nLen);
+      dst.name[nLen] = '\0';
+      int vals[6] = {4, 0, 1, 0, 127, 0};
+      for (int vi = 0; vi < 6 && sep; vi++) {
+        p = sep + 1;
+        vals[vi] = atoi(p);
+        sep = strchr(p, '|');
+      }
+      dst.h = (uint8_t)vals[0];
+      dst.m = (uint8_t)vals[1];
+      dst.trk = (uint8_t)vals[2];
+      dst.en = (uint8_t)vals[3];
+      dst.days = (uint8_t)vals[4];
+      dst.dur_min = (uint8_t)vals[5];
+      sanitasiAlarmItem(dst);
+      idx++;
+    }
+    gCustomAlarmCount = idx;
+    PrmAudio.al_en = (idx >= 1) ? gCustomAlarms[0].en : 0;
+    if (idx >= 1) { PrmAudio.al_h = gCustomAlarms[0].h; PrmAudio.al_m = gCustomAlarms[0].m; PrmAudio.al_trk = gCustomAlarms[0].trk; }
+    PrmAudio.sc_en = (idx >= 2) ? gCustomAlarms[1].en : 0;
+    if (idx >= 2) { PrmAudio.sc_h = gCustomAlarms[1].h; PrmAudio.sc_m = gCustomAlarms[1].m; PrmAudio.sc_trk = gCustomAlarms[1].trk; }
   }
 }
 
@@ -1340,6 +1477,7 @@ bool applyJsonSettingsPatch(
     applyAudioJson(objAudio);
     EEPROM.put(1100, PrmAudio);
     saveAudioExtToEeprom(false);
+    if (persist) saveCustomAlarms();
     sholatCal();
   }
   JsonObjectConst objTema = doc["tema_warna"];
@@ -1500,26 +1638,20 @@ bool loadJwsConfig() {
     EEPROM.commit();
   }
   SavePrm();
-  // Migrasikan bawaan lama ("Ayo Jumatan" / "Ayo Sholat") & pulihkan /jws_config.json jika rusak
+  // Migrasikan bawaan lama ("Ayo Jumatan" / "Ayo Sholat") & isi slot kosong
   bool perluSimpanLittleFs = false;
-  String curJumat = bacaEEPROMString(710, 69);
-  curJumat.trim();
-  if (curJumat.length() == 0 || curJumat.equalsIgnoreCase("Ayo Jumatan")) {
-    writeEepromFixedString(710, 70, "Khatib : USTADZ | Imam : USTADZ");
-    perluSimpanLittleFs = true;
-  }
-  // Isi teks bawaan laporan kas bila slot EEPROM 1520 masih kosong
-  String curKas = bacaEEPROMString(1520, 139);
-  curKas.trim();
-  if (curKas.length() == 0) {
-    writeEepromFixedString(1520, 140, "Saldo : Rp 0 | Masuk : Rp 0");
-    perluSimpanLittleFs = true;
-  }
-  String curSholat = bacaEEPROMString(630, 69);
-  curSholat.trim();
-  if (curSholat.length() == 0 || curSholat.equalsIgnoreCase("Ayo Sholat")) {
-    writeEepromFixedString(630, 70, "LURUS DAN RAPATKAN SHAF");
-    perluSimpanLittleFs = true;
+  static const struct { uint16_t addr; uint8_t len; const char *lama; const char *baru; } kMig[3] = {
+      {710, 70, "Ayo Jumatan", "Khatib : USTADZ | Imam : USTADZ"},
+      {1520, 140, "", "Saldo : Rp 0 | Masuk : Rp 0"},
+      {630, 70, "Ayo Sholat", "LURUS DAN RAPATKAN SHAF"},
+  };
+  for (const auto &m : kMig) {
+    String cur = bacaEEPROMString(m.addr, m.len - 1);
+    cur.trim();
+    if (cur.length() == 0 || (m.lama[0] && cur.equalsIgnoreCase(m.lama))) {
+      writeEepromFixedString(m.addr, m.len, m.baru);
+      perluSimpanLittleFs = true;
+    }
   }
   const float jLat = doc["latitude"] | NAN;
   const float jLon = doc["longitude"] | NAN;

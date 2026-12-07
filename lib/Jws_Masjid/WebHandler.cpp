@@ -426,20 +426,21 @@ static void kirimHasilCloud(bool ok, const String &msg) {
 }
 
 void handleGetAudio() {
-  DynamicJsonDocument doc(3072);
+  DynamicJsonDocument doc(3584);
   populateAudioJson(doc.to<JsonObject>());
   kirimJsonDoc(200, doc);
 }
 
 void handlePostAudio() {
   if (!requireActivatedDevice()) return;
-  DynamicJsonDocument doc(3072);
+  DynamicJsonDocument doc(3584);
   if (!bacaBodyJsonDoc(doc)) return;
   applyAudioJson(doc.as<JsonObjectConst>());
 
   EEPROM.put(1100, PrmAudio);
   saveAudioExtToEeprom(false);
   EEPROM.commit();
+  saveCustomAlarms();
   resetAudioSchedulerTriggers();
   sholatCal();
   saveJwsConfigToLittleFs();

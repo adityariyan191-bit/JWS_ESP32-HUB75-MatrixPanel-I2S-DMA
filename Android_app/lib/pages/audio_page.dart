@@ -35,7 +35,8 @@ class AudioPage extends StatelessWidget {
           2 => 'Paten ${_fmtJam(audio.jfStopHour, audio.jfStopMinute)}',
           _ => 'Nonaktif',
         };
-        final alarmAktif = audio.alEn || audio.scEn;
+        final alarmAktifCount = audio.alarms.where((a) => a.enabled).length;
+        final imsakAktif = audio.imsakEn || audio.sahurEn || audio.imsakPreMin > 0;
 
         return ListView(
           padding: const EdgeInsets.all(16),
@@ -129,11 +130,11 @@ class AudioPage extends StatelessWidget {
                       MenuIkonItem(
                         ikon: Icons.nights_stay_rounded,
                         judul: 'Imsak & Sahur',
-                        subjudul: 'Offset sebelum Subuh & pengingat audio sahur',
-                        lencana: audio.imsakEn
-                            ? 'Aktif (${audio.imsakOffsetMin} mnt)'
+                        subjudul: 'Timeline sahur, pra-imsak, mode Ramadhan & buzzer',
+                        lencana: imsakAktif
+                            ? '${audio.sahurRamadhanOnly ? "Ramadhan • " : ""}${audio.imsakOffsetMin} mnt'
                             : '${audio.imsakOffsetMin} mnt sblm Subuh',
-                        warnaAksen: audio.imsakEn ? status.success : status.info,
+                        warnaAksen: imsakAktif ? status.success : status.info,
                         onTap: () => bukaSubHalaman(
                           context,
                           judul: 'Audio Imsak & Sahur',
@@ -155,9 +156,11 @@ class AudioPage extends StatelessWidget {
                       MenuIkonItem(
                         ikon: Icons.alarm_rounded,
                         judul: 'Alarm & Jadwal',
-                        subjudul: 'Alarm harian & pengumuman terjadwal rutin',
-                        lencana: alarmAktif ? 'Aktif' : 'Nonaktif',
-                        warnaAksen: alarmAktif ? status.success : status.textMuted,
+                        subjudul: 'Tambah, namai, generate & putar penuh hingga selesai',
+                        lencana: alarmAktifCount > 0
+                            ? '$alarmAktifCount/${audio.alarms.length} aktif'
+                            : '${audio.alarms.length} kartu',
+                        warnaAksen: alarmAktifCount > 0 ? status.success : status.textMuted,
                         onTap: () => bukaSubHalaman(
                           context,
                           judul: 'Alarm & Jadwal Audio',

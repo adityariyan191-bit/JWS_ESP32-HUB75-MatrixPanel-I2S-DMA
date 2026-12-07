@@ -42,6 +42,10 @@ bool saveHardwareConfig(uint8_t pcb, const pin_config_t &pins, bool setAsDefault
 void setDefaultAudioExt();
 void loadAudioExtFromEeprom();
 void saveAudioExtToEeprom(bool commitNow = true);
+extern CustomAlarmItem gCustomAlarms[MAX_CUSTOM_ALARMS];
+extern uint8_t gCustomAlarmCount;
+void loadCustomAlarms();
+void saveCustomAlarms();
 void populateAudioJson(JsonObject obj);
 void applyAudioJson(JsonObjectConst obj);
 void loadTemaWarnaFromEeprom();

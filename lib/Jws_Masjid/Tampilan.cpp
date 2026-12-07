@@ -663,7 +663,7 @@ static const char *teksJamUntukIdx(uint8_t idx) {
 static const uint8_t kJadwalRingkas[6] = {1, 4, 5, 6, 7, 0};
 
 // Mode 0: Kaligrafi Hijau Kiri-Kanan + Jam Merah + Kolom Jadwal Sorot (4-6 karakter) + Progres Bar
-__attribute__((noinline)) static void gambarModeKaligrafiJadwal(uint16_t W, uint16_t H) {
+static void gambarModeKaligrafiJadwal(uint16_t W, uint16_t H) {
   const int16_t margin = lebarMarginMode(W, 0);
   const bool panel128 = (W >= 120 && W < 180);
   const uint16_t zonaAtasH = (H >= 48) ? (H - 14) : 16;
@@ -736,7 +736,7 @@ static uint16_t warnaInfoBerikutnya(bool tampilJam, bool segera) {
 }
 
 // Mode 1: Kaligrafi Bingkai Emas 32x32 + Jam Merah + Countdown Sholat + Progres Bar
-__attribute__((noinline)) static void gambarModeJamCountdown(uint16_t W, uint16_t H) {
+static void gambarModeJamCountdown(uint16_t W, uint16_t H) {
   const int16_t margin = lebarMarginMode(W, 1);
   const bool panel128 = (W >= 120 && W < 180);
   const uint16_t zonaAtasH = (H >= 48) ? (H - 14) : 17;
@@ -784,7 +784,7 @@ __attribute__((noinline)) static void gambarModeJamCountdown(uint16_t W, uint16_
   gambarGarisProgres(sx - 1, zonaAtasH, (int16_t)W - margin - (sx - 1), sisaDet);
 }
 
-__attribute__((noinline)) static void gambarModeMultiJadwal(uint16_t W, uint16_t H) {
+static void gambarModeMultiJadwal(uint16_t W, uint16_t H) {
   const int16_t margin = 0; // Mode 2 selalu layar penuh tanpa kaligrafi sisi
   const int16_t cw = (int16_t)W - 2 * margin;
   uint16_t batasBawah = (H >= 48) ? (H - 12) : ((W >= 120) ? 24 : 19);
@@ -1042,7 +1042,7 @@ static void hitungJumatBerikutnya(uint8_t &outSisaHari, uint8_t &outPasaranIdx) 
 }
 
 // Mode 3: Kufi Biru-Putih + Info Jum'at Mendatang (Pasaran) + Petugas Terstruktur
-__attribute__((noinline)) static void gambarModeMasjidKalender(uint16_t W, uint16_t H) {
+static void gambarModeMasjidKalender(uint16_t W, uint16_t H) {
   const int16_t margin = lebarMarginMode(W, 3);
   const int16_t cw = (int16_t)W - 2 * margin;
   uint8_t sisaHari = 0, pJumat = 0;
@@ -1264,7 +1264,7 @@ static void gambarJamBesarPenuh(uint16_t W, uint16_t H, bool denganDetik = false
 }
 
 // Mode 6 (bagian 2): Info sholat/countdown (4-6 huruf penuh) di sebelah kanan jam 7-segmen + progres
-__attribute__((noinline)) static void gambarModeJamBesarInfoTop(uint16_t W, uint16_t H) {
+static void gambarModeJamBesarInfoTop(uint16_t W, uint16_t H) {
   const int16_t margin = 0; // Mode 6 selalu layar penuh tanpa kaligrafi sisi
   const int16_t rx = margin + lebarMaskJamBesar(W, H);
   const int16_t rw = (int16_t)W - margin - rx;
@@ -1334,7 +1334,7 @@ __attribute__((noinline)) static void gambarModeJamBesarInfoTop(uint16_t W, uint
 }
 
 // Mode 8: Jam merah 7-segmen + Kalender Hari/Pasaran/Masehi/Jum'at/Hijriah + Progres Bar
-__attribute__((noinline)) static void gambarModeKalenderHijriahJawa(uint16_t W, uint16_t H) {
+static void gambarModeKalenderHijriahJawa(uint16_t W, uint16_t H) {
   const int16_t margin = 0; // Mode 8 selalu layar penuh tanpa kaligrafi sisi
   const bool denganDetik = (W >= 192 && H >= 30 && H < 48);
   const int16_t rx = margin + lebarMaskJamBesar(W, H, denganDetik);
@@ -2013,7 +2013,10 @@ void drawImsak(int DrawAdd) {
   char jamBuf[8];
   snprintf(jamBuf, sizeof(jamBuf), "%02u:%02u", now.Hour() % 100, now.Minute() % 100);
   gambarLayarEventMuadzin(jamBuf, "WAKTU IMSAK", SISI_ORGANIK_HIJAU, (ct % 2) == 0, KUNING);
-  if (ct >= 60) {
+  const uint16_t durDisp = (PrmAudioExt.imsak_disp_sec >= 15 && PrmAudioExt.imsak_disp_sec <= 240)
+                               ? PrmAudioExt.imsak_disp_sec
+                               : 60U;
+  if (ct >= durDisp) {
     ct = 0;
     dwDone(DrawAdd);
   }
@@ -2089,10 +2092,11 @@ static uint32_t gWarmupStartMs = 0;
 static uint32_t gWarmupDelayMs = 0;
 static uint32_t gLastDfCmdMs = 0;
 static uint32_t gAudioStartMs = 0;
+static uint32_t gAudioDurLimitMs = 0; // 0 = putar penuh sampai MP3 selesai sendiri
+static uint32_t gPendingDurLimitMs = 0;
 static uint8_t gJfManualStopDay = 255;
 static uint32_t gLastPraDayKey = 0xFFFFFFFFUL;
-static uint32_t gLastAlDayKey = 0xFFFFFFFFUL;
-static uint32_t gLastScDayKey = 0xFFFFFFFFUL;
+static uint32_t gLastAlarmDayKey[MAX_CUSTOM_ALARMS];
 static uint32_t gLastAzzanDayKey = 0xFFFFFFFFUL;
 static HardwareSerial *gDfUart = nullptr;
 static uint8_t gDfBootInitStep = 0; // 0=tunggu 1.8 dtk (SD), 1=tunggu 2.2 dtk (vol), 2=selesai
@@ -2123,8 +2127,7 @@ void resetJumatManualStop() {
 
 void resetAudioSchedulerTriggers() {
   gLastPraDayKey = 0xFFFFFFFFUL;
-  gLastAlDayKey = 0xFFFFFFFFUL;
-  gLastScDayKey = 0xFFFFFFFFUL;
+  for (uint8_t i = 0; i < MAX_CUSTOM_ALARMS; i++) gLastAlarmDayKey[i] = 0xFFFFFFFFUL;
   gLastAzzanDayKey = 0xFFFFFFFFUL;
   gJfManualStopDay = 255;
   gPendingIqomahPIdx = -1;
@@ -2182,7 +2185,7 @@ static void hitungJendelaQoriJumat(uint16_t &startMin, uint16_t &endMin) {
   startMin = (endMin > lead) ? (endMin - lead) : 0;
 }
 
-void audioMulaiTrack(uint8_t trk, uint8_t modeSumber) {
+void audioMulaiTrack(uint8_t trk, uint8_t modeSumber, uint32_t durLimitMs) {
   if (trk == 0) return;
   const uint32_t nowMs = millis();
   gAudioPlayTrk = trk;
@@ -2202,6 +2205,7 @@ void audioMulaiTrack(uint8_t trk, uint8_t modeSumber) {
   if (waitMs > 0) {
     gPendingTrk = trk;
     gPendingMode = modeSumber;
+    gPendingDurLimitMs = durLimitMs;
     gAudioMode = AUDIO_WARMUP;
     gWarmupStartMs = nowMs;
     gWarmupDelayMs = waitMs;
@@ -2209,6 +2213,8 @@ void audioMulaiTrack(uint8_t trk, uint8_t modeSumber) {
   }
   if (!gRelayOn) setRelayOutput(true);
   gPendingTrk = 0;
+  gPendingDurLimitMs = 0;
+  gAudioDurLimitMs = durLimitMs;
   gAudioMode = modeSumber;
   gAudioTrk = trk;
   kirimPlayDfPlayer(trk, modeSumber);
@@ -2218,6 +2224,8 @@ void audioHentikan(bool userStop) {
   myDFPlayer.stop();
   dfFlushUart();
   gPendingTrk = 0;
+  gPendingDurLimitMs = 0;
+  gAudioDurLimitMs = 0;
   gAudioTrk = 0;
   gAudioPlayTrk = 0;
   gAudioMode = AUDIO_IDLE;
@@ -2238,7 +2246,9 @@ void updateAudioScheduler() {
     if ((nowMs - gWarmupStartMs) >= gWarmupDelayMs) {
       gAudioMode = gPendingMode;
       gAudioTrk = gPendingTrk;
+      gAudioDurLimitMs = gPendingDurLimitMs;
       gPendingTrk = 0;
+      gPendingDurLimitMs = 0;
       gAudioStartMs = nowMs;
       kirimPlayDfPlayer(gAudioTrk, gAudioMode);
     }
@@ -2276,10 +2286,17 @@ void updateAudioScheduler() {
         finished = true;
       }
     }
-    const uint32_t maxDurMs = (gAudioMode == AUDIO_QORI_JUMAT) ? 5400000UL
-                             : ((gAudioMode == AUDIO_ALARM || gAudioMode == AUDIO_JADWAL) ? 180000UL : 900000UL);
-    if (finished || ((nowMs - gAudioStartMs) >= maxDurMs)) {
+    if (finished || (gAudioDurLimitMs > 0 && (nowMs - gAudioStartMs) >= gAudioDurLimitMs)) {
       audioHentikan(false);
+    } else if (gAudioDurLimitMs == 0 && (nowMs - gAudioStartMs) >= 10800000UL) {
+      // Pengaman 3 jam: lepaskan status tanpa memotong paksa MP3 di PCB TX-only
+      if (ACTIVE_PIN.RXD2 != -1) {
+        audioHentikan(false);
+      } else {
+        gAudioMode = AUDIO_IDLE;
+        gAudioTrk = 0;
+        gAlarmAudioAktif = false;
+      }
     }
   }
 
@@ -2320,13 +2337,25 @@ void updateAudioScheduler() {
   if (gLastPraDayKey == dayMinKey) return;
   gLastPraDayKey = dayMinKey;
 
-  // 2. Pengingat Imsak & Murotal Sahur sebelum Imsak
-  if (RunSel < 100 && isfinite(sholatT[0])) {
+  // 2. Pengingat Sahur, Pra-Imsak & Masuk Imsak (dukung mode khusus Ramadhan & track terpisah)
+  const bool bolehImsakHariIni =
+      ((PrmAudioExt.sahur_flags & 1) == 0) || (tanggalHijriah.bulan == 9);
+  if (bolehImsakHariIni && RunSel < 100 && isfinite(sholatT[0])) {
     const uint16_t imMin = jamFloatKeMenit(sholatT[0]);
-    if (PrmAudioExt.imsak_lead > 0 && PrmAudioExt.imsak_trk > 0) {
+    if (PrmAudioExt.sahur_en == 1 && PrmAudioExt.imsak_lead > 0 && PrmAudioExt.sahur_trk > 0) {
       const uint16_t sahurMin = (uint16_t)((imMin + 1440U - (PrmAudioExt.imsak_lead % 1440U)) % 1440U);
       if (curMin == sahurMin && gAudioMode != AUDIO_QORI_JUMAT) {
-        audioMulaiTrack(PrmAudioExt.imsak_trk, AUDIO_MUROTAL);
+        if ((PrmAudioExt.sahur_flags & 4) != 0) picuBeepBuzzer(2, 150, 150);
+        audioMulaiTrack(PrmAudioExt.sahur_trk, AUDIO_MUROTAL);
+      }
+    }
+    if (PrmAudioExt.imsak_pre_min > 0) {
+      const uint16_t preMin = (uint16_t)((imMin + 1440U - PrmAudioExt.imsak_pre_min) % 1440U);
+      if (curMin == preMin) {
+        picuBeepBuzzer(2, 140, 140);
+        if (PrmAudioExt.imsak_pre_trk > 0) {
+          audioMulaiTrack(PrmAudioExt.imsak_pre_trk, AUDIO_IMSAK);
+        }
       }
     }
     if (curMin == imMin && lastImsakDay != now.Day()) {
@@ -2335,7 +2364,7 @@ void updateAudioScheduler() {
       if (PrmAudioExt.imsak_beep != 0) picuBeepBuzzer(3, 180, 150);
       if (PrmAudioExt.imsak_en == 1 && PrmAudioExt.imsak_trk > 0) {
         audioMulaiTrack(PrmAudioExt.imsak_trk, AUDIO_IMSAK);
-      } else if (gAudioMode == AUDIO_MUROTAL) {
+      } else if (gAudioMode == AUDIO_MUROTAL && (PrmAudioExt.sahur_flags & 2) == 0) {
         audioHentikan(false);
       }
     }
@@ -2378,25 +2407,20 @@ void updateAudioScheduler() {
     }
   }
 
-  // 5. Alarm harian & Jadwal audio harian (reset harian otomatis lewat dayMinKey)
+  // 5. Alarm & Jadwal Audio Kustom Dinamis (hingga 8 kartu, filter hari & putar sampai selesai)
   if (!dndAktif) {
-    if (PrmAudio.al_en == 1 && PrmAudio.al_h == jame && PrmAudio.al_m == menite && gLastAlDayKey != dayMinKey) {
-      gLastAlDayKey = dayMinKey;
-      audioMulaiTrack((PrmAudio.al_trk > 0) ? PrmAudio.al_trk : 1, AUDIO_ALARM);
-    }
-    if (PrmAudio.sc_en == 1 && PrmAudio.sc_h == jame && PrmAudio.sc_m == menite && gLastScDayKey != dayMinKey) {
-      gLastScDayKey = dayMinKey;
-      audioMulaiTrack((PrmAudio.sc_trk > 0) ? PrmAudio.sc_trk : 1, AUDIO_JADWAL);
+    const uint8_t bitHari = (uint8_t)(1U << (harie % 7));
+    for (uint8_t i = 0; i < gCustomAlarmCount; i++) {
+      const CustomAlarmItem &al = gCustomAlarms[i];
+      if (al.en == 1 && (al.days & bitHari) != 0 && al.h == jame && al.m == menite &&
+          gLastAlarmDayKey[i] != dayMinKey) {
+        gLastAlarmDayKey[i] = dayMinKey;
+        const uint32_t durMs = (al.dur_min > 0) ? ((uint32_t)al.dur_min * 60000UL) : 0UL;
+        audioMulaiTrack((al.trk > 0) ? al.trk : 1, AUDIO_ALARM, durMs);
+        break;
+      }
     }
   }
-}
-
-void drawQori(int DrawAdd) {
-  if (dwDo(DrawAdd)) dwDone(DrawAdd);
-}
-
-void drawTarkhim(int DrawAdd) {
-  if (dwDo(DrawAdd)) dwDone(DrawAdd);
 }
 
 void check_azzan() {

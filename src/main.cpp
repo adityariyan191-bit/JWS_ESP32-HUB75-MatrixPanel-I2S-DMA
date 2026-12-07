@@ -381,6 +381,7 @@ void loadSystemConfig() {
     EEPROM.commit();
   }
   loadAudioExtFromEeprom();
+  loadCustomAlarms();
 }
 
 bool screen_off = false;
@@ -887,8 +888,6 @@ void loop() {
         informasi(630, 700, 102); // Teks Sholat
         informasi(710, 780, 103); // Teks Jumat
 
-        drawQori(105);
-        drawTarkhim(106);
         drawImsak(107);
         drawAzzan(100);
         drawIqomah1(101);
@@ -918,14 +917,6 @@ void loop() {
     RunSel = 100;
     RunFinish = 0;
   }
-  if (RunFinish == 105) {
-    RunSel = 106;
-    RunFinish = 0;
-  } // Qori selesai, lanjut Tarkhim
-  if (RunFinish == 106) {
-    RunSel = 100;
-    RunFinish = 0;
-  } // Tarkhim selesai, lanjut Adzan
   if (RunFinish == 100 and jumat) {
     RunSel = 103;
     RunFinish = 0;

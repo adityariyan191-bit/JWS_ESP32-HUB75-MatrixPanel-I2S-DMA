@@ -38,9 +38,8 @@ void SerialWifi() {
 
   bool solved = false;
 
-  // 1. Tangani Perintah Deskriptif (SAVE_*, VOL, PLAY, STOP, YNM, YAD, YJQ, YTW) memakai token in-place
-  if (cmd.startsWith("SAVE_") || cmd.startsWith("VOL") || cmd.startsWith("PLAY") ||
-      cmd.startsWith("STOP") || cmd.startsWith("YNM") || cmd.startsWith("YAD") ||
+  // 1. Tangani Perintah Deskriptif (VOL, YNM, YAD, YJQ, YTW) memakai token in-place
+  if (cmd.startsWith("VOL") || cmd.startsWith("YNM") || cmd.startsWith("YAD") ||
       cmd.startsWith("YJQ") || cmd.startsWith("YTW")) {
     solved = true;
 
@@ -59,83 +58,12 @@ void SerialWifi() {
 
     const char *action = tok[0];
     auto tokInt = [](const char *s) -> long { return strtol(s, nullptr, 10); };
-    bool perluSimpan = true;
 
-    if (strcmp(action, "SAVE_WAKTU") == 0) {
-        if (tokenCount >= 7) {
-            Prm.kecerahan = tokInt(tok[1]);
-            Prm.ihyati = tokInt(tok[2]);
-            Prm.ch = tokInt(tok[3]);
-            Prm.buzzer = tokInt(tok[4]);
-            Prm.SO = tokInt(tok[5]);
-            Prm.JM = tokInt(tok[6]);
-            if (tokenCount >= 12) {
-                Iqomah[1] = tokInt(tok[7]);
-                Iqomah[4] = tokInt(tok[8]);
-                Iqomah[5] = tokInt(tok[9]);
-                Iqomah[6] = tokInt(tok[10]);
-                Iqomah[7] = tokInt(tok[11]);
-            }
-        }
-    } 
-    else if (strcmp(action, "SAVE_IQO") == 0) {
-        if (tokenCount >= 6) {
-            static const uint8_t kIqo[5] = {1, 4, 5, 6, 7};
-            for (int j = 0; j < 5; j++) Iqomah[kIqo[j]] = tokInt(tok[j + 1]);
-        }
-    }
-    else if (strcmp(action, "SAVE_MSG_V2") == 0 && tokenCount >= 3) {
-        const size_t tLen = strlen(tok[1]);
-        for (int i = 0; i < 139; i++) EEPROM.write(100 + i, (i < (int)tLen) ? tok[1][i] : '\0');
-        Prm.kecepatan = tokInt(tok[2]);
-    }
-    else if (strcmp(action, "SAVE_SYS") == 0 && tokenCount >= 6) {
-        auto tulisStr = [](int base, int n, const char *v) {
-            const size_t vLen = strlen(v);
-            for (int i = 0; i < n; i++) EEPROM.write(base + i, (i < (int)vLen) ? v[i] : '\0');
-        };
-        tulisStr(800, 31, tok[1]);
-        tulisStr(850, 63, tok[2]);
-        EEPROM.put(960, (uint8_t)tokInt(tok[3]));
-        EEPROM.put(961, (uint8_t)tokInt(tok[4]));
-        EEPROM.put(963, (uint8_t)tokInt(tok[5]));
-        EEPROM.commit();
-        ESP.restart();
-    }
-    else if (strcmp(action, "SAVE_AUDIO") == 0) {
-        if (tokenCount >= 2) {
-            PrmAudio.vol = tokInt(tok[1]);
-            audioSetVolume(PrmAudio.vol);
-            resetAudioSchedulerTriggers();
-        }
-    }
-    else if (strcmp(action, "SAVE_ALARM") == 0) {
-        if (tokenCount >= 6) {
-            PrmAudio.al_h = tokInt(tok[1]);
-            PrmAudio.al_m = tokInt(tok[2]);
-            PrmAudio.al_trk = tokInt(tok[3]);
-            PrmAudio.al_en = tokInt(tok[4]);
-            PrmAudio.vol = tokInt(tok[5]);
-            resetAudioSchedulerTriggers();
-        }
-    }
-    else if (strcmp(action, "VOL") == 0) {
+    if (strcmp(action, "VOL") == 0) {
         if (tokenCount >= 2) {
             PrmAudio.vol = tokInt(tok[1]);
             audioSetVolume(PrmAudio.vol);
         }
-    }
-    else if (strcmp(action, "PLAY") == 0) {
-        perluSimpan = false;
-        if (tokenCount >= 2) {
-            const char *trk = tok[1];
-            uint8_t nTrk = (strcmp(trk, "QORI") == 0) ? 1 : (strcmp(trk, "TARKHIM") == 0 ? 2 : (strcmp(trk, "ADZAN1") == 0 ? 3 : (uint8_t)constrain((int)tokInt(trk), 1, 99)));
-            audioMulaiTrack(nTrk, AUDIO_MANUAL);
-        }
-    }
-    else if (strcmp(action, "STOP") == 0) {
-        perluSimpan = false;
-        audioHentikan(true);
     }
     else if (strcmp(action, "YNM") == 0) {
         if (tokenCount >= 6) {
@@ -164,16 +92,16 @@ void SerialWifi() {
     else if (strcmp(action, "YJQ") == 0) {
         // Format: YJQ|<mode>|<trk>|<trkEnd>|<lead>|<fixH>|<fixM>|<stopH>|<stopM>|<fixAdhan>|<loop>
         if (tokenCount >= 11) {
-            PrmAudioExt.jf_mode = (uint8_t)constrain((int)tokInt(tok[1]), 0, 2);
-            PrmAudioExt.jf_trk = (uint8_t)constrain((int)tokInt(tok[2]), 1, 99);
-            PrmAudioExt.jf_trk_end = (uint8_t)constrain((int)tokInt(tok[3]), 0, 99);
-            PrmAudioExt.jf_lead = (uint8_t)constrain((int)tokInt(tok[4]), 1, 120);
-            PrmAudioExt.jf_fix_h = (uint8_t)constrain((int)tokInt(tok[5]), 0, 23);
-            PrmAudioExt.jf_fix_m = (uint8_t)constrain((int)tokInt(tok[6]), 0, 59);
-            PrmAudioExt.jf_stop_h = (uint8_t)constrain((int)tokInt(tok[7]), 0, 23);
-            PrmAudioExt.jf_stop_m = (uint8_t)constrain((int)tokInt(tok[8]), 0, 59);
-            PrmAudioExt.jf_fix_adhan = (uint8_t)(tokInt(tok[9]) == 1 ? 1 : 0);
-            PrmAudioExt.jf_loop = (uint8_t)(tokInt(tok[10]) == 1 ? 1 : 0);
+            static const struct { uint8_t AudioExtConfig::*ptr; uint8_t lo; uint8_t hi; } kYjq[10] = {
+                {&AudioExtConfig::jf_mode, 0, 2},     {&AudioExtConfig::jf_trk, 1, 99},
+                {&AudioExtConfig::jf_trk_end, 0, 99}, {&AudioExtConfig::jf_lead, 1, 120},
+                {&AudioExtConfig::jf_fix_h, 0, 23},   {&AudioExtConfig::jf_fix_m, 0, 59},
+                {&AudioExtConfig::jf_stop_h, 0, 23},  {&AudioExtConfig::jf_stop_m, 0, 59},
+                {&AudioExtConfig::jf_fix_adhan, 0, 1},{&AudioExtConfig::jf_loop, 0, 1},
+            };
+            for (int k = 0; k < 10; k++) {
+                PrmAudioExt.*(kYjq[k].ptr) = (uint8_t)constrain((int)tokInt(tok[k + 1]), (int)kYjq[k].lo, (int)kYjq[k].hi);
+            }
             saveAudioExtToEeprom(false);
             resetJumatManualStop();
         }
@@ -205,13 +133,11 @@ void SerialWifi() {
         }
     }
 
-    if (perluSimpan) {
-      tulisPrmKeEeprom();
-      EEPROM.put(1100, PrmAudio);
-      EEPROM.commit();
-      SavePrm();
-      saveJwsConfigToLittleFs();
-    }
+    tulisPrmKeEeprom();
+    EEPROM.put(1100, PrmAudio);
+    EEPROM.commit();
+    SavePrm();
+    saveJwsConfigToLittleFs();
     
     if (Prm.buzzer != 0) {
       picuBeepBuzzer(1, 80);

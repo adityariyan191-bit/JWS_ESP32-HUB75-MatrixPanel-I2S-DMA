@@ -16,6 +16,7 @@ import 'package:jws_al_barokah/state/jws_controller.dart';
 import 'package:jws_al_barokah/theme/app_theme.dart';
 import 'package:jws_al_barokah/utils/prayer_calculator.dart';
 import 'package:jws_al_barokah/pages/aktivasi_page.dart';
+import 'package:jws_al_barokah/pages/alarm_page.dart';
 import 'package:jws_al_barokah/pages/app_update_page.dart';
 import 'package:jws_al_barokah/pages/audio_page.dart';
 import 'package:jws_al_barokah/pages/audio_subpages.dart';
@@ -2675,6 +2676,104 @@ void _registerExtraPanelLicenseTests() {
       expect(p.qLeadMin, 15);
       expect(p.tLeadMin, 5);
     }
+  });
+
+  test('JwsCustomAlarm dan Imsak/Sahur lanjutan serialisasi wire & JSON dengan aman', () {
+    const alarm = JwsCustomAlarm(
+      name: 'Pengajian|Ibu-ibu',
+      hour: 18,
+      minute: 30,
+      track: 7,
+      enabled: true,
+      daysMask: 0x20,
+      durationMin: 0,
+    );
+    final wire = alarm.toWireString();
+    expect(wire, 'Pengajian Ibu-ibu|18|30|7|1|32|0');
+    final decoded = JwsCustomAlarm.fromWireString(wire);
+    expect(decoded.name, 'Pengajian Ibu-ibu');
+    expect(decoded.jamLabel, '18:30');
+    expect(decoded.track, 7);
+    expect(decoded.enabled, isTrue);
+    expect(decoded.hariLabel, 'Khusus Jum\'at');
+    expect(decoded.playUntilFinished, isTrue);
+    expect(decoded.durasiLabel, 'Sampai Selesai');
+
+    final audio = JwsAudioSettings.defaults().copyWith(
+      sahurEn: true,
+      sahurTrk: 6,
+      imsakDispSec: 90,
+      sahurFlags: 1 | 2 | 4,
+      imsakPreMin: 5,
+      imsakPreTrk: 2,
+      alarms: [alarm],
+    );
+    final roundTrip = JwsAudioSettings.fromJson(audio.toJson());
+    expect(roundTrip.sahurEn, isTrue);
+    expect(roundTrip.sahurTrk, 6);
+    expect(roundTrip.imsakDispSec, 90);
+    expect(roundTrip.sahurRamadhanOnly, isTrue);
+    expect(roundTrip.sahurLetFinish, isTrue);
+    expect(roundTrip.sahurBeep, isTrue);
+    expect(roundTrip.imsakPreMin, 5);
+    expect(roundTrip.imsakPreTrk, 2);
+    expect(roundTrip.alarms.length, 1);
+    expect(roundTrip.alarms.first.name, 'Pengajian Ibu-ibu');
+
+    // Fallback firmware lama tanpa field al_cnt tetap membentuk 2 kartu dari al_* & sc_*
+    final legacy = JwsAudioSettings.fromJson({
+      'al_h': 3,
+      'al_m': 15,
+      'al_trk': 4,
+      'al_en': 1,
+      'sc_h': 19,
+      'sc_m': 0,
+      'sc_trk': 2,
+      'sc_en': 0,
+    });
+    expect(legacy.alarms.length, 2);
+    expect(legacy.alarms[0].jamLabel, '03:15');
+    expect(legacy.alarms[0].enabled, isTrue);
+    expect(legacy.alarms[1].jamLabel, '19:00');
+  });
+
+  testWidgets('merender SubHalamanImsakSahur dan AlarmPage dinamis bebas overflow di 360px', (tester) async {
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    SharedPreferences.setMockInitialValues({});
+    late JwsController jws;
+    await tester.runAsync(() async {
+      final prefs = await SharedPreferences.getInstance();
+      jws = JwsController(prefs, platformBridge: _StubBridge(), jwsClient: _StubClient(licensed: true));
+      await jws.init();
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(body: SubHalamanImsakSahur(jws: jws)),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Simulasi Timeline Sahur → Subuh'), findsOneWidget);
+    expect(find.text('Ramadhan Lengkap'), findsOneWidget);
+    await tester.tap(find.text('Ramadhan Lengkap'));
+    await tester.pump();
+    expect(find.text('RAMADHAN'), findsOneWidget);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(body: AlarmPage(jws: jws)),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Tambah Kartu'), findsOneWidget);
+    expect(find.text('Generate Preset'), findsOneWidget);
+    expect(find.text('Alarm Harian'), findsOneWidget);
+    expect(find.text('Sampai Selesai'), findsWidgets);
   });
 }
 

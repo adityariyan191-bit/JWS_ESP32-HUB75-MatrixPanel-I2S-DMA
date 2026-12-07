@@ -9,8 +9,6 @@ void drawIqomah1(int DrawAdd); // Hitung mundur iqomah (menit)
 void JamBesar();
 void Animasi_tanggal();
 void check_azzan();
-void drawQori(int DrawAdd);
-void drawTarkhim(int DrawAdd);
 void drawImsak(int DrawAdd);
 void segarkanCacheTampilan(); // Invalidasi cache teks & gaya tampilan di RAM
 void setDefaultTemaWarna();    // Pulihkan seluruh elemen warna & ikon ke bawaan mode
@@ -26,7 +24,7 @@ float getWaktuSholatEfektif(uint8_t idx);
 class HardwareSerial;
 void audioSetUart(HardwareSerial *uart);
 void audioSetVolume(uint8_t vol);
-void audioMulaiTrack(uint8_t trk, uint8_t modeSumber);
+void audioMulaiTrack(uint8_t trk, uint8_t modeSumber, uint32_t durLimitMs = 0);
 void audioHentikan(bool userStop = false);
 void updateAudioScheduler();
 uint8_t getAudioStatusMode();
