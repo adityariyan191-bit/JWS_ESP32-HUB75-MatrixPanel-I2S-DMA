@@ -276,7 +276,7 @@ static int16_t lebarMarginSisi(uint16_t W, uint8_t gaya = SISI_BINGKAI_EMAS, uin
 }
 
 // Hitung offset geser halus bolak-balik bila teks lebih lebar dari jendela tampilan
-static int16_t hitungGeserMarquee(int16_t lebarTeks, int16_t lebarArea, uint16_t msPerPx) {
+__attribute__((noinline)) static int16_t hitungGeserMarquee(int16_t lebarTeks, int16_t lebarArea, uint16_t msPerPx) {
   if (lebarTeks <= lebarArea || lebarArea <= 0) return 0;
   const int16_t jarak = lebarTeks - lebarArea + 2;
   const uint32_t jeda = 12UL;
@@ -343,7 +343,7 @@ static void gambarKaligrafiSisi(
   }
 }
 
-static void gambarIkonMuadzin(int16_t x, int16_t y) {
+__attribute__((noinline)) static void gambarIkonMuadzin(int16_t x, int16_t y) {
   Disp->drawBitmap(x, y, kBmpMuadzin32, 32, 32, resolveWarnaElemen(WARNA_BMP_IKON, HIJAU, 42U));
 }
 
@@ -372,7 +372,7 @@ __attribute__((noinline)) static void gambarTitikDuaBitmap(
   gambarBitmapSkala(cx - off * (int16_t)scale, y2 - off * (int16_t)scale, bmp, sz, sz, scale, clr);
 }
 
-static int16_t lebarTeksJam16(const char *teks, bool rapat) {
+__attribute__((noinline)) static int16_t lebarTeksJam16(const char *teks, bool rapat) {
   int16_t total = 0;
   for (const char *p = teks; *p != '\0'; ++p) {
     if (*p >= '0' && *p <= '9') {
@@ -423,7 +423,7 @@ __attribute__((noinline)) static void gambarJamTumpuk16(
   gambarBitmapSkala(xLeft + 24 * sc, yTop + 9 * sc, kBmpDigit5x7[ss % 10], 8, 7, scale, clrJam);
 }
 
-static void gambarJamMerah(
+__attribute__((noinline)) static void gambarJamMerah(
     int16_t xLeft, uint8_t hh, uint8_t mm, bool kedipDetik, bool rapat = false) {
   char buf[6];
   snprintf(buf, sizeof(buf), "%02u:%02u", hh % 100, mm % 100);
@@ -434,7 +434,7 @@ static void gambarJamMerah(
   gambarTeksJam16(xLeft, 0, buf, clrJam, warnaTitik, rapat);
 }
 
-static void pilihFontPesan(uint8_t fontId, uint8_t sz) {
+__attribute__((noinline)) static void pilihFontPesan(uint8_t fontId, uint8_t sz) {
   static const GFXfont *const kDaftarFont[8] = {
       &Tahoma5pt7b,
       &Tahoma8pt7b,
@@ -450,16 +450,14 @@ static void pilihFontPesan(uint8_t fontId, uint8_t sz) {
 }
 
 // Cetak teks per-karakter saat Tebal/Pelangi/Auto-RGB aktif agar jarak huruf tetap rapi
-static void cetakTeksGaya(
+__attribute__((noinline)) static void cetakTeksGaya(
     int16_t cx, int16_t yBase, const char *teks, const MessageStyle &style, uint16_t solidClr) {
   const ElemenWarnaConfig &temaTeks = gTemaWarna.el[WARNA_TEKS];
   const bool tebal = (style.flags & 1) != 0;
   const bool pelangi = (temaTeks.mode == 2) || (temaTeks.mode == 0 && (style.flags & 2) != 0);
   const uint16_t clrSolidEfektif = (temaTeks.mode == 1) ? temaTeks.color : solidClr;
   if (!tebal && !pelangi) {
-    Disp->setTextColor(clrSolidEfektif);
-    Disp->setCursor(cx, yBase);
-    Disp->print(teks);
+    jwsCetakTeks(cx, yBase, clrSolidEfektif, teks);
     return;
   }
   const uint32_t fase = hitungFaseAutoRgb(temaTeks.delayMs);
@@ -478,7 +476,7 @@ static void cetakTeksGaya(
   }
 }
 
-static void formatJamSholat(float stime, char *buf, size_t len) {
+__attribute__((noinline)) static void formatJamSholat(float stime, char *buf, size_t len) {
   if (!isfinite(stime) || stime <= 0.0f) {
     snprintf(buf, len, "--:--");
     return;
@@ -488,7 +486,7 @@ static void formatJamSholat(float stime, char *buf, size_t len) {
   snprintf(buf, len, "%02d:%02d", shour % 24, sminute % 60);
 }
 
-static const char *namaPenuhUntukIdx(uint8_t idxAsli) {
+__attribute__((noinline)) static const char *namaPenuhUntukIdx(uint8_t idxAsli) {
   if (idxAsli == 4 && (daynow == 5 || harie == 5)) return "JUM'AT";
   static const char *const kNama[8] = {
       "IMSAK", "SUBUH", "TERBIT", "DUHA", "DZUHUR", "ASHAR", "MAGRIB", "ISYA'"};
@@ -496,7 +494,7 @@ static const char *namaPenuhUntukIdx(uint8_t idxAsli) {
 }
 
 // Pilih label jadwal sholat (4..6 karakter) yang pasti muat dalam batas lebar maxW tanpa bertabrakan
-static const char *labelJadwalUntukLebar(uint8_t idxAsli, int16_t maxW) {
+__attribute__((noinline)) static const char *labelJadwalUntukLebar(uint8_t idxAsli, int16_t maxW) {
   const char *penuh = namaPenuhUntukIdx(idxAsli);
   if (maxW >= 35) return penuh;
   // Fallback alami 5 huruf (<= 29px) saat ruang sempit < 35px (tidak pernah 3 huruf)
@@ -513,7 +511,7 @@ float getWaktuSholatEfektif(uint8_t idx) {
   return (idx < 8) ? sholatT[idx] : NAN;
 }
 
-static uint16_t jamFloatKeMenit(float val) {
+__attribute__((noinline)) static uint16_t jamFloatKeMenit(float val) {
   if (!isfinite(val)) return 0;
   float fx = fix_hour(val);
   // Gunakan floor agar 100% selaras dengan PRayer.cpp & jam yang tampil di panel
@@ -521,7 +519,7 @@ static uint16_t jamFloatKeMenit(float val) {
   return (m >= 1440U) ? 1439U : m;
 }
 
-static uint8_t cariJadwalBerikutnya(
+__attribute__((noinline)) static uint8_t cariJadwalBerikutnya(
     char *namaOut, size_t namaSz, char *jamOut, size_t jamSz, char *sisaOut, size_t sisaSz,
     int32_t *outSisaDet = nullptr) {
   static const uint8_t kIdxWajib[5] = {1, 4, 5, 6, 7};
@@ -565,7 +563,7 @@ static uint8_t cariJadwalBerikutnya(
 }
 
 // Garis pemisah interaktif: melacak progres menuju sholat berikutnya & berkedip amber saat < 15 mnt
-static void gambarGarisProgres(int16_t x, int16_t y, int16_t w, int32_t sisaDet) {
+__attribute__((noinline)) static void gambarGarisProgres(int16_t x, int16_t y, int16_t w, int32_t sisaDet) {
   if (w <= 4) return;
   Disp->drawFastHLine(x, y, w, jwsColor565(0, 40, 120));
   const bool segera = (sisaDet >= 0 && sisaDet < 900L);
@@ -592,9 +590,7 @@ __attribute__((noinline)) static uint16_t ukurLebarTeks(
 __attribute__((noinline)) static void cetakTeksTengah(
     int16_t x, int16_t y, int16_t w, const char *txt, uint16_t clr) {
   const uint16_t tw = ukurLebarTeks(txt);
-  Disp->setTextColor(clr);
-  Disp->setCursor(x + (int16_t)max(0, ((int)w - (int)tw) / 2), y);
-  Disp->print(txt);
+  jwsCetakTeks(x + (int16_t)max(0, ((int)w - (int)tw) / 2), y, clr, txt);
 }
 
 __attribute__((noinline)) static void cetakTeksTengahAtauMarquee(
@@ -603,12 +599,10 @@ __attribute__((noinline)) static void cetakTeksTengahAtauMarquee(
   const int16_t tx = ((int16_t)tw <= w)
                          ? (x + (w - (int16_t)tw) / 2)
                          : (x - hitungGeserMarquee((int16_t)tw, w, stepMs));
-  Disp->setTextColor(clr);
-  Disp->setCursor(tx, y);
-  Disp->print(txt);
+  jwsCetakTeks(tx, y, clr, txt);
 }
 
-static void gambarSatuKolomJadwal(
+__attribute__((noinline)) static void gambarSatuKolomJadwal(
     int16_t x, int16_t colW, int16_t yTop, const char *label, const char *jam, bool sorot) {
   const uint16_t clrLabel = sorot
       ? resolveWarnaElemen(WARNA_SOROT, HIJAU)
@@ -645,13 +639,11 @@ static void gambarHeaderModeKlasikLebar(uint16_t W) {
 
   char detikBuf[10];
   snprintf(detikBuf, sizeof(detikBuf), "%02d:%02d:%02d", now.Hour(), now.Minute(), now.Second());
-  Disp->setTextColor(resolveWarnaElemen(WARNA_JAM, KUNING));
-  Disp->setCursor(W >= 128 ? 78 : 74, 15);
-  Disp->print(detikBuf);
+  jwsCetakTeks(W >= 128 ? 78 : 74, 15, resolveWarnaElemen(WARNA_JAM, KUNING), detikBuf);
 }
 
 static char kJumatFixBuf[8] = "11:50";
-static const char *teksJamUntukIdx(uint8_t idx) {
+__attribute__((noinline)) static const char *teksJamUntukIdx(uint8_t idx) {
   if (idx == 4 && harie == 5 && PrmAudioExt.jf_mode == 2 && PrmAudioExt.jf_fix_adhan == 1) {
     snprintf(kJumatFixBuf, sizeof(kJumatFixBuf), "%02u:%02u", PrmAudioExt.jf_fix_h % 24, PrmAudioExt.jf_fix_m % 60);
     return kJumatFixBuf;
@@ -661,6 +653,7 @@ static const char *teksJamUntukIdx(uint8_t idx) {
 }
 
 static const uint8_t kJadwalRingkas[6] = {1, 4, 5, 6, 7, 0};
+static const uint8_t kSet4Jadwal[2][4] = {{1, 4, 5, 6}, {5, 6, 7, 0}};
 
 // Mode 0: Kaligrafi Hijau Kiri-Kanan + Jam Merah + Kolom Jadwal Sorot (4-6 karakter) + Progres Bar
 static void gambarModeKaligrafiJadwal(uint16_t W, uint16_t H) {
@@ -681,11 +674,10 @@ static void gambarModeKaligrafiJadwal(uint16_t W, uint16_t H) {
   setFontDefault5x7();
   // Pastikan tiap kolom minimal >= 38px agar nama sholat 4..6 huruf tidak bertabrakan
   if (jw >= 156) {
-    static const uint8_t kSet4[2][4] = {{1, 4, 5, 6}, {5, 6, 7, 0}};
     const uint8_t hal = (uint8_t)((millis() / 3500UL) & 1UL);
     const int16_t colW = jw / 4;
     for (int k = 0; k < 4; k++) {
-      uint8_t idx = kSet4[hal][k];
+      uint8_t idx = kSet4Jadwal[hal][k];
       gambarSatuKolomJadwal(
           jx + k * colW, colW, 7, labelJadwalUntukLebar(idx, colW - 2),
           teksJamUntukIdx(idx), idx == nextIdx);
@@ -705,7 +697,7 @@ static void gambarModeKaligrafiJadwal(uint16_t W, uint16_t H) {
 }
 
 // Pilih format hitung mundur terpendek yang muat di lebar kolom (DRY untuk Mode 1, 2, 4, 6)
-static const char *pilihCountdownRingkas(
+__attribute__((noinline)) static const char *pilihCountdownRingkas(
     int16_t maxW, int32_t sisaDet, const char *sisaFull, char *buf, size_t len) {
   if ((int16_t)ukurLebarTeks(sisaFull) <= maxW) return sisaFull;
   const int d = (sisaDet > 0) ? (int)sisaDet : 0;
@@ -718,7 +710,7 @@ static const char *pilihCountdownRingkas(
   return buf;
 }
 
-static const char *sisaMuatDenganNama(
+__attribute__((noinline)) static const char *sisaMuatDenganNama(
     int16_t maxW, const char *nama, int32_t sisaDet, const char *sisaFull, char *buf, size_t len) {
   char test[28];
   snprintf(test, sizeof(test), "%s %s", nama, sisaFull);
@@ -763,9 +755,7 @@ static void gambarModeJamCountdown(uint16_t W, uint16_t H) {
     snprintf(gabungan, sizeof(gabungan), "%s %s", namaS, kananStr);
     const uint16_t tw = ukurLebarTeks(gabungan);
     int16_t gx = sx + (int16_t)max(0, ((int)sw - (int)tw) / 2);
-    Disp->setTextColor(resolveWarnaElemen(WARNA_LABEL, HIJAU));
-    Disp->setCursor(gx, 12);
-    Disp->print(namaS);
+    jwsCetakTeks(gx, 12, resolveWarnaElemen(WARNA_LABEL, HIJAU), namaS);
     Disp->print(' ');
     Disp->setTextColor(clrKanan);
     Disp->print(kananStr);
@@ -802,9 +792,7 @@ static void gambarModeMultiJadwal(uint16_t W, uint16_t H) {
   uint16_t tw = 0;
 
   if (cw >= 100) {
-    Disp->setTextColor(resolveWarnaElemen(WARNA_JAM, KUNING));
-    Disp->setCursor(margin + 1, 6);
-    Disp->print(jamStr);
+    jwsCetakTeks(margin + 1, 6, resolveWarnaElemen(WARNA_JAM, KUNING), jamStr);
 
     const int16_t maxR = cw - 49;
     char infoAtas[26], ringkas[12];
@@ -821,10 +809,9 @@ static void gambarModeMultiJadwal(uint16_t W, uint16_t H) {
       }
     }
     int16_t kx = margin + (int16_t)max(48, (int)cw - (int)tw - 1);
-    Disp->setTextColor(
-        altInfo ? resolveWarnaElemen(WARNA_SOROT, CIAN) : resolveWarnaElemen(WARNA_LABEL, HIJAU));
-    Disp->setCursor(kx, 6);
-    Disp->print(infoAtas);
+    jwsCetakTeks(kx, 6,
+            altInfo ? resolveWarnaElemen(WARNA_SOROT, CIAN) : resolveWarnaElemen(WARNA_LABEL, HIJAU),
+            infoAtas);
   } else {
     char topBuf[24];
     if (altInfo && W >= 120) {
@@ -853,13 +840,12 @@ static void gambarModeMultiJadwal(uint16_t W, uint16_t H) {
             labelJadwalUntukLebar(idx, cW - 2), teksJamUntukIdx(idx), idx == nextIdx);
       }
     } else {
-        static const uint8_t kSet4[2][4] = {{1, 4, 5, 6}, {5, 6, 7, 0}};
         const bool empat = (cw >= 156);
         const int n = empat ? 4 : 3;
         const uint8_t hal = (uint8_t)((millis() / 3800UL) & 1UL);
         const int16_t step = cw / n;
         for (int k = 0; k < n; k++) {
-          uint8_t idx = empat ? kSet4[hal][k] : kJadwalRingkas[hal * 3 + k];
+          uint8_t idx = empat ? kSet4Jadwal[hal][k] : kJadwalRingkas[hal * 3 + k];
           gambarSatuKolomJadwal(
               margin + k * step, step, 14,
               labelJadwalUntukLebar(idx, step - 2), teksJamUntukIdx(idx), idx == nextIdx);
@@ -879,30 +865,27 @@ static void gambarModeMultiJadwal(uint16_t W, uint16_t H) {
         const char *lbl = namaPenuhUntukIdx(idx);
         const char *jamT = teksJamUntukIdx(idx);
         const uint16_t twJ = ukurLebarTeks(jamT);
-        Disp->setTextColor(sorot ? resolveWarnaElemen(WARNA_SOROT, KUNING)
-                                 : resolveWarnaElemen(WARNA_LABEL, CIAN));
-        Disp->setCursor(margin, yBaris);
-        Disp->print(lbl);
-        Disp->setTextColor(sorot ? resolveWarnaElemen(WARNA_SOROT, HIJAU, 40U)
-                                 : resolveWarnaElemen(WARNA_JADWAL, PUTIH));
-        Disp->setCursor(margin + cw - (int16_t)twJ, yBaris);
-        Disp->print(jamT);
+        jwsCetakTeks(margin, yBaris,
+                sorot ? resolveWarnaElemen(WARNA_SOROT, KUNING) : resolveWarnaElemen(WARNA_LABEL, CIAN),
+                lbl);
+        jwsCetakTeks(margin + cw - (int16_t)twJ, yBaris,
+                sorot ? resolveWarnaElemen(WARNA_SOROT, HIJAU, 40U) : resolveWarnaElemen(WARNA_JADWAL, PUTIH),
+                jamT);
       }
     }
   } else {
     Disp->drawFastHLine(0, 8, W, resolveWarnaElemen(WARNA_TANGGAL, BIRU));
     uint8_t slot = (uint8_t)((millis() / 2500UL) % 6);
     uint8_t idx = kJadwalRingkas[slot];
-    Disp->setTextColor((idx == nextIdx) ? resolveWarnaElemen(WARNA_SOROT, HIJAU)
-                                        : resolveWarnaElemen(WARNA_JADWAL, PUTIH));
     char satu[16];
     snprintf(satu, sizeof(satu), "%s %s", namaPenuhUntukIdx(idx), teksJamUntukIdx(idx));
     tw = ukurLebarTeks(satu);
     int16_t sx = ((int16_t)tw <= (int16_t)W)
                      ? (((int16_t)W - (int16_t)tw) / 2)
                      : -hitungGeserMarquee((int16_t)tw, (int16_t)W, 65);
-    Disp->setCursor(sx, 16);
-    Disp->print(satu);
+    jwsCetakTeks(sx, 16,
+            (idx == nextIdx) ? resolveWarnaElemen(WARNA_SOROT, HIJAU) : resolveWarnaElemen(WARNA_JADWAL, PUTIH),
+            satu);
   }
   gambarGarisProgres(margin, batasBawah - 1, cw, sisaDet);
 }
@@ -919,7 +902,7 @@ static struct {
   bool valid;
 } gDaftarCache = {-1, 0, {0}, 0, {0}, {0}, false};
 
-static void gambarBarisBerlabel(
+__attribute__((noinline)) static void gambarBarisBerlabel(
     int16_t cx, int16_t cw, int16_t y, const char *entri, uint16_t clrKiri, uint16_t clrKanan,
     int16_t cachedTw = -1) {
   const char *titik = strchr(entri, ':');
@@ -946,23 +929,20 @@ static void gambarBarisBerlabel(
 }
 
 // Helper bersama Mode 3 (Petugas Jum'at) & Mode 9 (Laporan Kas & Infaq Masjid)
-static void gambarDaftarBerlabel(
+__attribute__((noinline)) static void gambarDaftarBerlabel(
     uint16_t W, uint16_t H, int16_t margin, const char *judul, int addr, int styleAddr,
-    const char *cadangan, uint16_t clrJudul, uint16_t clrKiri, uint16_t clrKanan, bool garisJudul,
-    const char *sumberKhusus = nullptr) {
+    const char *cadangan, uint16_t clrJudul, uint16_t clrKiri, uint16_t clrKanan,
+    const char *sumberKhusus) {
   const int16_t cw = (int16_t)W - 2 * margin;
   Disp->fillRect(margin, 0, cw, (H >= 48) ? (H - 12) : H, HITAM);
 
   setFontDefault5x7();
   cetakTeksTengahAtauMarquee(margin, 7, cw, judul, clrJudul, 65);
-  int16_t x1, y1;
-  if (garisJudul) {
-    Disp->drawFastHLine(margin, 9, cw, resolveWarnaElemen(WARNA_TANGGAL, BIRU));
-    const int16_t shX = margin + (int16_t)((millis() / 40UL) % (uint32_t)max((int16_t)4, cw));
-    Disp->drawFastHLine(
-        shX, 9, min((int16_t)6, (int16_t)(margin + cw - shX)),
-        resolveWarnaElemen(WARNA_SOROT, CIAN));
-  }
+  Disp->drawFastHLine(margin, 9, cw, resolveWarnaElemen(WARNA_TANGGAL, BIRU));
+  const int16_t shX = margin + (int16_t)((millis() / 40UL) % (uint32_t)max((int16_t)4, cw));
+  Disp->drawFastHLine(
+      shX, 9, min((int16_t)6, (int16_t)(margin + cw - shX)),
+      resolveWarnaElemen(WARNA_SOROT, CIAN));
 
   const char *sumber = nullptr;
   if (sumberKhusus && sumberKhusus[0] != '\0') {
@@ -1076,7 +1056,7 @@ static void gambarModeMasjidKalender(uint16_t W, uint16_t H) {
       resolveWarnaElemen(WARNA_LABEL, clrJudul),
       resolveWarnaElemen(WARNA_SOROT, HIJAU),
       resolveWarnaElemen(WARNA_JADWAL, PINK),
-      true, getJumatPasaranText(pJumat));
+      getJumatPasaranText(pJumat));
 }
 
 __attribute__((noinline)) static void gambarModeMinimalisMalam(uint16_t W, uint16_t H) {
@@ -1145,8 +1125,7 @@ __attribute__((noinline)) static void gambarModeMinimalisMalam(uint16_t W, uint1
       uint8_t pIdx = (tanggalJawa.pasaran <= 4) ? tanggalJawa.pasaran : 0;
       snprintf(bawahBuf, sizeof(bawahBuf), "%s %s", weekDay[hIdx], namaHariPasaran[pIdx]);
     }
-    Disp->setFont(&Font5x78pt7b);
-    Disp->setTextSize(1);
+    setFontDefault5x7();
     const int16_t availW = max((int16_t)8, (int16_t)(cw - 2));
     cetakTeksTengahAtauMarquee(margin + 1, H - 3, availW, bawahBuf, clrBawahMalam, 65);
   } else {
@@ -1302,10 +1281,9 @@ static void gambarModeJamBesarInfoTop(uint16_t W, uint16_t H) {
     }
     const int16_t tx = rx + (int16_t)max(0, ((int)rw - (int)tw) / 2);
     const int16_t yAtas = (H >= 48) ? (int16_t)(H / 2 - 4) : (pakaiFont5x7 ? 11 : 12);
-    Disp->setCursor(tx, yAtas);
-    Disp->setTextColor(
-        altCountdown ? resolveWarnaElemen(WARNA_LABEL, CIAN) : resolveWarnaElemen(WARNA_LABEL, HIJAU));
-    Disp->print(namaS);
+    jwsCetakTeks(tx, yAtas,
+        altCountdown ? resolveWarnaElemen(WARNA_LABEL, CIAN) : resolveWarnaElemen(WARNA_LABEL, HIJAU),
+        namaS);
     Disp->print(' ');
     Disp->setTextColor(
         altCountdown ? ((sisaDet < 900L) ? resolveWarnaElemen(WARNA_JAM, MERAH)
@@ -1448,12 +1426,8 @@ void jadwalSholat() {
   const uint16_t lx = (jadwal == 0) ? 35 : (jadwal == 3 ? 37 : 33);
 
   setFontDefault5x7();
-  Disp->setTextColor(resolveWarnaElemen(WARNA_LABEL, HIJAU));
-  Disp->setCursor((int16_t)lx, (int16_t)y - 13);
-  Disp->print(namaPenuhUntukIdx(jadwal));
-  Disp->setTextColor(resolveWarnaElemen(WARNA_JADWAL, KUNING));
-  Disp->setCursor(33, (int16_t)y - 5);
-  Disp->print(teksJamUntukIdx(jadwal));
+  jwsCetakTeks((int16_t)lx, (int16_t)y - 13, resolveWarnaElemen(WARNA_LABEL, HIJAU), namaPenuhUntukIdx(jadwal));
+  jwsCetakTeks(33, (int16_t)y - 5, resolveWarnaElemen(WARNA_JADWAL, KUNING), teksJamUntukIdx(jadwal));
 }
 
 // Tata letak adaptif Mode 10 (jam penuh 16px*skala) & Mode 11 (jam tumpuk detik) untuk P10/P5/P4/P2 (1x1..6x6)
@@ -1667,38 +1641,42 @@ void informasi(int address, int style_addr, int DrawAdd) {
   bool gambarTeks = !teksKosong;
 
   if (!teksKosong) {
-    if (style.effect == 0 || (style.effect == 1 && (int16_t)w > areaW)) { // GESER (SCROLL) / teks panjang
+    bool animSelesai = false;
+    const bool modeScroll = (style.effect == 0 || (style.effect == 1 && (int16_t)w > areaW));
+    if (modeScroll) { // GESER (SCROLL) / teks panjang
       int fullWidth = (int)w + areaW;
       if ((millis() - lastAnim) > style.speed) {
         if (x < (uint32_t)fullWidth) { lastAnim = millis(); ++x; }
-        else { if (DrawAdd < 105) dwDone(DrawAdd); x = 0; }
+        else animSelesai = true;
       }
       cursorX = areaRight - (int16_t)x;
-    } else if (style.effect == 1) { // DIAM (STATIC)
+    } else {
       if (x == 0) x = millis();
-      if (millis() - x > 5000) { if (DrawAdd < 105) dwDone(DrawAdd); x = 0; }
-      cursorX = areaLeft + (areaW - (int16_t)w) / 2;
-    } else if (style.effect == 3) { // BOLAK-BALIK (MARQUEE PING-PONG)
-      const uint16_t jedaMs = max((uint16_t)25, (uint16_t)style.speed);
-      const uint32_t durasi = ((int16_t)w <= areaW)
-          ? 6000UL
-          : (uint32_t)(((int)w - (int)areaW + 2) * 2 + 24) * (uint32_t)jedaMs;
-      if (x == 0) x = millis();
-      if (millis() - x > durasi) { if (DrawAdd < 105) dwDone(DrawAdd); x = 0; }
-      cursorX = ((int16_t)w <= areaW)
-                    ? (areaLeft + (areaW - (int16_t)w) / 2)
-                    : (areaLeft - hitungGeserMarquee((int16_t)w, areaW, jedaMs));
-    } else { // KEDIP (BLINK)
-      if (x == 0) x = millis();
-      if (millis() - x > 5000) { if (DrawAdd < 105) dwDone(DrawAdd); x = 0; }
-      if ((millis() / 500) % 2 == 0) {
+      const uint32_t elaps = millis() - x;
+      if (style.effect == 1) { // DIAM (STATIC)
+        animSelesai = (elaps > 5000);
+        cursorX = areaLeft + (areaW - (int16_t)w) / 2;
+      } else if (style.effect == 3) { // BOLAK-BALIK (MARQUEE PING-PONG)
+        const uint16_t jedaMs = max((uint16_t)25, (uint16_t)style.speed);
+        const uint32_t durasi = ((int16_t)w <= areaW)
+            ? 6000UL
+            : (uint32_t)(((int)w - (int)areaW + 2) * 2 + 24) * (uint32_t)jedaMs;
+        animSelesai = (elaps > durasi);
         cursorX = ((int16_t)w <= areaW)
                       ? (areaLeft + (areaW - (int16_t)w) / 2)
-                      : (areaLeft - hitungGeserMarquee((int16_t)w, areaW, 55));
-      } else {
-        gambarTeks = false;
+                      : (areaLeft - hitungGeserMarquee((int16_t)w, areaW, jedaMs));
+      } else { // KEDIP (BLINK)
+        animSelesai = (elaps > 5000);
+        if ((millis() / 500) % 2 == 0) {
+          cursorX = ((int16_t)w <= areaW)
+                        ? (areaLeft + (areaW - (int16_t)w) / 2)
+                        : (areaLeft - hitungGeserMarquee((int16_t)w, areaW, 55));
+        } else {
+          gambarTeks = false;
+        }
       }
     }
+    if (animSelesai) { if (DrawAdd < 105) dwDone(DrawAdd); x = 0; }
   }
 
   int16_t clearTop = -1;
@@ -1735,7 +1713,7 @@ void informasi(int address, int style_addr, int DrawAdd) {
         W, H, margin, judul9, 1520, 1660, "Saldo : Rp 0 | Masuk : Rp 0",
         resolveWarnaElemen(WARNA_LABEL, altJudul9 ? KUNING : CIAN),
         resolveWarnaElemen(WARNA_SOROT, KUNING),
-        resolveWarnaElemen(WARNA_JADWAL, HIJAU), true);
+        resolveWarnaElemen(WARNA_JADWAL, HIJAU), "");
     if (H >= 48) clearTop = (int16_t)(H - 11);
     else gambarTeks = false;
   } else if (modeRunningPenuh) {
@@ -1746,8 +1724,7 @@ void informasi(int address, int style_addr, int DrawAdd) {
       Disp->fillRect(0, 0, W, 8, HITAM);
       char jamBuf[6];
       snprintf(jamBuf, sizeof(jamBuf), "%02u:%02u", now.Hour() % 100, now.Minute() % 100);
-      Disp->setFont(&Font5x78pt7b);
-      Disp->setTextSize(1);
+      setFontDefault5x7();
       cetakTeksTengah(0, 7, (int16_t)W, jamBuf, resolveWarnaElemen(WARNA_JAM, MERAH));
       clearTop = 8;
     } else {
@@ -1814,10 +1791,10 @@ void informasi(int address, int style_addr, int DrawAdd) {
           ((millis() / 350UL) & 1UL) ? resolveWarnaElemen(WARNA_JADWAL, PUTIH)
                                      : resolveWarnaElemen(WARNA_SOROT, KUNING);
       const int16_t lenS = min((int16_t)6, (int16_t)(cwTengah / 8));
-      Disp->drawFastHLine(margin, 0, lenS, clrSudut);
-      Disp->drawFastHLine(margin + cwTengah - lenS, 0, lenS, clrSudut);
-      Disp->drawFastHLine(margin, (int16_t)H - 1, lenS, clrSudut);
-      Disp->drawFastHLine(margin + cwTengah - lenS, (int16_t)H - 1, lenS, clrSudut);
+      for (int i = 0; i < 4; ++i) {
+        Disp->drawFastHLine((i & 1) ? (margin + cwTengah - lenS) : margin,
+                            (i & 2) ? ((int16_t)H - 1) : 0, lenS, clrSudut);
+      }
     }
     // Tampilkan ikon 32x32 Allah & Muhammad hanya pada Mode 0, 1, 3 (W >= 120) saat tidak alarm/adzan
     if (tampilSisi) {
@@ -1963,6 +1940,12 @@ void drawAzzan(int DrawAdd) {
   }
 }
 
+static void putarAudioIqomah(int8_t pIdx) {
+  if (pIdx >= 0 && pIdx < 5 && PrmAudio.prayers[pIdx].i_en == 1 && PrmAudio.prayers[pIdx].i_trk > 0) {
+    audioMulaiTrack(PrmAudio.prayers[pIdx].i_trk, AUDIO_IQOMAH, 0, PrmAudio.prayers[pIdx].a_vol);
+  }
+}
+
 void drawIqomah1(int DrawAdd) // Hitung mundur iqomah (menit)
 {
   static uint32_t lsRn;
@@ -1994,9 +1977,7 @@ void drawIqomah1(int DrawAdd) // Hitung mundur iqomah (menit)
   if (ct > cn_l) {
     const int8_t pIdx = sholatKeIndeksAudio(SholatNow);
     gPendingIqomahPIdx = -1; // Sudah ditangani tampilan aktif agar tidak putar ganda
-    if (pIdx != -1 && PrmAudio.prayers[pIdx].i_en == 1 && PrmAudio.prayers[pIdx].i_trk > 0) {
-      audioMulaiTrack(PrmAudio.prayers[pIdx].i_trk, AUDIO_IQOMAH);
-    }
+    putarAudioIqomah(pIdx);
     dwDone(DrawAdd);
     ct = 0;
     if (ACTIVE_PIN.BUZZ != -1) digitalWrite(ACTIVE_PIN.BUZZ, ACTIVE_PIN.BUZZ_OFF);
@@ -2073,9 +2054,7 @@ void Animasi_tanggal() {
     snprintf(out, sizeof(out), "%04dH", tanggalHijriah.tahun);
     cx = 16; clrDef = BIRU; rgbOff = 72U;
   }
-  Disp->setCursor(cx, 30 - y);
-  Disp->setTextColor(resolveWarnaElemen(WARNA_TANGGAL, clrDef, rgbOff));
-  Disp->print(out);
+  jwsCetakTeks(cx, 30 - y, resolveWarnaElemen(WARNA_TANGGAL, clrDef, rgbOff), out);
 }
 
 static int8_t sholatKeIndeksAudio(int8_t sholatNow) {
@@ -2088,6 +2067,13 @@ static uint8_t gAudioTrk = 0;
 static uint8_t gAudioPlayTrk = 0;
 static uint8_t gPendingTrk = 0;
 static uint8_t gPendingMode = AUDIO_IDLE;
+static bool gPendingLoop = false;
+static bool gManualLoop = false;
+static bool gAudioPaused = false;
+static uint8_t gLastSentDfVol = 255;
+static uint8_t gTargetSessionVol = 20;
+static uint8_t gSoftStep = 0;
+static uint32_t gSoftStepMs = 0;
 static bool gRelayOn = false;
 static bool gRelayManual = false;
 static uint32_t gWarmupStartMs = 0;
@@ -2101,7 +2087,7 @@ static uint32_t gLastPraDayKey = 0xFFFFFFFFUL;
 static uint32_t gLastAlarmDayKey[MAX_CUSTOM_ALARMS];
 static uint32_t gLastAzzanDayKey = 0xFFFFFFFFUL;
 static HardwareSerial *gDfUart = nullptr;
-static uint8_t gDfBootInitStep = 0; // 0=tunggu 1.8 dtk (SD), 1=tunggu 2.2 dtk (vol), 2=selesai
+static uint8_t gDfBootInitStep = 0; // 0=tunggu 1.9 dtk (EQ), 1=tunggu 2.15 dtk (vol), 2=selesai
 
 static void dfFlushUart() {
   if (gDfUart) gDfUart->flush();
@@ -2113,8 +2099,54 @@ void audioSetUart(HardwareSerial *uart) {
   gDfBootInitStep = (uart != nullptr) ? 0 : 2;
 }
 
+static void kirimDfVolRaw(uint8_t v) {
+  myDFPlayer.volume(v);
+  dfFlushUart();
+}
+
 void audioSetVolume(uint8_t vol) {
-  myDFPlayer.volume((uint8_t)constrain((int)vol, 0, 30));
+  const uint8_t v = (uint8_t)constrain((int)vol, 0, 30);
+  gLastSentDfVol = v;
+  gTargetSessionVol = v;
+  gSoftStep = 0;
+  kirimDfVolRaw(v);
+}
+
+void audioSetEq(uint8_t eq) {
+  PrmAudio.eq = (eq <= 5) ? eq : 0;
+  myDFPlayer.EQ(PrmAudio.eq);
+  dfFlushUart();
+}
+
+bool isAudioPaused() { return gAudioPaused; }
+bool isAudioLooping() { return gManualLoop; }
+
+static uint8_t hitungVolumeSesi(uint8_t volMod, uint8_t modeSumber) {
+  uint8_t v = (volMod >= 1 && volMod <= 30) ? volMod : (uint8_t)min<int>(PrmAudio.vol, 30);
+  if (PrmAudio.night_vol >= 1 && PrmAudio.night_vol <= 30 && isNightModeActiveNow()) {
+    const bool bebasAdzan = (modeSumber == AUDIO_ADZAN) && ((PrmAudioExt.audio_flags & 2) != 0);
+    if (!bebasAdzan) {
+      v = ((PrmAudioExt.audio_flags & 4) != 0) ? PrmAudio.night_vol
+                                               : (uint8_t)min<uint8_t>(v, PrmAudio.night_vol);
+    }
+  }
+  return v;
+}
+
+void audioControlLive(uint8_t cmd, uint8_t param) {
+  if (cmd == 5) {
+    kirimDfVolRaw((param != 0) ? 0 : gTargetSessionVol);
+    return;
+  }
+  if (cmd == 0) { myDFPlayer.start(); gAudioPaused = false; }
+  else if (cmd == 1) { myDFPlayer.pause(); gAudioPaused = true; }
+  else if (cmd == 2) { myDFPlayer.next(); gAudioPaused = false; }
+  else if (cmd == 3) { myDFPlayer.previous(); gAudioPaused = false; }
+  else if (cmd == 4) {
+    gManualLoop = (param != 0);
+    if (gManualLoop) myDFPlayer.enableLoop();
+    else myDFPlayer.disableLoop();
+  }
   dfFlushUart();
 }
 
@@ -2135,10 +2167,10 @@ void resetAudioSchedulerTriggers() {
   gPendingIqomahPIdx = -1;
 }
 
-static void kirimPlayDfPlayer(uint8_t trk, uint8_t modeSumber) {
+static void kirimPlayDfPlayer(uint8_t trk, uint8_t modeSumber, bool loopOne) {
   picuKedipLedDfPlayer();
-  if (modeSumber == AUDIO_QORI_JUMAT && ACTIVE_PIN.RXD2 == -1 &&
-      PrmAudioExt.jf_loop == 1 && PrmAudioExt.jf_trk_end <= PrmAudioExt.jf_trk) {
+  if (loopOne || (modeSumber == AUDIO_QORI_JUMAT && ACTIVE_PIN.RXD2 == -1 &&
+                  PrmAudioExt.jf_loop == 1 && PrmAudioExt.jf_trk_end <= PrmAudioExt.jf_trk)) {
     myDFPlayer.loop(trk);
   } else {
     myDFPlayer.play(trk);
@@ -2187,7 +2219,7 @@ static void hitungJendelaQoriJumat(uint16_t &startMin, uint16_t &endMin) {
   startMin = (endMin > lead) ? (endMin - lead) : 0;
 }
 
-void audioMulaiTrack(uint8_t trk, uint8_t modeSumber, uint32_t durLimitMs) {
+__attribute__((noinline)) void audioMulaiTrack(uint8_t trk, uint8_t modeSumber, uint32_t durLimitMs, uint8_t volMod, bool loopOne) {
   if (trk == 0) return;
   const uint32_t nowMs = millis();
   gAudioPlayTrk = trk;
@@ -2195,18 +2227,34 @@ void audioMulaiTrack(uint8_t trk, uint8_t modeSumber, uint32_t durLimitMs) {
   gAlarmAudioAktif = (modeSumber != AUDIO_MANUAL && modeSumber != AUDIO_IDLE);
   gAlarmAudioStartMs = nowMs;
   gAudioStartMs = nowMs;
+  gAudioPaused = false;
+  gManualLoop = loopOne;
   gRelayManual = false;
+
+  const uint8_t targetVol = hitungVolumeSesi(volMod, modeSumber);
+  const bool doSoft = ((PrmAudioExt.audio_flags & 1) != 0) && (targetVol >= 6);
+  const uint8_t initVol = doSoft ? (uint8_t)max<int>(2, targetVol / 3) : targetVol;
+
   uint32_t waitMs = 0;
   if (!gRelayOn && ACTIVE_PIN.RELAY != -1 && PrmAudioExt.warmup_ds > 0) {
     setRelayOutput(true);
     waitMs = (uint32_t)PrmAudioExt.warmup_ds * 100UL;
-  } else if (gLastDfCmdMs != 0 && (nowMs - gLastDfCmdMs) < 150UL) {
-    // Jeda non-blokir antar-perintah UART DFPlayer agar paket play tidak jatuh setelah stop
-    waitMs = 150UL - (nowMs - gLastDfCmdMs);
+  } else if (gLastDfCmdMs != 0 && (nowMs - gLastDfCmdMs) < 160UL) {
+    // Jeda non-blokir antar-perintah UART DFPlayer agar paket play tidak jatuh setelah stop/volume
+    waitMs = 160UL - (nowMs - gLastDfCmdMs);
   }
+  if (initVol != gLastSentDfVol) {
+    audioSetVolume(initVol);
+    if (waitMs < 160UL) waitMs = 160UL;
+  }
+  gTargetSessionVol = targetVol;
+  gSoftStep = doSoft ? 1 : 0;
+  gSoftStepMs = nowMs + waitMs;
+
   if (waitMs > 0) {
     gPendingTrk = trk;
     gPendingMode = modeSumber;
+    gPendingLoop = loopOne;
     gPendingDurLimitMs = durLimitMs;
     gAudioMode = AUDIO_WARMUP;
     gWarmupStartMs = nowMs;
@@ -2216,21 +2264,26 @@ void audioMulaiTrack(uint8_t trk, uint8_t modeSumber, uint32_t durLimitMs) {
   if (!gRelayOn) setRelayOutput(true);
   gPendingTrk = 0;
   gPendingDurLimitMs = 0;
+  gPendingLoop = false;
   gAudioDurLimitMs = durLimitMs;
   gAudioMode = modeSumber;
   gAudioTrk = trk;
-  kirimPlayDfPlayer(trk, modeSumber);
+  kirimPlayDfPlayer(trk, modeSumber, loopOne);
 }
 
-void audioHentikan(bool userStop) {
+__attribute__((noinline)) void audioHentikan(bool userStop) {
   myDFPlayer.stop();
   dfFlushUart();
   gPendingTrk = 0;
   gPendingDurLimitMs = 0;
+  gPendingLoop = false;
   gAudioDurLimitMs = 0;
   gAudioTrk = 0;
   gAudioPlayTrk = 0;
   gAudioMode = AUDIO_IDLE;
+  gAudioPaused = false;
+  gManualLoop = false;
+  gSoftStep = 0;
   gAlarmAudioAktif = false;
   gRelayManual = false;
   setRelayOutput(false);
@@ -2239,8 +2292,11 @@ void audioHentikan(bool userStop) {
 
 void updateAudioScheduler() {
   const uint32_t nowMs = millis();
-  // Sinkron volume tunda sekali setelah DFPlayer selesai mount microSD (tanpa outputDevice 0x09 agar klon DFPlayer tidak hang)
-  if (gDfBootInitStep == 0 && gAudioMode == AUDIO_IDLE && nowMs >= 2000UL) {
+  // Sinkron EQ & volume tunda setelah DFPlayer selesai mount microSD (jeda 250ms aman untuk klon TX-only)
+  if (gDfBootInitStep == 0 && gAudioMode == AUDIO_IDLE && nowMs >= 1900UL) {
+    audioSetEq(PrmAudio.eq);
+    gDfBootInitStep = 1;
+  } else if (gDfBootInitStep == 1 && gAudioMode == AUDIO_IDLE && nowMs >= 2150UL) {
     audioSetVolume(PrmAudio.vol);
     gDfBootInitStep = 2;
   }
@@ -2249,11 +2305,22 @@ void updateAudioScheduler() {
       gAudioMode = gPendingMode;
       gAudioTrk = gPendingTrk;
       gAudioDurLimitMs = gPendingDurLimitMs;
+      const bool lp = gPendingLoop;
       gPendingTrk = 0;
       gPendingDurLimitMs = 0;
+      gPendingLoop = false;
       gAudioStartMs = nowMs;
-      kirimPlayDfPlayer(gAudioTrk, gAudioMode);
+      gSoftStepMs = nowMs;
+      kirimPlayDfPlayer(gAudioTrk, gAudioMode, lp);
     }
+  }
+  if (gSoftStep > 0 && gAudioMode > AUDIO_WARMUP && !gAudioPaused && (nowMs - gSoftStepMs) >= 400UL) {
+    gSoftStepMs = nowMs;
+    const bool akhir = (gSoftStep != 1);
+    const uint8_t nv = akhir ? gTargetSessionVol : (uint8_t)max<int>(2, (gTargetSessionVol * 2) / 3);
+    gLastSentDfVol = nv;
+    kirimDfVolRaw(nv);
+    gSoftStep = akhir ? 0 : 2;
   }
 
   if (gAudioMode != AUDIO_IDLE && gAudioMode != AUDIO_WARMUP) {
@@ -2311,9 +2378,7 @@ void updateAudioScheduler() {
   if (gPendingIqomahPIdx >= 0 && (nowMs - gPendingIqomahStartMs) >= gPendingIqomahDelayMs) {
     const int8_t iqIdx = gPendingIqomahPIdx;
     gPendingIqomahPIdx = -1;
-    if (PrmAudio.prayers[iqIdx].i_en == 1 && PrmAudio.prayers[iqIdx].i_trk > 0) {
-      audioMulaiTrack(PrmAudio.prayers[iqIdx].i_trk, AUDIO_IQOMAH);
-    }
+    putarAudioIqomah(iqIdx);
   }
 
   const uint16_t curMin = (uint16_t)jame * 60U + menite;
@@ -2327,7 +2392,7 @@ void updateAudioScheduler() {
     if (curMin >= jfStart && curMin < jfEnd) {
       if (gJfManualStopDay != now.Day() && RunSel < 100 && !isJumatQoriActiveNow() &&
           gAudioMode != AUDIO_ADZAN && gAudioMode != AUDIO_IQOMAH) {
-        audioMulaiTrack(PrmAudioExt.jf_trk, AUDIO_QORI_JUMAT);
+        audioMulaiTrack(PrmAudioExt.jf_trk, AUDIO_QORI_JUMAT, 0, PrmAudio.jf_vol);
       }
     } else if (isJumatQoriActiveNow()) {
       audioHentikan(false);
@@ -2339,7 +2404,7 @@ void updateAudioScheduler() {
   if (gLastPraDayKey == dayMinKey) return;
   gLastPraDayKey = dayMinKey;
 
-  // 2. Pengingat Sahur, Pra-Imsak & Masuk Imsak (dukung mode khusus Ramadhan & track terpisah)
+  // 2. Pengingat Sahur, Pra-Imsak & Masuk Imsak (dukung mode khusus Ramadhan & volume/track terpisah)
   const bool bolehImsakHariIni =
       ((PrmAudioExt.sahur_flags & 1) == 0) || (tanggalHijriah.bulan == 9);
   if (bolehImsakHariIni && RunSel < 100 && isfinite(sholatT[0])) {
@@ -2348,7 +2413,7 @@ void updateAudioScheduler() {
       const uint16_t sahurMin = (uint16_t)((imMin + 1440U - (PrmAudioExt.imsak_lead % 1440U)) % 1440U);
       if (curMin == sahurMin && gAudioMode != AUDIO_QORI_JUMAT) {
         if ((PrmAudioExt.sahur_flags & 4) != 0) picuBeepBuzzer(2, 150, 150);
-        audioMulaiTrack(PrmAudioExt.sahur_trk, AUDIO_MUROTAL);
+        audioMulaiTrack(PrmAudioExt.sahur_trk, AUDIO_MUROTAL, 0, PrmAudio.sahur_vol);
       }
     }
     if (PrmAudioExt.imsak_pre_min > 0) {
@@ -2356,7 +2421,7 @@ void updateAudioScheduler() {
       if (curMin == preMin) {
         picuBeepBuzzer(2, 140, 140);
         if (PrmAudioExt.imsak_pre_trk > 0) {
-          audioMulaiTrack(PrmAudioExt.imsak_pre_trk, AUDIO_IMSAK);
+          audioMulaiTrack(PrmAudioExt.imsak_pre_trk, AUDIO_IMSAK, 0, PrmAudio.imsak_vol);
         }
       }
     }
@@ -2365,7 +2430,7 @@ void updateAudioScheduler() {
       RunSel = 107;
       if (PrmAudioExt.imsak_beep != 0) picuBeepBuzzer(3, 180, 150);
       if (PrmAudioExt.imsak_en == 1 && PrmAudioExt.imsak_trk > 0) {
-        audioMulaiTrack(PrmAudioExt.imsak_trk, AUDIO_IMSAK);
+        audioMulaiTrack(PrmAudioExt.imsak_trk, AUDIO_IMSAK, 0, PrmAudio.imsak_vol);
       } else if (gAudioMode == AUDIO_MUROTAL && (PrmAudioExt.sahur_flags & 2) == 0) {
         audioHentikan(false);
       }
@@ -2390,26 +2455,27 @@ void updateAudioScheduler() {
       const float wVal = getWaktuSholatEfektif(sIdx);
       if (!isfinite(wVal)) continue;
       const uint16_t wMin = jamFloatKeMenit(wVal);
-      if (PrmAudio.prayers[i].t_en == 1 && PrmAudio.prayers[i].t_trk > 0) {
-        const uint8_t tLead = (PrmAudioExt.t_lead[i] > 0) ? PrmAudioExt.t_lead[i] : 5;
-        const uint16_t tMin = (uint16_t)((wMin + 1440U - tLead) % 1440U);
-        if (curMin == tMin && (!dndAktif || i == 0)) {
-          audioMulaiTrack(PrmAudio.prayers[i].t_trk, AUDIO_TARKHIM);
-          continue;
-        }
-      }
-      if (i == 1 && harie == 5 && PrmAudioExt.jf_mode != 0) continue; // Jumat ditangani Qori Jumat
-      if (PrmAudio.prayers[i].q_en == 1 && PrmAudio.prayers[i].q_trk > 0) {
-        const uint8_t qLead = (PrmAudioExt.q_lead[i] > 0) ? PrmAudioExt.q_lead[i] : 15;
-        const uint16_t qMin = (uint16_t)((wMin + 1440U - qLead) % 1440U);
-        if (curMin == qMin && (!dndAktif || i == 0)) {
-          audioMulaiTrack(PrmAudio.prayers[i].q_trk, AUDIO_MUROTAL);
+      const uint8_t pEn[2] = {PrmAudio.prayers[i].t_en, PrmAudio.prayers[i].q_en};
+      const uint8_t pTrk[2] = {PrmAudio.prayers[i].t_trk, PrmAudio.prayers[i].q_trk};
+      const uint8_t pLead[2] = {
+          (uint8_t)((PrmAudioExt.t_lead[i] > 0) ? PrmAudioExt.t_lead[i] : 5),
+          (uint8_t)((PrmAudioExt.q_lead[i] > 0) ? PrmAudioExt.q_lead[i] : 15),
+      };
+      const uint8_t pMode[2] = {AUDIO_TARKHIM, AUDIO_MUROTAL};
+      for (int ph = 0; ph < 2; ph++) {
+        if (ph == 1 && i == 1 && harie == 5 && PrmAudioExt.jf_mode != 0) continue; // Jumat ditangani Qori Jumat
+        if (pEn[ph] == 1 && pTrk[ph] > 0) {
+          const uint16_t trigMin = (uint16_t)((wMin + 1440U - pLead[ph]) % 1440U);
+          if (curMin == trigMin && (!dndAktif || i == 0)) {
+            audioMulaiTrack(pTrk[ph], pMode[ph], 0, PrmAudio.prayers[i].q_vol);
+            break;
+          }
         }
       }
     }
   }
 
-  // 5. Alarm & Jadwal Audio Kustom Dinamis (hingga 8 kartu, filter hari & putar sampai selesai)
+  // 5. Alarm & Jadwal Audio Kustom Dinamis (hingga 8 kartu, filter hari, volume & putar sampai selesai)
   if (!dndAktif) {
     const uint8_t bitHari = (uint8_t)(1U << (harie % 7));
     for (uint8_t i = 0; i < gCustomAlarmCount; i++) {
@@ -2418,7 +2484,7 @@ void updateAudioScheduler() {
           gLastAlarmDayKey[i] != dayMinKey) {
         gLastAlarmDayKey[i] = dayMinKey;
         const uint32_t durMs = (al.dur_min > 0) ? ((uint32_t)al.dur_min * 60000UL) : 0UL;
-        audioMulaiTrack((al.trk > 0) ? al.trk : 1, AUDIO_ALARM, durMs);
+        audioMulaiTrack((al.trk > 0) ? al.trk : 1, AUDIO_ALARM, durMs, al.vol);
         break;
       }
     }
@@ -2442,14 +2508,16 @@ void check_azzan() {
         const int8_t pIdx = sholatKeIndeksAudio(SholatNow);
         if (pIdx != -1 && PrmAudio.prayers[pIdx].a_en == 1 && PrmAudio.prayers[pIdx].a_trk > 0) {
           // Langsung ganti ke trek Adzan tanpa stop() agar DFPlayer TX-only tidak menjatuhkan paket
-          audioMulaiTrack(PrmAudio.prayers[pIdx].a_trk, AUDIO_ADZAN);
+          audioMulaiTrack(PrmAudio.prayers[pIdx].a_trk, AUDIO_ADZAN, 0, PrmAudio.prayers[pIdx].a_vol);
         } else if (gAudioMode != AUDIO_IDLE && gAudioMode != AUDIO_ADZAN) {
           audioHentikan(false);
         }
         if (!jumat && pIdx != -1 && PrmAudio.prayers[pIdx].i_en == 1 && PrmAudio.prayers[pIdx].i_trk > 0) {
+          const uint32_t adzSec =
+              (uint32_t)((PrmAudio.adzan_dur >= 1 && PrmAudio.adzan_dur <= 15) ? PrmAudio.adzan_dur : 3) * 60UL;
           gPendingIqomahPIdx = pIdx;
           gPendingIqomahStartMs = millis();
-          gPendingIqomahDelayMs = (180UL + (uint32_t)Iqomah[SholatNow] * 60UL) * 1000UL;
+          gPendingIqomahDelayMs = (adzSec + (uint32_t)Iqomah[SholatNow] * 60UL) * 1000UL;
         } else {
           gPendingIqomahPIdx = -1;
         }

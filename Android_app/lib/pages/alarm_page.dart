@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/jws_models.dart';
 import '../state/jws_controller.dart';
 import '../theme/app_theme.dart';
+import '../widgets/audio_controls_widgets.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/menu_ikon_grid.dart';
 import 'audio_subpages.dart';
@@ -96,9 +97,16 @@ class _AlarmPageState extends State<AlarmPage> {
         awal: awal,
         judulSheet: isBaru ? 'Tambah Kartu Alarm / Jadwal' : 'Edit Kartu Alarm / Jadwal',
         canTest: widget.jws.canSync,
-        onTestPlay: (trk) async {
+        masterVolume: widget.jws.audio.volume,
+        onLivePreviewVol: (vol) async {
+          if (!widget.jws.canSync) return;
           try {
-            await widget.jws.playAudioTrack(trk);
+            await widget.jws.setAudioVolume(vol, temporary: true);
+          } catch (_) {}
+        },
+        onTestPlay: (trk, vol) async {
+          try {
+            await widget.jws.playAudioTrack(trk, volume: vol);
           } catch (_) {}
         },
       ),
@@ -264,7 +272,10 @@ class _AlarmPageState extends State<AlarmPage> {
                         onDelete: () => _hapusKartu(i),
                         onTestPlay: () async {
                           try {
-                            await widget.jws.playAudioTrack(_alarms[i].track);
+                            await widget.jws.playAudioTrack(
+                              _alarms[i].track,
+                              volume: _alarms[i].volume,
+                            );
                             if (context.mounted) {
                               showAppSnackBar(
                                 context,
@@ -378,6 +389,10 @@ class _KartuAlarmDinamis extends StatelessWidget {
                 label: alarm.durasiLabel,
                 color: alarm.playUntilFinished ? status.success : status.warning,
               ),
+              StatusPill(
+                label: alarm.volumeLabel,
+                color: alarm.volume > 0 ? AppTheme.primaryAmberDark : status.textMuted,
+              ),
             ],
           ),
           const SizedBox(height: 10),
@@ -416,11 +431,11 @@ class _KartuAlarmDinamis extends StatelessWidget {
               Expanded(
                 child: DropdownButtonFormField<int>(
                   key: ValueKey('al_trk_${alarm.name}_${alarm.track}'),
-                  initialValue: alarm.track.clamp(1, 20),
+                  initialValue: alarm.track.clamp(1, 99),
                   isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Track MP3', isDense: true),
                   items: List.generate(
-                    20,
+                    99,
                     (i) => DropdownMenuItem(
                       value: i + 1,
                       child: Text(
@@ -470,12 +485,16 @@ class _EditorKartuAlarmSheet extends StatefulWidget {
   final JwsCustomAlarm awal;
   final String judulSheet;
   final bool canTest;
-  final Future<void> Function(int track) onTestPlay;
+  final int masterVolume;
+  final Future<void> Function(int volume) onLivePreviewVol;
+  final Future<void> Function(int track, int volume) onTestPlay;
 
   const _EditorKartuAlarmSheet({
     required this.awal,
     required this.judulSheet,
     required this.canTest,
+    required this.masterVolume,
+    required this.onLivePreviewVol,
     required this.onTestPlay,
   });
 
@@ -492,6 +511,7 @@ class _EditorKartuAlarmSheetState extends State<_EditorKartuAlarmSheet> {
   late int _daysMask;
   late bool _putarPenuh;
   late int _durMin;
+  late int _volume;
 
   @override
   void initState() {
@@ -504,6 +524,7 @@ class _EditorKartuAlarmSheetState extends State<_EditorKartuAlarmSheet> {
     _daysMask = widget.awal.daysMask;
     _putarPenuh = widget.awal.playUntilFinished;
     _durMin = widget.awal.durationMin > 0 ? widget.awal.durationMin : 15;
+    _volume = widget.awal.volume.clamp(0, 30);
   }
 
   @override
@@ -574,11 +595,11 @@ class _EditorKartuAlarmSheetState extends State<_EditorKartuAlarmSheet> {
               Expanded(
                 child: DropdownButtonFormField<int>(
                   key: ValueKey('ed_trk_$_track'),
-                  initialValue: _track.clamp(1, 20),
+                  initialValue: _track.clamp(1, 99),
                   isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Track MP3', isDense: true),
                   items: List.generate(
-                    20,
+                    99,
                     (i) => DropdownMenuItem(
                       value: i + 1,
                       child: Text(labelTrackAudio(i + 1), overflow: TextOverflow.ellipsis),
@@ -591,17 +612,16 @@ class _EditorKartuAlarmSheetState extends State<_EditorKartuAlarmSheet> {
               ),
             ],
           ),
-          if (widget.canTest) ...[
-            const SizedBox(height: 6),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                onPressed: () => widget.onTestPlay(_track),
-                icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                label: Text('Uji Putar Track #$_track'),
-              ),
-            ),
-          ],
+          const SizedBox(height: 10),
+          SelectorVolumeAudio(
+            label: 'Volume Kartu Alarm',
+            volume: _volume,
+            masterVolume: widget.masterVolume,
+            onChanged: (v) => setState(() => _volume = v),
+            onLivePreview: widget.canTest ? widget.onLivePreviewVol : null,
+            onTestPlay: widget.canTest ? () => widget.onTestPlay(_track, _volume) : null,
+            testPlayLabel: 'Uji #$_track',
+          ),
           const SizedBox(height: 8),
           Text(
             'Hari Aktif',
@@ -682,6 +702,7 @@ class _EditorKartuAlarmSheetState extends State<_EditorKartuAlarmSheet> {
                   enabled: _enabled,
                   daysMask: _daysMask,
                   durationMin: _putarPenuh ? 0 : _durMin,
+                  volume: _volume,
                 ),
               );
             },

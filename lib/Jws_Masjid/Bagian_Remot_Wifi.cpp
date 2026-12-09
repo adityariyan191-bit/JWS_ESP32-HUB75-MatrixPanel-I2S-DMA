@@ -38,11 +38,8 @@ void SerialWifi() {
 
   bool solved = false;
 
-  // 1. Tangani Perintah Deskriptif (VOL, YNM, YAD, YJQ, YTW) memakai token in-place
-  if (cmd.startsWith("VOL") || cmd.startsWith("YNM") || cmd.startsWith("YAD") ||
-      cmd.startsWith("YJQ") || cmd.startsWith("YTW")) {
-    solved = true;
-
+  // 1. Tangani Perintah Deskriptif ber-pemisah '|' memakai token in-place
+  if (strchr(cmd.c_str(), '|') != nullptr) {
     snprintf(CH_Prm, sizeof(CH_Prm), "%s", cmd.c_str());
     const char *tok[15];
     int tokenCount = 0;
@@ -58,91 +55,87 @@ void SerialWifi() {
 
     const char *action = tok[0];
     auto tokInt = [](const char *s) -> long { return strtol(s, nullptr, 10); };
+    auto tokU8 = [&](int i, int lo, int hi) -> uint8_t {
+      return (uint8_t)constrain((int)tokInt(tok[i]), lo, hi);
+    };
+    bool perluSimpanPermanen = true;
 
-    if (strcmp(action, "VOL") == 0) {
-        if (tokenCount >= 2) {
-            PrmAudio.vol = tokInt(tok[1]);
-            audioSetVolume(PrmAudio.vol);
-        }
-    }
-    else if (strcmp(action, "YNM") == 0) {
-        if (tokenCount >= 6) {
-            const bool nEn = tokInt(tok[1]) == 1;
-            const uint8_t nSh = (uint8_t)constrain((int)tokInt(tok[2]), 0, 23);
-            const uint8_t nSm = (uint8_t)constrain((int)tokInt(tok[3]), 0, 59);
-            const uint8_t nEh = (uint8_t)constrain((int)tokInt(tok[4]), 0, 23);
-            const uint8_t nEm = (uint8_t)constrain((int)tokInt(tok[5]), 0, 59);
-            setNightModeSchedule(nEn, nSh, nSm, nEh, nEm);
-            EEPROM.write(970, nEn ? 1 : 0);
-            EEPROM.write(971, nSh);
-            EEPROM.write(972, nSm);
-            EEPROM.write(973, nEh);
-            EEPROM.write(974, nEm);
-            EEPROM.write(975, 0xA5);
-        }
-    }
-    else if (strcmp(action, "YAD") == 0) {
-        if (tokenCount >= 2) {
-            const uint32_t autoSec = (uint32_t)constrain(tokInt(tok[1]), 3L, 86400L);
-            setAutoModeCycleSeconds(autoSec);
-            EEPROM.put(976, autoSec);
-            EEPROM.write(980, 0xA6);
-        }
-    }
-    else if (strcmp(action, "YJQ") == 0) {
-        // Format: YJQ|<mode>|<trk>|<trkEnd>|<lead>|<fixH>|<fixM>|<stopH>|<stopM>|<fixAdhan>|<loop>
-        if (tokenCount >= 11) {
-            static const struct { uint8_t AudioExtConfig::*ptr; uint8_t lo; uint8_t hi; } kYjq[10] = {
-                {&AudioExtConfig::jf_mode, 0, 2},     {&AudioExtConfig::jf_trk, 1, 99},
-                {&AudioExtConfig::jf_trk_end, 0, 99}, {&AudioExtConfig::jf_lead, 1, 120},
-                {&AudioExtConfig::jf_fix_h, 0, 23},   {&AudioExtConfig::jf_fix_m, 0, 59},
-                {&AudioExtConfig::jf_stop_h, 0, 23},  {&AudioExtConfig::jf_stop_m, 0, 59},
-                {&AudioExtConfig::jf_fix_adhan, 0, 1},{&AudioExtConfig::jf_loop, 0, 1},
-            };
-            for (int k = 0; k < 10; k++) {
-                PrmAudioExt.*(kYjq[k].ptr) = (uint8_t)constrain((int)tokInt(tok[k + 1]), (int)kYjq[k].lo, (int)kYjq[k].hi);
-            }
-            saveAudioExtToEeprom(false);
-            resetJumatManualStop();
-        }
-    }
-    else if (strcmp(action, "YTW") == 0) {
-        // Format: YTW|RST | YTW|ALL|<mode>|<clr565>|<delayMs> | YTW|ICN|<...> | YTW|<idx>|<...>
+    if (strcmp(action, "VOL") == 0 && tokenCount >= 2) {
+        solved = true;
+        const uint8_t v = tokU8(1, 0, 30);
+        audioSetVolume(v);
+        if (tokenCount >= 3 && strcmp(tok[2], "TMP") == 0) perluSimpanPermanen = false;
+        else PrmAudio.vol = v;
+    } else if (strcmp(action, "YEQ") == 0 && tokenCount >= 2) {
+        solved = true;
+        audioSetEq(tokU8(1, 0, 5));
+    } else if (strcmp(action, "YMP") == 0 && tokenCount >= 2) {
+        solved = true;
+        audioMulaiTrack(tokU8(1, 1, 99), AUDIO_MANUAL, 0,
+                        (tokenCount >= 3) ? tokU8(2, 0, 30) : 0,
+                        (tokenCount >= 4) && (tokInt(tok[3]) != 0));
+        perluSimpanPermanen = false;
+    } else if (strcmp(action, "YPA") == 0 && tokenCount >= 2) {
+        solved = true;
+        audioControlLive(tokU8(1, 0, 5), (tokenCount >= 3) ? (uint8_t)tokInt(tok[2]) : 0);
+        perluSimpanPermanen = false;
+    } else if (strcmp(action, "YNM") == 0 && tokenCount >= 6) {
+        solved = true;
+        simpanJadwalMalamEeprom(tokInt(tok[1]) == 1, tokU8(2, 0, 23), tokU8(3, 0, 59),
+                                tokU8(4, 0, 23), tokU8(5, 0, 59));
+    } else if (strcmp(action, "YAD") == 0 && tokenCount >= 2) {
+        solved = true;
+        const uint32_t autoSec = (uint32_t)constrain(tokInt(tok[1]), 3L, 86400L);
+        setAutoModeCycleSeconds(autoSec);
+        EEPROM.put(976, autoSec);
+        EEPROM.write(980, 0xA6);
+    } else if (strcmp(action, "YJQ") == 0 && tokenCount >= 11) {
+        solved = true;
+        static const struct { uint8_t AudioExtConfig::*ptr; uint8_t lo; uint8_t hi; } kYjq[10] = {
+            {&AudioExtConfig::jf_mode, 0, 2},     {&AudioExtConfig::jf_trk, 1, 99},
+            {&AudioExtConfig::jf_trk_end, 0, 99}, {&AudioExtConfig::jf_lead, 1, 120},
+            {&AudioExtConfig::jf_fix_h, 0, 23},   {&AudioExtConfig::jf_fix_m, 0, 59},
+            {&AudioExtConfig::jf_stop_h, 0, 23},  {&AudioExtConfig::jf_stop_m, 0, 59},
+            {&AudioExtConfig::jf_fix_adhan, 0, 1},{&AudioExtConfig::jf_loop, 0, 1},
+        };
+        for (int k = 0; k < 10; k++) PrmAudioExt.*(kYjq[k].ptr) = tokU8(k + 1, kYjq[k].lo, kYjq[k].hi);
+        if (tokenCount >= 12) PrmAudio.jf_vol = tokU8(11, 0, 30);
+        saveAudioExtToEeprom(false);
+        resetJumatManualStop();
+    } else if (strcmp(action, "YTW") == 0) {
+        solved = true;
         if (tokenCount >= 2 && strcmp(tok[1], "RST") == 0) {
             setDefaultTemaWarna();
             saveTemaWarnaToEeprom(false);
         } else if (tokenCount >= 5) {
             int sIdx = -1, eIdx = -1;
-            if (strcmp(tok[1], "ALL") == 0) {
-                sIdx = 0; eIdx = JUMLAH_WARNA_TEMA - 1;
-            } else if (strcmp(tok[1], "ICN") == 0) {
-                sIdx = WARNA_BMP_KIRI; eIdx = JUMLAH_WARNA_TEMA - 1;
-            } else {
+            if (strcmp(tok[1], "ALL") == 0) { sIdx = 0; eIdx = JUMLAH_WARNA_TEMA - 1; }
+            else if (strcmp(tok[1], "ICN") == 0) { sIdx = WARNA_BMP_KIRI; eIdx = JUMLAH_WARNA_TEMA - 1; }
+            else {
                 const int idx = tokInt(tok[1]);
                 if (idx >= 0 && idx < JUMLAH_WARNA_TEMA) sIdx = eIdx = idx;
             }
             if (sIdx >= 0) {
-                const uint8_t m = (uint8_t)constrain((int)tokInt(tok[2]), 0, 2);
+                const uint8_t m = tokU8(2, 0, 2);
                 const uint16_t c = (uint16_t)tokInt(tok[3]);
                 const uint16_t d = (uint16_t)constrain((int)tokInt(tok[4]), 10, 10000);
-                for (int k = sIdx; k <= eIdx; k++) {
-                    gTemaWarna.el[k] = {m, c, d, 0};
-                }
+                for (int k = sIdx; k <= eIdx; k++) gTemaWarna.el[k] = {m, c, d, 0};
                 saveTemaWarnaToEeprom(false);
             }
         }
     }
 
-    tulisPrmKeEeprom();
-    EEPROM.put(1100, PrmAudio);
-    EEPROM.commit();
-    SavePrm();
-    saveJwsConfigToLittleFs();
-    
-    if (Prm.buzzer != 0) {
-      picuBeepBuzzer(1, 80);
+    if (solved) {
+      if (perluSimpanPermanen) {
+        tulisPrmKeEeprom();
+        EEPROM.put(1100, PrmAudio);
+        EEPROM.commit();
+        SavePrm();
+        saveJwsConfigToLittleFs();
+        if (Prm.buzzer != 0) picuBeepBuzzer(1, 80);
+      }
+      client.println("OK");
     }
-    client.println("OK");
   }
 
   // 2. Cadangan perintah TCP ringkas berawalan huruf (Y, Z)

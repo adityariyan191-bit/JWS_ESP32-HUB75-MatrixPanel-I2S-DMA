@@ -111,7 +111,7 @@ void handlePostWifiConfig() {
   terapkanPatchWifiCreds(
       doc.as<JsonObjectConst>(), creds, bacaNamaMasjidAktif(), true, changed, dummyRestart);
 
-  const bool restartNow = (doc["restart_now"].as<int>() == 1) || (doc["restart_now"].as<bool>() == true);
+  const bool restartNow = (doc["restart_now"] | 0) != 0;
   if (changed) {
     saveWifiCreds(creds, true);
     beepFeedback(80);
@@ -158,8 +158,8 @@ void handlePostWifiMode() {
   }
 
   saveStaModeFlags(wantSta, creds.staVerifiedOk, true, false);
-  JsonVariantConst vRst = doc["restart"];
-  const bool doRestart = vRst.isNull() || (vRst.as<int>() == 1) || (vRst.is<bool>() && vRst.as<bool>());
+  const int rstVal = doc["restart"] | 1;
+  const bool doRestart = (rstVal != 0);
   beepFeedback(100);
 
   char respBuf[112];
@@ -179,8 +179,9 @@ void handleActivateDevice() {
   DynamicJsonDocument doc(512);
   if (!bacaBodyJsonDoc(doc)) return;
 
-  String code = doc["code"] | doc["activation_code"] | "";
-  if (licenseManager.activateWithCode(code)) {
+  const char *rawCode = doc["code"] | "";
+  if (!rawCode[0]) rawCode = doc["activation_code"] | "";
+  if (licenseManager.activateWithCode(String(rawCode))) {
     beepFeedback(180);
     setLedStatusBanner("LISENSI AKTIF - TERIMA KASIH", 4000, false);
     char respBuf[224];
@@ -292,7 +293,7 @@ void handleGetInfo() {
   const char *modeStr = (gpioSwitch.initialMode() == JWS_MODE_STA) ? "STA" : "AP";
   const char *nextStr = (wc.hasStaCreds && wc.staModeEnabled) ? "STA" : "AP";
 
-  const size_t cap = 1600;
+  const size_t cap = 1664;
   char *buf = (char *)malloc(cap);
   if (!buf) {
     kirimJsonStr(503, "{\"error\":\"OOM\"}");
@@ -324,6 +325,7 @@ void handleGetInfo() {
         "\"panel_dma_fallback\":%s,\"cloud_url\":\"%s\",\"auto_ota\":%d,\"sta_connected\":%s,"
         "\"night_en\":%d,\"night_sh\":%u,\"night_sm\":%u,\"night_eh\":%u,\"night_em\":%u,"
         "\"night_active\":%d,\"auto_mode_sec\":%lu,\"audio_state\":%d,\"audio_trk\":%d,"
+        "\"audio_vol\":%d,\"audio_eq\":%d,\"audio_paused\":%d,\"audio_loop\":%d,"
         "\"relay_on\":%d,\"jf_active\":%d,\"h_str\":\"%s\",\"j_str\":\"%s\",\"prayers\":[",
         cfg_panel_width, cfg_panel_height, cfg_panel_cols, cfg_panel_rows, cfg_panel_count,
         cfg_panel_scan, cfg_panel_driver, cfg_panel_chain,
@@ -332,6 +334,8 @@ void handleGetInfo() {
         (unsigned)nSh, (unsigned)nSm, (unsigned)nEh, (unsigned)nEm,
         isNightDimEfektifAktif() ? 1 : 0, (unsigned long)getAutoModeCycleSeconds(),
         (int)getAudioStatusMode(), (int)getAudioActiveTrack(),
+        (int)PrmAudio.vol, (int)(PrmAudio.eq <= 5 ? PrmAudio.eq : 0),
+        isAudioPaused() ? 1 : 0, isAudioLooping() ? 1 : 0,
         isRelayOn() ? 1 : 0, isJumatQoriActiveNow() ? 1 : 0, sHijri, sJawa);
   }
 
@@ -441,14 +445,14 @@ static void kirimHasilCloud(bool ok, const String &msg) {
 }
 
 void handleGetAudio() {
-  DynamicJsonDocument doc(3584);
+  DynamicJsonDocument doc(4096);
   populateAudioJson(doc.to<JsonObject>());
   kirimJsonDoc(200, doc);
 }
 
 void handlePostAudio() {
   if (!requireActivatedDevice()) return;
-  DynamicJsonDocument doc(3584);
+  DynamicJsonDocument doc(4096);
   if (!bacaBodyJsonDoc(doc)) return;
   applyAudioJson(doc.as<JsonObjectConst>());
 
@@ -459,6 +463,8 @@ void handlePostAudio() {
   resetAudioSchedulerTriggers();
   sholatCal();
   saveJwsConfigToLittleFs();
+  audioSetEq(PrmAudio.eq);
+  delay(160);
   audioSetVolume(PrmAudio.vol);
   beepFeedback();
   kirimJsonStr(200, "{\"status\":\"ok\"}");
@@ -468,8 +474,24 @@ void handleManualPlay() {
   if (!requireActivatedDevice()) return;
   DynamicJsonDocument doc(256);
   if (!bacaBodyJsonDoc(doc)) return;
-  int trk = doc["track"] | 1;
-  audioMulaiTrack((uint8_t)constrain(trk, 1, 99), AUDIO_MANUAL);
+  const char *cmd = doc["cmd"] | "";
+  if (cmd[0] != '\0') {
+    static const struct { const char *name; uint8_t code; uint8_t param; } kPlayCmds[8] = {
+        {"resume", 0, 0},   {"pause", 1, 0},   {"next", 2, 0}, {"prev", 3, 0},
+        {"loop_on", 4, 1},  {"loop_off", 4, 0},{"mute", 5, 1}, {"unmute", 5, 0},
+    };
+    for (const auto &pc : kPlayCmds) {
+      if (strcmp(cmd, pc.name) == 0) {
+        audioControlLive(pc.code, pc.param);
+        kirimJsonStr(200, "{\"status\":\"ok\"}");
+        return;
+      }
+    }
+  }
+  const int eqVal = doc["eq"] | -1;
+  if (eqVal >= 0) audioSetEq((uint8_t)constrain(eqVal, 0, 5));
+  audioMulaiTrack((uint8_t)constrain(doc["track"] | 1, 1, 99), AUDIO_MANUAL, 0,
+                  (uint8_t)constrain(doc["vol"] | 0, 0, 30), (doc["loop"] | 0) != 0);
   kirimJsonStr(200, "{\"status\":\"playing\"}");
 }
 
@@ -482,11 +504,31 @@ void handleSetVolume() {
   if (!requireActivatedDevice()) return;
   DynamicJsonDocument doc(256);
   if (!bacaBodyJsonDoc(doc)) return;
-  int vol = doc["vol"] | 20;
-  PrmAudio.vol = constrain(vol, 0, 30);
-  audioSetVolume(PrmAudio.vol);
-  EEPROM.put(1100, PrmAudio);
-  EEPROM.commit();
+  bool simpan = false;
+  const int eqVal = doc["eq"] | -1;
+  if (eqVal >= 0) {
+    audioSetEq((uint8_t)constrain(eqVal, 0, 5));
+    simpan = true;
+  }
+  const int flgVal = doc["audio_flags"] | -1;
+  if (flgVal >= 0) {
+    PrmAudioExt.audio_flags = (uint8_t)constrain(flgVal, 0, 7);
+    saveAudioExtToEeprom(false);
+    simpan = true;
+  }
+  const int volVal = doc["vol"] | -1;
+  if (volVal >= 0) {
+    const uint8_t v = (uint8_t)constrain(volVal, 0, 30);
+    audioSetVolume(v);
+    if ((doc["temp"] | 0) == 0) {
+      PrmAudio.vol = v;
+      simpan = true;
+    }
+  }
+  if (simpan) {
+    EEPROM.put(1100, PrmAudio);
+    EEPROM.commit();
+  }
   kirimJsonStr(200, "{\"status\":\"ok\"}");
 }
 
@@ -521,7 +563,7 @@ void handlePostCloudConfig() {
   const bool hasUrl = !vUrl.isNull();
   const bool hasAuto = !vAuto.isNull();
   saveCloudConfig(
-      hasUrl ? vUrl.as<String>() : "",
+      hasUrl ? String(vUrl | "") : String(""),
       hasAuto ? (vAuto.as<uint8_t>() == 1) : false,
       hasUrl,
       hasAuto);

@@ -18,6 +18,7 @@ struct WifiCreds {
 
 String bacaNamaMasjidAktif();
 String bangunSsidDefaultJws(const String &namaMasjid, const String &deviceId);
+void simpanJadwalMalamEeprom(bool en, uint8_t sh, uint8_t sm, uint8_t eh, uint8_t em);
 bool beginStorage();
 void loadWifiCreds(WifiCreds &out);
 bool saveWifiCreds(const WifiCreds &in, bool mirrorEeprom = true);

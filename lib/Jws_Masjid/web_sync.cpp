@@ -112,9 +112,13 @@ static bool streamOtaWithSha256(HTTPClient &http, int expectedSize, const String
     mbedtls_md_finish(&shaCtx, digest);
     mbedtls_md_free(&shaCtx);
     char hex[65];
-    for (int i = 0; i < 32; ++i) snprintf(hex + i * 2, 3, "%02x", digest[i]);
+    static const char kHex[] = "0123456789abcdef";
+    for (int i = 0; i < 32; ++i) {
+      hex[i * 2] = kHex[digest[i] >> 4];
+      hex[i * 2 + 1] = kHex[digest[i] & 0x0F];
+    }
     hex[64] = '\0';
-    if (!expectedSha256.equalsIgnoreCase(String(hex))) {
+    if (strcasecmp(hex, expectedSha256.c_str()) != 0) {
       decoder.abort();
       statusOut = "SHA-256 paket OTA tidak cocok";
       return false;

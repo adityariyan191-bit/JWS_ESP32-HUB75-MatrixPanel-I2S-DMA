@@ -1444,7 +1444,7 @@ void main() {
         fixedAdhan: true,
         loopPlayback: true,
       ),
-      'YJQ|2|1|5|60|11|50|11|50|1|1',
+      'YJQ|2|1|5|60|11|50|11|50|1|1|0',
     );
 
     final parsedAudio = JwsAudioSettings.fromJson({
@@ -2688,9 +2688,10 @@ void _registerExtraPanelLicenseTests() {
       enabled: true,
       daysMask: 0x20,
       durationMin: 0,
+      volume: 24,
     );
     final wire = alarm.toWireString();
-    expect(wire, 'Pengajian Ibu-ibu|18|30|7|1|32|0');
+    expect(wire, 'Pengajian Ibu-ibu|18|30|7|1|32|0|24');
     final decoded = JwsCustomAlarm.fromWireString(wire);
     expect(decoded.name, 'Pengajian Ibu-ibu');
     expect(decoded.jamLabel, '18:30');
@@ -2699,7 +2700,16 @@ void _registerExtraPanelLicenseTests() {
     expect(decoded.hariLabel, 'Khusus Jum\'at');
     expect(decoded.playUntilFinished, isTrue);
     expect(decoded.durasiLabel, 'Sampai Selesai');
+    expect(decoded.volume, 24);
+    expect(decoded.volumeLabel, 'Vol 24/30');
 
+    // Tetap dukung format wire lama 7 bagian tanpa kolom volume
+    final legacyWire = JwsCustomAlarm.fromWireString('Tahajud|03|15|4|1|127|0');
+    expect(legacyWire.volume, 0);
+    expect(legacyWire.volumeLabel, 'Ikut Master');
+
+    final customPrayers = List<PrayerAudioConfig>.from(JwsAudioSettings.defaults().prayers);
+    customPrayers[0] = customPrayers[0].copyWith(qVol: 14, aVol: 28);
     final audio = JwsAudioSettings.defaults().copyWith(
       sahurEn: true,
       sahurTrk: 6,
@@ -2709,6 +2719,13 @@ void _registerExtraPanelLicenseTests() {
       imsakPreTrk: 2,
       adzanDurMin: 4,
       adzanBeepSec: 45,
+      eq: 5,
+      jfVol: 19,
+      sahurVol: 16,
+      imsakVol: 22,
+      nightVol: 12,
+      audioFlags: 1 | 2 | 4,
+      prayers: customPrayers,
       alarms: [alarm],
     );
     final roundTrip = JwsAudioSettings.fromJson(audio.toJson());
@@ -2722,8 +2739,44 @@ void _registerExtraPanelLicenseTests() {
     expect(roundTrip.imsakPreTrk, 2);
     expect(roundTrip.adzanDurMin, 4);
     expect(roundTrip.adzanBeepSec, 45);
+    expect(roundTrip.eq, 5);
+    expect(roundTrip.eqLabel, 'Bass');
+    expect(roundTrip.jfVol, 19);
+    expect(roundTrip.sahurVol, 16);
+    expect(roundTrip.imsakVol, 22);
+    expect(roundTrip.nightVol, 12);
+    expect(roundTrip.softStart, isTrue);
+    expect(roundTrip.nightAdzanFull, isTrue);
+    expect(roundTrip.nightForceVol, isTrue);
+    expect(roundTrip.prayers.first.qVol, 14);
+    expect(roundTrip.prayers.first.aVol, 28);
     expect(roundTrip.alarms.length, 1);
     expect(roundTrip.alarms.first.name, 'Pengajian Ibu-ibu');
+    expect(roundTrip.alarms.first.volume, 24);
+
+    // Uji perintah TCP baru untuk volume per modul, pratinjau sementara, EQ & kendali live
+    expect(JwsProtocol.setEqualizer(3), 'YEQ|3');
+    expect(JwsProtocol.setVolume(14, temporary: true), 'VOL|14|TMP');
+    expect(JwsProtocol.setVolume(20), 'VOL|20');
+    expect(JwsProtocol.controlPlayback(4, 1), 'YPA|4|1');
+    expect(JwsProtocol.playTrack(7), 'YMP7');
+    expect(JwsProtocol.playTrack(7, vol: 18, loop: true), 'YMP|7|18|1');
+    expect(
+      JwsProtocol.setJumatQoriSchedule(
+        mode: 1,
+        trackStart: 1,
+        trackEnd: 4,
+        leadMinutes: 20,
+        fixedHour: 11,
+        fixedMinute: 30,
+        stopHour: 11,
+        stopMinute: 55,
+        fixedAdhan: true,
+        loopPlayback: true,
+        jfVol: 21,
+      ),
+      'YJQ|1|1|4|20|11|30|11|55|1|1|21',
+    );
 
     // Fallback firmware lama tanpa field al_cnt tetap membentuk 2 kartu dari al_* & sc_*
     final legacy = JwsAudioSettings.fromJson({
@@ -2791,6 +2844,79 @@ void _registerExtraPanelLicenseTests() {
     expect(find.text('Lama Tampilan Adzan'), findsOneWidget);
     expect(find.text('Alarm Buzzer Saat Adzan'), findsOneWidget);
     expect(find.text('Lama Alarm Buzzer Adzan'), findsOneWidget);
+  });
+
+  testWidgets('Volume per modul, EQ real-time & kendali live bebas overflow di 360px', (tester) async {
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final cmds = <String>[];
+    final jws = JwsController(
+      prefs,
+      platformBridge: _StubBridge(),
+      jwsClient: _RelayTestClient(cmds),
+    );
+    await tester.runAsync(() async {
+      await jws.init();
+      await jws.syncAll();
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(body: SubHalamanPemutarManual(jws: jws)),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Equalizer Audio (Real-Time)'), findsOneWidget);
+    expect(find.text('Soft-Start Fade-In (Suara Halus Saat Mulai)'), findsOneWidget);
+    await tester.ensureVisible(find.text('Jazz'));
+    await tester.pump();
+    await tester.tap(find.text('Jazz'));
+    await tester.pump();
+    expect(cmds, contains('YEQ|3'));
+    expect(jws.audio.eq, 3);
+    await tester.ensureVisible(find.text('Ulang 1 Track'));
+    await tester.pump();
+    await tester.tap(find.text('Ulang 1 Track'));
+    await tester.pump();
+    expect(cmds, contains('YPA|4|1'));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(body: SubHalamanAudioLimaWaktu(jws: jws)),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Volume Murotal & Tarkhim Subuh'), findsOneWidget);
+    expect(find.text('Volume Adzan & Iqomah Subuh'), findsOneWidget);
+    expect(find.text('Samakan Volume ke Semua 5 Waktu'), findsOneWidget);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(body: SubHalamanRelayMalam(jws: jws)),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Volume Audio Saat Mode Malam'), findsOneWidget);
+    expect(find.text('Soft-Start Fade-In Saat Memutar'), findsOneWidget);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(body: AudioPage(jws: jws)),
+      ),
+    );
+    await tester.pump();
+    expect(find.textContaining('EQ Jazz'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
   });
 }
 

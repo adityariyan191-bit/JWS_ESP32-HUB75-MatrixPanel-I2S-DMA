@@ -65,17 +65,22 @@ struct PrayerAudio {
   uint8_t a_en;
   uint8_t i_trk;
   uint8_t i_en;
-  uint8_t res[2]; // Cadangan (reserved)
+  uint8_t q_vol; // Volume Murotal & Tarkhim waktu ini (0=Ikut Master, 1..30)
+  uint8_t a_vol; // Volume Adzan & Iqomah waktu ini (0=Ikut Master, 1..30)
 };
 
 struct AudioConfig {
   PrayerAudio prayers[5]; // 0:Subuh, 1:Dzuhur, 2:Ashar, 3:Maghrib, 4:Isya
   uint8_t al_h, al_m, al_trk, al_en;
   uint8_t sc_h, sc_m, sc_trk, sc_en;
-  uint8_t vol;
+  uint8_t vol;        // Master volume speaker (0..30, bawaan 20)
   uint8_t adzan_dur;  // Lama tampilan Adzan sebelum Iqomah (1..15 menit, bawaan 3)
   uint8_t adzan_beep; // Lama bunyi alarm buzzer Adzan (5..180 detik, bawaan 20)
-  uint8_t res[5];     // Cadangan (reserved)
+  uint8_t eq;         // Equalizer DFPlayer (0=Normal..5=Bass)
+  uint8_t jf_vol;     // Volume Qori / Qiro'at Jum'at (0=Ikut Master, 1..30)
+  uint8_t sahur_vol;  // Volume Murotal Sahur (0=Ikut Master, 1..30)
+  uint8_t imsak_vol;  // Volume Pra-Imsak & Imsak (0=Ikut Master, 1..30)
+  uint8_t night_vol;  // Batas/Volume saat Mode Malam aktif (0=Ikut Normal, 1..30)
 };
 
 // Konfigurasi tambahan audio (EEPROM 981..1018): Imsak, jeda pra-adzan, Qori Jumat 2 mode, & relay
@@ -109,6 +114,7 @@ struct AudioExtConfig {
   uint8_t sahur_flags;    // bit0=Khusus Ramadhan, bit1=Biarkan Sahur selesai di Imsak, bit2=Buzzer saat mulai Sahur
   uint8_t imsak_pre_min;  // Peringatan menjelang Imsak (0|3|5|10|15 menit sebelum Imsak)
   uint8_t imsak_pre_trk;  // Track peringatan pra-Imsak (0=hanya beep, 1..99=putar MP3)
+  uint8_t audio_flags;    // bit0=Soft-start fade-in, bit1=Adzan tetap penuh saat malam, bit2=Paksa night_vol
 };
 
 static constexpr uint8_t MAX_CUSTOM_ALARMS = 8;
@@ -122,6 +128,7 @@ struct CustomAlarmItem {
   uint8_t en;      // 0=nonaktif, 1=aktif
   uint8_t days;    // Bitmask hari aktif: bit0=Min..bit6=Sab (0x7F = setiap hari)
   uint8_t dur_min; // 0=putar sampai selesai penuh; 1..180=batas durasi menit opsional
+  uint8_t vol;     // 0=Ikut Master; 1..30=Volume khusus kartu alarm
 };
 
 enum JwsAudioState {

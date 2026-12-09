@@ -199,8 +199,9 @@ class JwsProtocol {
     required int stopMinute,
     required bool fixedAdhan,
     required bool loopPlayback,
+    int jfVol = 0,
   }) =>
-      'YJQ|${mode.clamp(0, 2)}|${trackStart.clamp(1, 99)}|${trackEnd.clamp(0, 99)}|${leadMinutes.clamp(1, 120)}|${fixedHour.clamp(0, 23)}|${fixedMinute.clamp(0, 59)}|${stopHour.clamp(0, 23)}|${stopMinute.clamp(0, 59)}|${fixedAdhan ? 1 : 0}|${loopPlayback ? 1 : 0}';
+      'YJQ|${mode.clamp(0, 2)}|${trackStart.clamp(1, 99)}|${trackEnd.clamp(0, 99)}|${leadMinutes.clamp(1, 120)}|${fixedHour.clamp(0, 23)}|${fixedMinute.clamp(0, 59)}|${stopHour.clamp(0, 23)}|${stopMinute.clamp(0, 59)}|${fixedAdhan ? 1 : 0}|${loopPlayback ? 1 : 0}|${jfVol.clamp(0, 30)}';
   static String setNightSchedule({
     required bool enabled,
     required int startHour,
@@ -245,9 +246,16 @@ class JwsProtocol {
   static String setLamaSholat(int min) => 'YSO${min.clamp(1, 60)}';
   static String setLamaJumat(int min) => 'YSM${min.clamp(1, 90)}';
 
-  static String playTrack(int track) => 'YMP${track.clamp(1, 20)}';
+  static String playTrack(int track, {int vol = 0, bool loop = false}) {
+    final t = track.clamp(1, 99);
+    if (vol <= 0 && !loop) return 'YMP$t';
+    return 'YMP|$t|${vol.clamp(0, 30)}|${loop ? 1 : 0}';
+  }
   static const String stopTrack = 'YMS';
-  static String setVolume(int vol) => 'VOL|${vol.clamp(0, 30)}';
+  static String setVolume(int vol, {bool temporary = false}) =>
+      temporary ? 'VOL|${vol.clamp(0, 30)}|TMP' : 'VOL|${vol.clamp(0, 30)}';
+  static String setEqualizer(int eq) => 'YEQ|${eq.clamp(0, 5)}';
+  static String controlPlayback(int cmd, [int param = 0]) => 'YPA|${cmd.clamp(0, 5)}|$param';
   static String setRelay(bool on) => 'YRL${on ? 1 : 0}';
 
   /// Memverifikasi tanda tangan ECDSA P-256 (64 byte raw r||s) atas message menggunakan Public Key saja.

@@ -25,17 +25,19 @@ class LicenseManager {
       uint8_t &colsOut,
       uint8_t &rowsOut,
       uint32_t &epochOut,
-      String &sigB64Out,
+      uint8_t *sig64Out,
       String &normOut);
   static bool verifySignedLicense(
       const String &deviceId,
-      const String &tier,
+      String &tierInOut,
+      bool enforceTier,
       uint16_t panelW,
       uint16_t panelH,
       uint8_t cols,
       uint8_t rows,
       uint32_t epoch,
       const String &rawCode,
+      String *normOut = nullptr,
       String *errOut = nullptr);
   static String computeDefaultApPassword(const String &deviceId);
   static String computeDeviceSyncProof(const String &deviceId);

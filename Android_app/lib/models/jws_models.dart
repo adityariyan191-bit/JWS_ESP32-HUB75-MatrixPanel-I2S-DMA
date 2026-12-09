@@ -346,6 +346,8 @@ class PrayerAudioConfig {
   final bool aEn;
   final int iTrk;
   final bool iEn;
+  final int qVol; // Volume Murotal & Tarkhim waktu ini (0 = Ikut Master, 1..30)
+  final int aVol; // Volume Adzan & Iqomah waktu ini (0 = Ikut Master, 1..30)
 
   const PrayerAudioConfig({
     this.qTrk = 1,
@@ -358,6 +360,8 @@ class PrayerAudioConfig {
     this.aEn = true,
     this.iTrk = 4,
     this.iEn = true,
+    this.qVol = 0,
+    this.aVol = 0,
   });
 
   PrayerAudioConfig copyWith({
@@ -371,6 +375,8 @@ class PrayerAudioConfig {
     bool? aEn,
     int? iTrk,
     bool? iEn,
+    int? qVol,
+    int? aVol,
   }) {
     return PrayerAudioConfig(
       qTrk: qTrk ?? this.qTrk,
@@ -383,11 +389,13 @@ class PrayerAudioConfig {
       aEn: aEn ?? this.aEn,
       iTrk: iTrk ?? this.iTrk,
       iEn: iEn ?? this.iEn,
+      qVol: (qVol ?? this.qVol).clamp(0, 30),
+      aVol: (aVol ?? this.aVol).clamp(0, 30),
     );
   }
 }
 
-/// Satu kartu alarm / jadwal audio kustom yang dapat dinamai, diatur hari aktif, track, & mode putar penuh.
+/// Satu kartu alarm / jadwal audio kustom yang dapat dinamai, diatur hari aktif, track, volume & mode putar penuh.
 class JwsCustomAlarm {
   static const List<String> namaHariSingkat = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
 
@@ -398,6 +406,7 @@ class JwsCustomAlarm {
   final bool enabled;
   final int daysMask; // bit0=Min..bit6=Sab (0x7F = setiap hari)
   final int durationMin; // 0 = putar sampai selesai penuh; 1..180 = batas menit opsional
+  final int volume; // 0 = Ikut Master; 1..30 = Volume khusus kartu
 
   const JwsCustomAlarm({
     required this.name,
@@ -407,9 +416,11 @@ class JwsCustomAlarm {
     this.enabled = true,
     this.daysMask = 0x7F,
     this.durationMin = 0,
+    this.volume = 0,
   });
 
   bool get playUntilFinished => durationMin <= 0;
+  String get volumeLabel => volume <= 0 ? 'Ikut Master' : 'Vol $volume/30';
 
   JwsCustomAlarm copyWith({
     String? name,
@@ -419,6 +430,7 @@ class JwsCustomAlarm {
     bool? enabled,
     int? daysMask,
     int? durationMin,
+    int? volume,
   }) {
     return JwsCustomAlarm(
       name: name ?? this.name,
@@ -428,15 +440,16 @@ class JwsCustomAlarm {
       enabled: enabled ?? this.enabled,
       daysMask: ((daysMask ?? this.daysMask) & 0x7F) == 0 ? 0x7F : ((daysMask ?? this.daysMask) & 0x7F),
       durationMin: (durationMin ?? this.durationMin).clamp(0, 180),
+      volume: (volume ?? this.volume).clamp(0, 30),
     );
   }
 
-  /// Format ringkas untuk disinkronkan ke ESP32 (`nama|jam|menit|track|aktif|hari|durasi`).
+  /// Format ringkas untuk disinkronkan ke ESP32 (`nama|jam|menit|track|aktif|hari|durasi|vol`).
   String toWireString() {
     final bersih = name.replaceAll('|', ' ').trim();
     final safeName = bersih.isEmpty ? 'Alarm' : (bersih.length > 27 ? bersih.substring(0, 27) : bersih);
     final mask = (daysMask & 0x7F) == 0 ? 0x7F : (daysMask & 0x7F);
-    return '$safeName|${hour.clamp(0, 23)}|${minute.clamp(0, 59)}|${track.clamp(1, 99)}|${enabled ? 1 : 0}|$mask|${durationMin.clamp(0, 180)}';
+    return '$safeName|${hour.clamp(0, 23)}|${minute.clamp(0, 59)}|${track.clamp(1, 99)}|${enabled ? 1 : 0}|$mask|${durationMin.clamp(0, 180)}|${volume.clamp(0, 30)}';
   }
 
   factory JwsCustomAlarm.fromWireString(String raw) {
@@ -448,6 +461,7 @@ class JwsCustomAlarm {
     final e = (parts.length > 4 ? int.tryParse(parts[4]) : null) ?? 0;
     final d = (parts.length > 5 ? int.tryParse(parts[5]) : null) ?? 0x7F;
     final u = (parts.length > 6 ? int.tryParse(parts[6]) : null) ?? 0;
+    final v = (parts.length > 7 ? int.tryParse(parts[7]) : null) ?? 0;
     return JwsCustomAlarm(
       name: nm,
       hour: h.clamp(0, 23),
@@ -456,6 +470,7 @@ class JwsCustomAlarm {
       enabled: e != 0,
       daysMask: (d & 0x7F) == 0 ? 0x7F : (d & 0x7F),
       durationMin: u.clamp(0, 180),
+      volume: v.clamp(0, 30),
     );
   }
 
@@ -480,6 +495,7 @@ class JwsCustomAlarm {
 
 class JwsAudioSettings {
   static const int maxCustomAlarms = 8;
+  static const List<String> eqNames = ['Normal', 'Pop', 'Rock', 'Jazz', 'Classic', 'Bass'];
   static const List<String> prayerNames = [
     'Subuh',
     'Dzuhur',
@@ -528,6 +544,12 @@ class JwsAudioSettings {
   final int sunnahBeep; // bit0=Terbit, bit1=Dhuha
   final int adzanDurMin; // Lama tampilan Adzan sebelum Iqomah (1..15 menit, bawaan 3)
   final int adzanBeepSec; // Lama bunyi buzzer alarm Adzan (5..180 detik, bawaan 20)
+  final int eq; // Equalizer DFPlayer (0=Normal..5=Bass)
+  final int jfVol; // Volume khusus Qori Jum'at (0=Ikut Master, 1..30)
+  final int sahurVol; // Volume khusus Murotal Sahur (0=Ikut Master, 1..30)
+  final int imsakVol; // Volume khusus Pra-Imsak & Imsak (0=Ikut Master, 1..30)
+  final int nightVol; // Batas/Volume Mode Malam Audio (0=Ikut Normal, 1..30)
+  final int audioFlags; // bit0=Soft-start fade-in, bit1=Adzan tetap penuh saat malam, bit2=Paksa nightVol
 
   const JwsAudioSettings({
     required this.prayers,
@@ -572,11 +594,21 @@ class JwsAudioSettings {
     this.sunnahBeep = 0,
     this.adzanDurMin = 3,
     this.adzanBeepSec = 20,
+    this.eq = 0,
+    this.jfVol = 0,
+    this.sahurVol = 0,
+    this.imsakVol = 0,
+    this.nightVol = 0,
+    this.audioFlags = 0,
   });
 
   bool get sahurRamadhanOnly => (sahurFlags & 1) != 0;
   bool get sahurLetFinish => (sahurFlags & 2) != 0;
   bool get sahurBeep => (sahurFlags & 4) != 0;
+  bool get softStart => (audioFlags & 1) != 0;
+  bool get nightAdzanFull => (audioFlags & 2) != 0;
+  bool get nightForceVol => (audioFlags & 4) != 0;
+  String get eqLabel => eqNames[eq.clamp(0, eqNames.length - 1)];
 
   factory JwsAudioSettings.defaults() => JwsAudioSettings(
         prayers: List.generate(5, (_) => const PrayerAudioConfig()),
@@ -622,6 +654,12 @@ class JwsAudioSettings {
     int? sunnahBeep,
     int? adzanDurMin,
     int? adzanBeepSec,
+    int? eq,
+    int? jfVol,
+    int? sahurVol,
+    int? imsakVol,
+    int? nightVol,
+    int? audioFlags,
   }) {
     List<JwsCustomAlarm> nextAlarms = alarms ?? List<JwsCustomAlarm>.from(this.alarms);
     if (alarms == null && (alH != null || alM != null || alTrk != null || alEn != null)) {
@@ -685,6 +723,12 @@ class JwsAudioSettings {
       sunnahBeep: sunnahBeep ?? this.sunnahBeep,
       adzanDurMin: (adzanDurMin ?? this.adzanDurMin).clamp(1, 15),
       adzanBeepSec: (adzanBeepSec ?? this.adzanBeepSec).clamp(5, 180),
+      eq: (eq ?? this.eq).clamp(0, 5),
+      jfVol: (jfVol ?? this.jfVol).clamp(0, 30),
+      sahurVol: (sahurVol ?? this.sahurVol).clamp(0, 30),
+      imsakVol: (imsakVol ?? this.imsakVol).clamp(0, 30),
+      nightVol: (nightVol ?? this.nightVol).clamp(0, 30),
+      audioFlags: (audioFlags ?? this.audioFlags).clamp(0, 7),
     );
   }
 
@@ -703,6 +747,8 @@ class JwsAudioSettings {
           aEn: ((json['a${i}_en'] as num?)?.toInt() ?? 1) == 1,
           iTrk: ((json['i${i}_trk'] as num?)?.toInt() ?? 4).clamp(1, 99),
           iEn: ((json['i${i}_en'] as num?)?.toInt() ?? 1) == 1,
+          qVol: ((json['q${i}_vol'] as num?)?.toInt() ?? 0).clamp(0, 30),
+          aVol: ((json['a${i}_vol'] as num?)?.toInt() ?? 0).clamp(0, 30),
         ),
       );
     }
@@ -779,6 +825,12 @@ class JwsAudioSettings {
         final v = (json['adzan_beep'] as num?)?.toInt() ?? 20;
         return v <= 0 ? 20 : v.clamp(5, 180);
       }(),
+      eq: ((json['audio_eq'] as num?)?.toInt() ?? 0).clamp(0, 5),
+      jfVol: ((json['jf_vol'] as num?)?.toInt() ?? 0).clamp(0, 30),
+      sahurVol: ((json['sahur_vol'] as num?)?.toInt() ?? 0).clamp(0, 30),
+      imsakVol: ((json['imsak_vol'] as num?)?.toInt() ?? 0).clamp(0, 30),
+      nightVol: ((json['night_vol'] as num?)?.toInt() ?? 0).clamp(0, 30),
+      audioFlags: ((json['audio_flags'] as num?)?.toInt() ?? 0).clamp(0, 7),
     );
   }
 
@@ -823,6 +875,12 @@ class JwsAudioSettings {
       'sunnah_beep': sunnahBeep,
       'adzan_dur': adzanDurMin,
       'adzan_beep': adzanBeepSec,
+      'audio_eq': eq,
+      'jf_vol': jfVol,
+      'sahur_vol': sahurVol,
+      'imsak_vol': imsakVol,
+      'night_vol': nightVol,
+      'audio_flags': audioFlags,
     };
     for (int i = 0; i < bounded.length; i++) {
       map['al$i'] = bounded[i].toWireString();
@@ -839,6 +897,8 @@ class JwsAudioSettings {
       map['a${i}_en'] = p.aEn ? 1 : 0;
       map['i${i}_trk'] = p.iTrk;
       map['i${i}_en'] = p.iEn ? 1 : 0;
+      map['q${i}_vol'] = p.qVol;
+      map['a${i}_vol'] = p.aVol;
     }
     return map;
   }
@@ -1821,6 +1881,10 @@ class JwsDeviceInfo {
   final bool nightModeActive;
   final int audioState; // 0=IDLE..10=MANUAL
   final int audioTrack;
+  final int audioVol;
+  final int audioEq;
+  final bool audioPaused;
+  final bool audioLoop;
   final bool relayOn;
   final bool jfActive;
 
@@ -1863,6 +1927,10 @@ class JwsDeviceInfo {
     this.nightModeActive = false,
     this.audioState = 0,
     this.audioTrack = 0,
+    this.audioVol = 20,
+    this.audioEq = 0,
+    this.audioPaused = false,
+    this.audioLoop = false,
     this.relayOn = false,
     this.jfActive = false,
   });
@@ -1919,6 +1987,12 @@ class JwsDeviceInfo {
             ((json['night_active'] as num?)?.toInt() ?? 0) == 1,
         audioState: (json['audio_state'] as num?)?.toInt() ?? 0,
         audioTrack: (json['audio_trk'] as num?)?.toInt() ?? 0,
+        audioVol: ((json['audio_vol'] as num?)?.toInt() ?? 20).clamp(0, 30),
+        audioEq: ((json['audio_eq'] as num?)?.toInt() ?? 0).clamp(0, 5),
+        audioPaused: json['audio_paused'] == true ||
+            ((json['audio_paused'] as num?)?.toInt() ?? 0) == 1,
+        audioLoop: json['audio_loop'] == true ||
+            ((json['audio_loop'] as num?)?.toInt() ?? 0) == 1,
         relayOn: json['relay_on'] == true ||
             ((json['relay_on'] as num?)?.toInt() ?? 0) == 1,
         jfActive: json['jf_active'] == true ||
@@ -1946,6 +2020,10 @@ class JwsDeviceInfo {
     int? panelChain,
     int? audioState,
     int? audioTrack,
+    int? audioVol,
+    int? audioEq,
+    bool? audioPaused,
+    bool? audioLoop,
     bool? relayOn,
   }) =>
       JwsDeviceInfo(
@@ -1987,6 +2065,10 @@ class JwsDeviceInfo {
         nightModeActive: nightModeActive,
         audioState: audioState ?? this.audioState,
         audioTrack: audioTrack ?? this.audioTrack,
+        audioVol: audioVol ?? this.audioVol,
+        audioEq: audioEq ?? this.audioEq,
+        audioPaused: audioPaused ?? this.audioPaused,
+        audioLoop: audioLoop ?? this.audioLoop,
         relayOn: relayOn ?? this.relayOn,
         jfActive: jfActive,
       );

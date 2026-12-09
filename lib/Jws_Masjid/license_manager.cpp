@@ -19,21 +19,21 @@ static int base64UrlCharVal(char c) {
   return -1;
 }
 
-static bool decodeBase64Url64(const String &b64, uint8_t out[64]) {
-  if (b64.length() != 86) return false;
+static bool decodeBase64Url64(const char *b64, uint8_t out[64]) {
+  if (!b64 || strlen(b64) != 86) return false;
   int o = 0;
   for (int i = 0; i < 84; i += 4) {
-    const int a = base64UrlCharVal(b64.charAt(i));
-    const int b = base64UrlCharVal(b64.charAt(i + 1));
-    const int c = base64UrlCharVal(b64.charAt(i + 2));
-    const int d = base64UrlCharVal(b64.charAt(i + 3));
+    const int a = base64UrlCharVal(b64[i]);
+    const int b = base64UrlCharVal(b64[i + 1]);
+    const int c = base64UrlCharVal(b64[i + 2]);
+    const int d = base64UrlCharVal(b64[i + 3]);
     if (a < 0 || b < 0 || c < 0 || d < 0) return false;
     out[o++] = (uint8_t)((a << 2) | (b >> 4));
     out[o++] = (uint8_t)(((b & 0x0F) << 4) | (c >> 2));
     out[o++] = (uint8_t)(((c & 0x03) << 6) | d);
   }
-  const int a = base64UrlCharVal(b64.charAt(84));
-  const int b = base64UrlCharVal(b64.charAt(85));
+  const int a = base64UrlCharVal(b64[84]);
+  const int b = base64UrlCharVal(b64[85]);
   if (a < 0 || b < 0 || (b & 0x0F) != 0) return false;
   out[63] = (uint8_t)((a << 2) | (b >> 4));
   return true;
@@ -74,7 +74,7 @@ bool LicenseManager::parseNormalizedCode(
     uint8_t &colsOut,
     uint8_t &rowsOut,
     uint32_t &epochOut,
-    String &sigB64Out,
+    uint8_t *sig64Out,
     String &normOut) {
   char clean[144];
   size_t len = 0;
@@ -101,8 +101,7 @@ bool LicenseManager::parseNormalizedCode(
     return false;
   }
   uint8_t tmp[64];
-  String sigStr(p);
-  if (!decodeBase64Url64(sigStr, tmp)) return false;
+  if (!decodeBase64Url64(p, sig64Out ? sig64Out : tmp)) return false;
 
   tierOut = (tc == 'P') ? "PRO" : "STD";
   panelWOut = (uint16_t)pw;
@@ -110,9 +109,8 @@ bool LicenseManager::parseNormalizedCode(
   colsOut = (uint8_t)cols;
   rowsOut = (uint8_t)rows;
   epochOut = ep;
-  sigB64Out = sigStr;
   char nbuf[136];
-  snprintf(nbuf, sizeof(nbuf), "JWS2.%c.%lu" "x" "%lu.%lu" "x" "%lu.%lu.%s",
+  snprintf(nbuf, sizeof(nbuf), "JWS2.%c.%lux%lu.%lux%lu.%lu.%s",
            tc, (unsigned long)pw, (unsigned long)ph,
            (unsigned long)cols, (unsigned long)rows, (unsigned long)ep, p);
   normOut = nbuf;
@@ -120,11 +118,11 @@ bool LicenseManager::parseNormalizedCode(
 }
 
 String LicenseManager::normalizeCode(const String &rawCode) {
-  String tier, sigB64, norm;
+  String tier, norm;
   uint16_t pw = 0, ph = 0;
   uint8_t cols = 0, rows = 0;
   uint32_t ep = 0;
-  return parseNormalizedCode(rawCode, tier, pw, ph, cols, rows, ep, sigB64, norm) ? norm : String("");
+  return parseNormalizedCode(rawCode, tier, pw, ph, cols, rows, ep, nullptr, norm) ? norm : String("");
 }
 
 bool LicenseManager::verifyEcdsaP256(const uint8_t hash32[32], const uint8_t sig64[64]) {
@@ -152,27 +150,32 @@ bool LicenseManager::verifyEcdsaP256(const uint8_t hash32[32], const uint8_t sig
 
 bool LicenseManager::verifySignedLicense(
     const String &deviceId,
-    const String &tier,
+    String &tierInOut,
+    bool enforceTier,
     uint16_t panelW,
     uint16_t panelH,
     uint8_t cols,
     uint8_t rows,
     uint32_t epoch,
     const String &rawCode,
+    String *normOut,
     String *errOut) {
-  String parsedTier, sigB64, norm;
+  String parsedTier, norm;
   uint16_t cw = 0, ch = 0;
   uint8_t cc = 0, cr = 0;
   uint32_t cep = 0;
+  uint8_t sig64[64];
   char ebuf[128];
-  if (!parseNormalizedCode(rawCode, parsedTier, cw, ch, cc, cr, cep, sigB64, norm)) {
+  if (!parseNormalizedCode(rawCode, parsedTier, cw, ch, cc, cr, cep, sig64, norm)) {
     if (errOut) *errOut = "Format kode harus JWS2.<P|S>.<LxT>.<KxB>.<Sesi>.<Sig>";
     return false;
   }
-  if (parsedTier != tier) {
+  if (enforceTier && parsedTier != tierInOut) {
     if (errOut) *errOut = "Tier lisensi tidak cocok";
     return false;
   }
+  if (!enforceTier) tierInOut = parsedTier;
+  if (normOut) *normOut = norm;
   if (cw != panelW || ch != panelH || cc != cols || cr != rows) {
     if (errOut) {
       snprintf(ebuf, sizeof(ebuf), "Kode panel %ux%u (%ux%u) != aktif %ux%u (%ux%u)",
@@ -190,13 +193,10 @@ bool LicenseManager::verifySignedLicense(
     return false;
   }
 
-  uint8_t sig64[64];
-  if (!decodeBase64Url64(sigB64, sig64)) return false;
-
   char msg[96];
   const int mLen = snprintf(
       msg, sizeof(msg), "JWS-LIC2:%s:%s:%ux%u:%ux%u:%lu",
-      deviceId.c_str(), tier.c_str(), panelW, panelH, cols, rows, (unsigned long)epoch);
+      deviceId.c_str(), tierInOut.c_str(), panelW, panelH, cols, rows, (unsigned long)epoch);
   uint8_t hash32[32];
   if (mLen <= 0 || mbedtls_md(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256),
                               (const uint8_t *)msg, (size_t)mLen, hash32) != 0) {
@@ -218,13 +218,13 @@ void LicenseManager::begin() {
   const uint32_t savedEpoch = prefs.getUInt("lic_epoch", 1);
   epoch_ = savedEpoch > 0 ? savedEpoch : 1;
   const bool savedFlag = prefs.getBool("is_licensed", false);
-  const String savedTier = prefs.getString("tier", "STD");
-  const String savedCode = normalizeCode(prefs.getString("act_code", ""));
+  String savedTier = prefs.getString("tier", "STD");
+  const String savedCode = prefs.getString("act_code", "");
   prefs.end();
 
   if (savedFlag && savedCode.length() > 0 &&
       verifySignedLicense(
-          deviceId_, savedTier, cfg_panel_width, cfg_panel_height, cfg_panel_cols,
+          deviceId_, savedTier, true, cfg_panel_width, cfg_panel_height, cfg_panel_cols,
           cfg_panel_rows, epoch_, savedCode)) {
     licensed_ = true;
     tier_ = savedTier;
@@ -236,19 +236,10 @@ void LicenseManager::begin() {
 
 bool LicenseManager::activateWithCode(const String &rawCode) {
   lastErr_ = "";
-  String candidateTier, sigB64, normalized;
-  uint16_t pw = 0, ph = 0;
-  uint8_t cols = 0, rows = 0;
-  uint32_t ep = 0;
-  if (!parseNormalizedCode(rawCode, candidateTier, pw, ph, cols, rows, ep, sigB64, normalized)) {
-    lastErr_ = "Format kode tidak valid (wajib JWS2.<P|S>.<LxT>.<KxB>.<Sesi>.<Sig>)";
-    return false;
-  }
-
-  const String devId = getDeviceId();
+  String candidateTier, normalized;
   if (!verifySignedLicense(
-          devId, candidateTier, cfg_panel_width, cfg_panel_height, cfg_panel_cols,
-          cfg_panel_rows, epoch_, normalized, &lastErr_)) {
+          getDeviceId(), candidateTier, false, cfg_panel_width, cfg_panel_height, cfg_panel_cols,
+          cfg_panel_rows, epoch_, rawCode, &normalized, &lastErr_)) {
     return false;
   }
 
@@ -282,24 +273,20 @@ void LicenseManager::revoke() {
 bool LicenseManager::bumpEpochAndRevoke() {
   epoch_++;
   if (epoch_ == 0) epoch_ = 1;
-  Preferences prefs;
-  bool ok = false;
-  if (prefs.begin(kLicenseNs, false)) {
-    prefs.putUInt("lic_epoch", epoch_);
-    prefs.putBool("is_licensed", false);
-    prefs.remove("tier");
-    prefs.remove("act_code");
-    prefs.end();
-    ok = true;
-  }
-  licensed_ = false;
-  tier_ = "STD";
+  revoke();
   lastErr_ = "Panel diubah - lisensi dicabut, wajib buat kode baru";
-  return ok;
+  return true;
 }
 
-static void hitungHmacHex(
-    const char *secret, const String &msg, uint8_t out[32]) {
+static void hitungHmacPrefixId(
+    const char *secret, const char *prefix, const String &deviceId, uint8_t out[32]) {
+  String msg(prefix);
+  String cleanId = deviceId;
+  cleanId.trim();
+  cleanId.toUpperCase();
+  if (cleanId.length() == 0) cleanId = "JWS-000000-0000";
+  msg += cleanId;
+
   const mbedtls_md_info_t *mdInfo = mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
   mbedtls_md_context_t ctx;
   mbedtls_md_init(&ctx);
@@ -311,13 +298,8 @@ static void hitungHmacHex(
 }
 
 String LicenseManager::computeDefaultApPassword(const String &deviceId) {
-  String cleanId = deviceId;
-  cleanId.trim();
-  cleanId.toUpperCase();
-  if (cleanId.length() == 0) cleanId = "JWS-000000-0000";
-
   uint8_t hmac[32];
-  hitungHmacHex(JWS_WIFI_AP_SECRET, "wifi-ap:" + cleanId, hmac);
+  hitungHmacPrefixId(JWS_WIFI_AP_SECRET, "wifi-ap:", deviceId, hmac);
 
   char buf[16];
   snprintf(buf, sizeof(buf), "JWS@%02X%02X%02X%02X", hmac[0], hmac[1], hmac[2], hmac[3]);
@@ -325,16 +307,14 @@ String LicenseManager::computeDefaultApPassword(const String &deviceId) {
 }
 
 String LicenseManager::computeDeviceSyncProof(const String &deviceId) {
-  String cleanId = deviceId;
-  cleanId.trim();
-  cleanId.toUpperCase();
-
   uint8_t hmac[32];
-  hitungHmacHex(JWS_DEVICE_SYNC_KEY, "sync:" + cleanId, hmac);
+  hitungHmacPrefixId(JWS_DEVICE_SYNC_KEY, "sync:", deviceId, hmac);
 
+  static const char kHex[] = "0123456789abcdef";
   char hex[25];
   for (int i = 0; i < 12; ++i) {
-    snprintf(hex + i * 2, 3, "%02x", hmac[i]);
+    hex[i * 2] = kHex[hmac[i] >> 4];
+    hex[i * 2 + 1] = kHex[hmac[i] & 0x0F];
   }
   hex[24] = '\0';
   return String(hex);

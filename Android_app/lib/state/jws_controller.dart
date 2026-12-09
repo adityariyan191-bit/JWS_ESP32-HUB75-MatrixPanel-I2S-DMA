@@ -50,8 +50,8 @@ class JwsController extends ChangeNotifier {
   String _lastDeviceVersion = '';
   int _lastDeviceVersionCode = 0;
   PortalManifest? _portalManifest;
-  String _appVersion = '1.3.37';
-  int _appVersionCode = 42;
+  String _appVersion = '1.3.38';
+  int _appVersionCode = 43;
   Map<String, String> _savedWifiPasswords = {};
 
   bool _isWifiConnected = false;
@@ -199,8 +199,8 @@ class JwsController extends ChangeNotifier {
     client.port = _port;
 
     final appInfo = await platform.getAppVersionInfo();
-    _appVersion = appInfo['versionName']?.toString() ?? '1.3.37';
-    _appVersionCode = (appInfo['versionCode'] as num?)?.toInt() ?? 42;
+    _appVersion = appInfo['versionName']?.toString() ?? '1.3.38';
+    _appVersionCode = (appInfo['versionCode'] as num?)?.toInt() ?? 43;
 
     final rawWifi = _prefs.getString(_wifiPwKey);
     if (rawWifi != null && rawWifi.isNotEmpty) {
@@ -1294,15 +1294,29 @@ class JwsController extends ChangeNotifier {
     return importConfigBundle(payload);
   }
 
-  Future<void> playAudioTrack(int track) async {
+  Future<void> playAudioTrack(
+    int track, {
+    int volume = 0,
+    bool loop = false,
+  }) async {
     final prevInfo = _deviceInfo;
-    _deviceInfo = _deviceInfo.copyWith(audioState: 10, audioTrack: track, relayOn: true);
+    final clampedVol = volume.clamp(0, 30);
+    _deviceInfo = _deviceInfo.copyWith(
+      audioState: 10,
+      audioTrack: track,
+      relayOn: true,
+      audioLoop: loop,
+      audioPaused: false,
+      audioVol: clampedVol > 0 ? clampedVol : _audio.volume,
+    );
     notifyListeners();
     try {
-      await client.sendCommand(JwsProtocol.playTrack(track));
+      await client.sendCommand(
+        JwsProtocol.playTrack(track, vol: clampedVol, loop: loop),
+      );
     } catch (_) {
       try {
-        await client.playTrackHttp(track);
+        await client.playTrackHttp(track, vol: clampedVol, loop: loop);
       } catch (_) {
         _deviceInfo = prevInfo;
         notifyListeners();
@@ -1351,21 +1365,97 @@ class JwsController extends ChangeNotifier {
     }
   }
 
-  Future<void> setAudioVolume(int vol) async {
+  Future<void> setAudioVolume(int vol, {bool temporary = false}) async {
     final prevAudio = _audio;
+    final prevInfo = _deviceInfo;
     final clamped = vol.clamp(0, 30);
-    _audio = _audio.copyWith(volume: clamped);
+    if (!temporary) {
+      _audio = _audio.copyWith(volume: clamped);
+    }
+    _deviceInfo = _deviceInfo.copyWith(audioVol: clamped);
     notifyListeners();
     try {
-      await client.sendCommand(JwsProtocol.setVolume(clamped));
+      await client.sendCommand(
+        JwsProtocol.setVolume(clamped, temporary: temporary),
+      );
     } catch (_) {
       try {
-        await client.setVolumeHttp(clamped);
+        await client.setVolumeHttp(clamped, temporary: temporary);
       } catch (_) {
         _audio = prevAudio;
+        _deviceInfo = prevInfo;
         notifyListeners();
         rethrow;
       }
+    }
+  }
+
+  /// Mengubah Equalizer DFPlayer secara real-time (0=Normal..5=Bass).
+  Future<void> setAudioEq(int eq) async {
+    final prevAudio = _audio;
+    final prevInfo = _deviceInfo;
+    final clamped = eq.clamp(0, 5);
+    _audio = _audio.copyWith(eq: clamped);
+    _deviceInfo = _deviceInfo.copyWith(audioEq: clamped);
+    notifyListeners();
+    try {
+      await client.sendCommand(JwsProtocol.setEqualizer(clamped));
+    } catch (_) {
+      try {
+        await client.setVolumeHttp(_audio.volume, eq: clamped);
+      } catch (_) {
+        _audio = prevAudio;
+        _deviceInfo = prevInfo;
+        notifyListeners();
+        rethrow;
+      }
+    }
+  }
+
+  /// Mengirim kendali pemutaran DFPlayer real-time (jeda, lanjut, berikutnya, sebelumnya, ulang, bisu).
+  Future<void> controlAudioPlayback({
+    required int cmd,
+    required String httpCmd,
+    int param = 0,
+  }) async {
+    final prevInfo = _deviceInfo;
+    if (cmd == 0) {
+      _deviceInfo = _deviceInfo.copyWith(audioPaused: false);
+    } else if (cmd == 1) {
+      _deviceInfo = _deviceInfo.copyWith(audioPaused: true);
+    } else if (cmd == 4) {
+      _deviceInfo = _deviceInfo.copyWith(audioLoop: param != 0);
+    } else if (cmd == 5) {
+      _deviceInfo = _deviceInfo.copyWith(
+        audioVol: param != 0 ? 0 : _audio.volume,
+      );
+    }
+    notifyListeners();
+    try {
+      await client.sendCommand(JwsProtocol.controlPlayback(cmd, param));
+    } catch (_) {
+      try {
+        await client.playbackCmdHttp(httpCmd);
+      } catch (_) {
+        _deviceInfo = prevInfo;
+        notifyListeners();
+        rethrow;
+      }
+    }
+  }
+
+  /// Menyimpan flag perilaku audio (Soft-Start & mode malam) langsung ke ESP32.
+  Future<void> saveAudioFlagsLive(int audioFlags) async {
+    final prevAudio = _audio;
+    final clamped = audioFlags.clamp(0, 7);
+    _audio = _audio.copyWith(audioFlags: clamped);
+    notifyListeners();
+    try {
+      await client.setVolumeHttp(_audio.volume, audioFlags: clamped);
+    } catch (_) {
+      _audio = prevAudio;
+      notifyListeners();
+      rethrow;
     }
   }
 
@@ -1387,6 +1477,7 @@ class JwsController extends ChangeNotifier {
             stopMinute: updated.jfStopMinute,
             fixedAdhan: updated.jfFixAdhan,
             loopPlayback: updated.jfLoop,
+            jfVol: updated.jfVol,
           ),
         );
       }

@@ -253,16 +253,38 @@ class JwsClient {
     await _postJson('/api/audio', audio.toJson(), timeoutMs: 5000);
   }
 
-  Future<void> playTrackHttp(int track) async {
-    await _postJson('/api/play', {'track': track}, timeoutMs: 3000);
+  Future<void> playTrackHttp(int track, {int vol = 0, bool loop = false, int? eq}) async {
+    await _postJson(
+      '/api/play',
+      {
+        'track': track.clamp(1, 99),
+        if (vol > 0) 'vol': vol.clamp(0, 30),
+        if (loop) 'loop': 1,
+        if (eq != null) 'eq': eq.clamp(0, 5),
+      },
+      timeoutMs: 3000,
+    );
+  }
+
+  Future<void> playbackCmdHttp(String cmd) async {
+    await _postJson('/api/play', {'cmd': cmd}, timeoutMs: 3000);
   }
 
   Future<void> stopTrackHttp() async {
     await _postJson('/api/stop', {}, timeoutMs: 3000);
   }
 
-  Future<void> setVolumeHttp(int vol) async {
-    await _postJson('/api/volume', {'vol': vol}, timeoutMs: 3000);
+  Future<void> setVolumeHttp(int vol, {bool temporary = false, int? eq, int? audioFlags}) async {
+    await _postJson(
+      '/api/volume',
+      {
+        'vol': vol.clamp(0, 30),
+        if (temporary) 'temp': 1,
+        if (eq != null) 'eq': eq.clamp(0, 5),
+        if (audioFlags != null) 'audio_flags': audioFlags.clamp(0, 7),
+      },
+      timeoutMs: 3000,
+    );
   }
 
   Future<void> setRelayHttp(bool on) async {

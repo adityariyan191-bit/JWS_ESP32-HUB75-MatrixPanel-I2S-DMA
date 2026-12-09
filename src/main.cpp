@@ -738,19 +738,14 @@ void setup() {
       Disp = DmaDisp;
     }
 
-    ABU = jwsColor565(128, 128, 128);
-    PUTIH = jwsColor565(255, 255, 255);
-    MERAH = jwsColor565(255, 0, 0);
-    KUNING = jwsColor565(255, 255, 0);
-    BIRU = jwsColor565(0, 0, 255);
-    HIJAU = jwsColor565(0, 255, 0);
-    HITAM = jwsColor565(0, 0, 0);
-    CIAN = jwsColor565(0, 255, 255);
-    PINK = jwsColor565(255, 0, 255);
-    KUNING_TUA = jwsColor565(255, 165, 0);
-    PINK_MUDA = jwsColor565(255, 192, 203);
-    UNGU = jwsColor565(128, 0, 128);
-    CUSTOM = jwsColor565(255, 255, 255);
+    static const struct { uint16_t *dst; uint8_t r, g, b; } kPal[13] = {
+        {&ABU, 128, 128, 128},      {&PUTIH, 255, 255, 255},    {&MERAH, 255, 0, 0},
+        {&KUNING, 255, 255, 0},     {&BIRU, 0, 0, 255},         {&HIJAU, 0, 255, 0},
+        {&HITAM, 0, 0, 0},          {&CIAN, 0, 255, 255},       {&PINK, 255, 0, 255},
+        {&KUNING_TUA, 255, 165, 0}, {&PINK_MUDA, 255, 192, 203},{&UNGU, 128, 0, 128},
+        {&CUSTOM, 255, 255, 255},
+    };
+    for (const auto &c : kPal) *(c.dst) = jwsColor565(c.r, c.g, c.b);
     DmaDisp->clearScreen();
     drawImmediateStatusScreen("JWS AL-JANNAH",
                               runMode == JWS_MODE_STA ? "MODE STA ONLINE" : "MODE AP: SETUP WIFI");
@@ -815,13 +810,12 @@ void setup() {
   SendCon();
   if (ACTIVE_PIN.BUZZ != -1) {
     pinMode(ACTIVE_PIN.BUZZ, OUTPUT);
-    digitalWrite(ACTIVE_PIN.BUZZ, ACTIVE_PIN.BUZZ_ON);
-    delay(100);
-    digitalWrite(ACTIVE_PIN.BUZZ, ACTIVE_PIN.BUZZ_OFF);
-    delay(100);
-    digitalWrite(ACTIVE_PIN.BUZZ, ACTIVE_PIN.BUZZ_ON);
-    delay(100);
-    digitalWrite(ACTIVE_PIN.BUZZ, ACTIVE_PIN.BUZZ_OFF);
+    for (int b = 0; b < 2; b++) {
+      digitalWrite(ACTIVE_PIN.BUZZ, ACTIVE_PIN.BUZZ_ON);
+      delay(100);
+      digitalWrite(ACTIVE_PIN.BUZZ, ACTIVE_PIN.BUZZ_OFF);
+      if (b == 0) delay(100);
+    }
   }
   // Aktifkan Watchdog Hardware 30 detik agar perangkat pulih otomatis bila I2C/socket macet
   esp_task_wdt_init(WDT_TIMEOUT_SEC, true);

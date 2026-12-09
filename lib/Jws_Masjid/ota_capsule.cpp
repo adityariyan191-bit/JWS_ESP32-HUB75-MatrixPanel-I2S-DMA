@@ -75,7 +75,7 @@ bool OtaCapsuleDecoder::begin(uint8_t activePcbType, String &errOut) {
 
 bool OtaCapsuleDecoder::parseHeaderAndInitUpdate(String &errOut) {
   if (memcmp(headerBuf_, "JWSPKG02", 8) != 0) {
-    return failWith("Format paket OTA tidak sah (wajib kapsul JWSPKG02 bertanda tangan resmi)", errOut);
+    return failWith("Format OTA wajib kapsul JWSPKG02", errOut);
   }
   versionCode_ = readLe32(headerBuf_ + 8);
   pcbMask_ = headerBuf_[12];
@@ -88,18 +88,18 @@ bool OtaCapsuleDecoder::parseHeaderAndInitUpdate(String &errOut) {
   versionStr_.trim();
 
   if (payloadSize_ < 32 || payloadSize_ > 1572864UL) {
-    return failWith("Ukuran payload firmware pada kapsul OTA tidak valid", errOut);
+    return failWith("Ukuran payload OTA tidak valid", errOut);
   }
   if (pcbMask_ != 0 && activePcb_ != 0 && pcbMask_ != activePcb_) {
-    return failWith("Paket firmware tidak cocok untuk tipe PCB perangkat ini", errOut);
+    return failWith("Paket tidak cocok untuk PCB ini", errOut);
   }
 
   // Turunkan kunci AES-256-CTR dari SHA-256("JWS-OTA2:" + JWS_OTA_SECRET)
+  static const char kKeySeed[] = "JWS-OTA2:" JWS_OTA_SECRET;
   uint8_t encKey[32];
-  const String keySeed = String("JWS-OTA2:") + JWS_OTA_SECRET;
   mbedtls_md(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256),
-             (const uint8_t *)keySeed.c_str(),
-             keySeed.length(),
+             (const uint8_t *)kKeySeed,
+             sizeof(kKeySeed) - 1U,
              encKey);
 
   mbedtls_aes_init(&aesCtx_);
@@ -162,12 +162,12 @@ bool OtaCapsuleDecoder::write(const uint8_t *data, size_t len, String &errOut) {
         return failWith("Dekripsi blok OTA gagal", errOut);
       }
       if (payloadWritten_ == 0 && plainBuf[0] != 0xE9) {
-        return failWith("Kunci dekripsi tidak cocok atau isi biner bukan firmware ESP32", errOut);
+        return failWith("Kunci dekripsi / biner ESP32 tidak cocok", errOut);
       }
       mbedtls_md_update(&plainShaCtx_, plainBuf, step);
       if (Update.write(plainBuf, step) != step) {
-        char eb[52];
-        snprintf(eb, sizeof(eb), "Gagal menulis blok OTA ke flash: %u", (unsigned)Update.getError());
+        char eb[44];
+        snprintf(eb, sizeof(eb), "Tulis flash OTA gagal: %u", (unsigned)Update.getError());
         return failWith(eb, errOut);
       }
       payloadWritten_ += (uint32_t)step;

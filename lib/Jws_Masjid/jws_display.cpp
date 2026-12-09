@@ -58,6 +58,13 @@ void clearLedStatusBanner() {
   gBannerUntilMs = 0;
 }
 
+void jwsCetakTeks(int16_t x, int16_t y, uint16_t clr, const char *txt) {
+  if (!Disp || !txt) return;
+  Disp->setTextColor(clr);
+  Disp->setCursor(x, y);
+  Disp->print(txt);
+}
+
 static void drawMarqueeLine(int yBottom, const String &text, uint16_t color, uint8_t speedMs) {
   if (!Disp) return;
   static uint32_t lastStep = 0;
@@ -68,7 +75,6 @@ static void drawMarqueeLine(int yBottom, const String &text, uint16_t color, uin
   setFontDefault5x7();
   Disp->setTextSize(1);
   Disp->setTextWrap(false);
-  Disp->setTextColor(color);
 
   if (lastStr != text) {
     lastStr = text;
@@ -83,24 +89,16 @@ static void drawMarqueeLine(int yBottom, const String &text, uint16_t color, uin
     lastStep = millis();
     scrollX = (scrollX + 1) % max(1, totalWidth);
   }
-  Disp->setCursor(Disp->width() - scrollX, yBottom);
-  Disp->print(text.c_str());
+  jwsCetakTeks(Disp->width() - scrollX, yBottom, color, text.c_str());
 }
 
 void drawImmediateStatusScreen(const char *line1, const char *line2) {
   if (!Disp) return;
   Disp->fillScreen(0);
   setFontDefault5x7();
-  Disp->setTextSize(1);
   Disp->setTextWrap(false);
-  Disp->setTextColor(KUNING);
-  Disp->setCursor(2, 12);
-  if (line1) Disp->print(line1);
-  if (line2 && line2[0]) {
-    Disp->setTextColor(CIAN);
-    Disp->setCursor(2, 26);
-    Disp->print(line2);
-  }
+  jwsCetakTeks(2, 12, KUNING, line1);
+  if (line2 && line2[0]) jwsCetakTeks(2, 26, CIAN, line2);
   if (DmaDisp) DmaDisp->flipDMABuffer();
 }
 
@@ -111,22 +109,17 @@ void drawOtaProgressScreen(uint8_t percent, const char *statusText) {
   const int16_t H = Disp->height();
   Disp->fillScreen(0);
   setFontDefault5x7();
-  Disp->setTextSize(1);
   Disp->setTextWrap(false);
 
   // Baris 1: judul di kiri + persentase 0%..100% rata kanan
   const int16_t yTop = (H <= 20) ? 7 : 9;
   const char *judul = (W < 64) ? "OTA" : ((W < 96) ? "UPDATE" : "OTA UPDATE");
-  Disp->setTextColor(KUNING);
-  Disp->setCursor(2, yTop);
-  Disp->print(judul);
+  jwsCetakTeks(2, yTop, KUNING, judul);
 
   char pctBuf[6];
   snprintf(pctBuf, sizeof(pctBuf), "%u%%", (unsigned)percent);
   const int16_t pctW = (int16_t)strlen(pctBuf) * 6;
-  Disp->setTextColor(percent >= 100 ? HIJAU : PUTIH);
-  Disp->setCursor(max<int16_t>(2, W - pctW - 1), yTop);
-  Disp->print(pctBuf);
+  jwsCetakTeks(max<int16_t>(2, W - pctW - 1), yTop, percent >= 100 ? HIJAU : PUTIH, pctBuf);
 
   // Baris 2: progress bar visual adaptif lebar & tinggi panel
   const int16_t barW = max<int16_t>(8, W - 4);
@@ -144,9 +137,7 @@ void drawOtaProgressScreen(uint8_t percent, const char *statusText) {
                          ? statusText
                          : (percent >= 100 ? "SELESAI!" : (percent >= 99 ? "VERIFIKASI" : "MENGUNDUH"));
     const int16_t stW = (int16_t)strlen(st) * 6;
-    Disp->setTextColor(percent >= 100 ? HIJAU : CIAN);
-    Disp->setCursor(max<int16_t>(2, (W - stW) / 2), H - 3);
-    Disp->print(st);
+    jwsCetakTeks(max<int16_t>(2, (W - stW) / 2), H - 3, percent >= 100 ? HIJAU : CIAN, st);
   }
   if (DmaDisp) DmaDisp->flipDMABuffer();
 }
@@ -181,11 +172,8 @@ void drawOtaSuccessScreen(const char *verStr, uint32_t durationMs) {
     updateBuzzerNonBlokir();
     Disp->fillScreen(0);
     setFontDefault5x7();
-    Disp->setTextSize(1);
     Disp->setTextWrap(false);
-    Disp->setTextColor(HIJAU);
-    Disp->setCursor(hdrX, (H <= 20) ? 7 : 10);
-    Disp->print(hdr);
+    jwsCetakTeks(hdrX, (H <= 20) ? 7 : 10, HIJAU, hdr);
     if (H >= 32) {
       Disp->drawFastHLine(2, 13, W - 4, CIAN);
     }
@@ -212,15 +200,12 @@ static void gambarLayarTesPanelTerkunci(const String &deviceId, uint32_t licEpoc
   }
 
   setFontDefault5x7();
-  Disp->setTextSize(1);
   Disp->setTextWrap(false);
 
   const int16_t mk = (W >= 64 && H >= 32) ? 3 : 2;
   const int16_t tx = (W <= 40) ? 3 : (mk + 2);
   if (gPanelDmaFallback) {
-    Disp->setTextColor(MERAH);
-    Disp->setCursor(tx, 8);
-    Disp->print("RAM DMA LIMIT!");
+    jwsCetakTeks(tx, 8, MERAH, "RAM DMA LIMIT!");
   } else {
     char infoBar[32];
     if (W <= 40) {
@@ -230,16 +215,12 @@ static void gambarLayarTesPanelTerkunci(const String &deviceId, uint32_t licEpoc
     } else {
       snprintf(infoBar, sizeof(infoBar), "TES %dx%d %dx%d", W, H, cfg_panel_cols, cfg_panel_rows);
     }
-    Disp->setTextColor(HIJAU);
-    Disp->setCursor(tx, (H <= 20) ? 8 : 9);
-    Disp->print(infoBar);
+    jwsCetakTeks(tx, (H <= 20) ? 8 : 9, HIJAU, infoBar);
 
     if (H >= 24) {
       char subBar[24];
       snprintf(subBar, sizeof(subBar), "CEK TEPI #%lu", (unsigned long)licEpoch);
-      Disp->setTextColor(W < 96 ? CIAN : MERAH);
-      Disp->setCursor(tx, (H >= 48) ? (H / 2 + 2) : 18);
-      Disp->print(subBar);
+      jwsCetakTeks(tx, (H >= 48) ? (H / 2 + 2) : 18, W < 96 ? CIAN : MERAH, subBar);
     }
   }
 
@@ -276,10 +257,7 @@ bool renderLedOverlayOrLock(bool isActivated, const String &deviceId, uint32_t l
   if (bannerActive) {
     Disp->fillScreen(0);
     setFontDefault5x7();
-    Disp->setTextSize(1);
-    Disp->setTextColor(CIAN);
-    Disp->setCursor(2, 11);
-    Disp->print("JWS AL-JANNAH");
+    jwsCetakTeks(2, 11, CIAN, "JWS AL-JANNAH");
     drawMarqueeLine(Disp->height() - 4, gBannerText, HIJAU, 32);
     if (DmaDisp) DmaDisp->flipDMABuffer();
     return true;

@@ -48,7 +48,7 @@ class AudioPage extends StatelessWidget {
                   SectionCard(
                     title: 'Status Audio & Amplifier',
                     subtitle:
-                        '${labelStatusAudioEsp(info.audioState)} • Relay: ${info.relayOn ? "NYALA" : "MATI"} • Volume ${audio.volume}/30',
+                        '${labelStatusAudioEsp(info.audioState)} • EQ ${audio.eqLabel} • Relay: ${info.relayOn ? "NYALA" : "MATI"} • Vol ${audio.volume}/30',
                     trailing: StatusPill(
                       label: info.audioState > 0 ? 'AKTIF #${info.audioTrack}' : 'STANDBY',
                       color: info.audioState > 0 ? status.success : status.textMuted,
@@ -106,8 +106,8 @@ class AudioPage extends StatelessWidget {
                       MenuIkonItem(
                         ikon: Icons.graphic_eq_rounded,
                         judul: 'Pemutar Manual',
-                        subjudul: 'Tes trek MP3 SD Card & atur volume speaker',
-                        lencana: 'Volume ${audio.volume}/30',
+                        subjudul: 'Kontrol live play, pause, EQ, looping & volume master',
+                        lencana: 'Vol ${audio.volume}/30 • ${audio.eqLabel}',
                         warnaAksen: AppTheme.primaryAmberDark,
                         onTap: () => bukaSubHalaman(
                           context,
@@ -118,8 +118,8 @@ class AudioPage extends StatelessWidget {
                       MenuIkonItem(
                         ikon: Icons.mosque_rounded,
                         judul: 'Qori / Qiro Jum\'at',
-                        subjudul: 'Atur mode GPS atau jadwal paten hari Jum\'at',
-                        lencana: qoriBadge,
+                        subjudul: 'Mode GPS, jadwal paten & volume khusus Jum\'at',
+                        lencana: audio.jfVol > 0 ? '$qoriBadge • V${audio.jfVol}' : qoriBadge,
                         warnaAksen: audio.jfMode > 0 ? status.success : status.info,
                         onTap: () => bukaSubHalaman(
                           context,
@@ -170,8 +170,10 @@ class AudioPage extends StatelessWidget {
                       MenuIkonItem(
                         ikon: Icons.speaker_rounded,
                         judul: 'Amplifier & Malam',
-                        subjudul: 'Warmup relay, buzzer adzan & senyap malam',
-                        lencana: audio.dndNight ? 'Senyap Malam Aktif' : 'Warmup ${(audio.relayWarmupDs / 10).toStringAsFixed(1)}s',
+                        subjudul: 'Warmup relay, EQ, soft-start & volume malam',
+                        lencana: audio.nightVol > 0
+                            ? 'Vol Malam ${audio.nightVol}/30'
+                            : (audio.dndNight ? 'Senyap Malam Aktif' : 'Warmup ${(audio.relayWarmupDs / 10).toStringAsFixed(1)}s'),
                         warnaAksen: status.info,
                         onTap: () => bukaSubHalaman(
                           context,

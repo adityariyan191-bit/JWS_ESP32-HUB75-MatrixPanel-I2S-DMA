@@ -68,31 +68,20 @@ static bool gpioAdaDiEsp32(int pin) {
 
 static bool cekSatuPin(
     const char *nama, int pin, bool wajibAktif, bool hanyaInput, String &errOut) {
-  char buf[72];
   if (pin == -1) {
-    if (wajibAktif) {
-      snprintf(buf, sizeof(buf), "Pin %s wajib diisi", nama);
-      errOut = buf;
-      return false;
-    }
-    return true;
-  }
-  if (pin >= 6 && pin <= 11) {
-    snprintf(buf, sizeof(buf), "Pin %s (GPIO %d) terpakai Flash SPI", nama, pin);
-    errOut = buf;
+    if (!wajibAktif) return true;
+    errOut = String("Pin ") + nama + " wajib diisi";
     return false;
   }
-  if (!gpioAdaDiEsp32(pin)) {
-    snprintf(buf, sizeof(buf), "GPIO %d (%s) tidak valid", pin, nama);
-    errOut = buf;
-    return false;
-  }
-  if (!hanyaInput && pin >= 34 && pin <= 39) {
-    snprintf(buf, sizeof(buf), "GPIO %d (%s) khusus input", pin, nama);
-    errOut = buf;
-    return false;
-  }
-  return true;
+  const char *fmt = nullptr;
+  if (pin >= 6 && pin <= 11) fmt = "Pin %s (GPIO %d) terpakai Flash SPI";
+  else if (!gpioAdaDiEsp32(pin)) fmt = "GPIO %s:%d tidak valid";
+  else if (!hanyaInput && pin >= 34 && pin <= 39) fmt = "GPIO %s:%d khusus input";
+  if (!fmt) return true;
+  char buf[64];
+  snprintf(buf, sizeof(buf), fmt, nama, pin);
+  errOut = buf;
+  return false;
 }
 
 uint8_t getActivePcbType() {
@@ -342,13 +331,15 @@ struct AudioScalarField {
   uint8_t AudioConfig::*ptr;
 };
 
-static const AudioScalarField kAudioScalars[11] = {
+static const AudioScalarField kAudioScalars[16] = {
     {"al_h", &AudioConfig::al_h},           {"al_m", &AudioConfig::al_m},
     {"al_trk", &AudioConfig::al_trk},       {"al_en", &AudioConfig::al_en},
     {"sc_h", &AudioConfig::sc_h},           {"sc_m", &AudioConfig::sc_m},
     {"sc_trk", &AudioConfig::sc_trk},       {"sc_en", &AudioConfig::sc_en},
     {"audio_vol", &AudioConfig::vol},       {"adzan_dur", &AudioConfig::adzan_dur},
-    {"adzan_beep", &AudioConfig::adzan_beep},
+    {"adzan_beep", &AudioConfig::adzan_beep}, {"audio_eq", &AudioConfig::eq},
+    {"jf_vol", &AudioConfig::jf_vol},       {"sahur_vol", &AudioConfig::sahur_vol},
+    {"imsak_vol", &AudioConfig::imsak_vol}, {"night_vol", &AudioConfig::night_vol},
 };
 
 struct ExtAudioField {
@@ -358,7 +349,7 @@ struct ExtAudioField {
   uint8_t maxVal;
 };
 
-static const ExtAudioField kExtAudioFields[26] = {
+static const ExtAudioField kExtAudioFields[27] = {
     {"imsak_off", &AudioExtConfig::imsak_off, 5, 30},
     {"imsak_en", &AudioExtConfig::imsak_en, 0, 1},
     {"imsak_trk", &AudioExtConfig::imsak_trk, 1, 99},
@@ -385,6 +376,7 @@ static const ExtAudioField kExtAudioFields[26] = {
     {"sahur_flags", &AudioExtConfig::sahur_flags, 0, 7},
     {"imsak_pre_min", &AudioExtConfig::imsak_pre_min, 0, 15},
     {"imsak_pre_trk", &AudioExtConfig::imsak_pre_trk, 0, 99},
+    {"audio_flags", &AudioExtConfig::audio_flags, 0, 7},
 };
 
 void setDefaultAudioExt() {
@@ -417,6 +409,19 @@ void setDefaultAudioExt() {
 static void normalisasiExtSahur() {
   if (PrmAudio.adzan_dur < 1 || PrmAudio.adzan_dur > 15) PrmAudio.adzan_dur = 3;
   if (PrmAudio.adzan_beep < 5 || PrmAudio.adzan_beep > 180) PrmAudio.adzan_beep = 20;
+  if (PrmAudio.eq > 5) PrmAudio.eq = 0;
+  uint8_t *const vols[14] = {
+      &PrmAudio.jf_vol, &PrmAudio.sahur_vol, &PrmAudio.imsak_vol, &PrmAudio.night_vol,
+      &PrmAudio.prayers[0].q_vol, &PrmAudio.prayers[0].a_vol,
+      &PrmAudio.prayers[1].q_vol, &PrmAudio.prayers[1].a_vol,
+      &PrmAudio.prayers[2].q_vol, &PrmAudio.prayers[2].a_vol,
+      &PrmAudio.prayers[3].q_vol, &PrmAudio.prayers[3].a_vol,
+      &PrmAudio.prayers[4].q_vol, &PrmAudio.prayers[4].a_vol,
+  };
+  for (uint8_t *vp : vols) {
+    if (*vp > 30) *vp = 0;
+  }
+  if (PrmAudioExt.audio_flags > 7) PrmAudioExt.audio_flags = 0;
   if (PrmAudioExt.sahur_trk == 0 || PrmAudioExt.sahur_trk > 99) {
     PrmAudioExt.sahur_trk = (PrmAudioExt.imsak_trk > 0) ? PrmAudioExt.imsak_trk : 1;
     if (PrmAudioExt.imsak_lead > 0) PrmAudioExt.sahur_en = 1;
@@ -437,6 +442,7 @@ static void sanitasiAlarmItem(CustomAlarmItem &dst) {
   dst.days &= 0x7F;
   if (dst.days == 0) dst.days = 0x7F;
   if (dst.dur_min > 180) dst.dur_min = 0;
+  if (dst.vol > 30) dst.vol = 0;
 }
 
 static void isiAlarmBawaanDariLegacy() {
@@ -475,11 +481,22 @@ static void sinkronAlarmNvs(bool simpan) {
     if (cnt <= MAX_CUSTOM_ALARMS) {
       memset(gCustomAlarms, 0, sizeof(gCustomAlarms));
       const size_t need = (size_t)cnt * sizeof(CustomAlarmItem);
-      if (cnt == 0 || prefs.getBytesLength("list") == need) {
+      const size_t legacyItem = sizeof(CustomAlarmItem) - 1;
+      const size_t got = prefs.getBytesLength("list");
+      if (cnt == 0 || got == need) {
         if (cnt > 0) prefs.getBytes("list", gCustomAlarms, need);
+        ok = true;
+      } else if (got == (size_t)cnt * legacyItem) {
+        uint8_t legacyBuf[MAX_CUSTOM_ALARMS * (sizeof(CustomAlarmItem) - 1)];
+        prefs.getBytes("list", legacyBuf, got);
+        for (uint8_t i = 0; i < cnt; i++) {
+          memcpy(&gCustomAlarms[i], legacyBuf + i * legacyItem, legacyItem);
+        }
+        ok = true;
+      }
+      if (ok) {
         gCustomAlarmCount = cnt;
         for (uint8_t i = 0; i < cnt; i++) sanitasiAlarmItem(gCustomAlarms[i]);
-        ok = true;
       }
     }
     if (!ok) isiAlarmBawaanDariLegacy();
@@ -562,6 +579,16 @@ void applyTemaWarnaJson(JsonObjectConst obj) {
   gTemaWarna.magic = 0xB7;
 }
 
+static uint8_t *prayerExtraSlot(int i, int col) {
+  if (col == 0) return &PrmAudioExt.q_lead[i];
+  if (col == 1) return &PrmAudioExt.t_lead[i];
+  if (col == 2) return &PrmAudio.prayers[i].q_vol;
+  return &PrmAudio.prayers[i].a_vol;
+}
+
+static const struct { const char *fmt; uint8_t hi; } kPrayerExtraMeta[4] = {
+    {"q%d_lead", 60}, {"t%d_lead", 30}, {"q%d_vol", 30}, {"a%d_vol", 30}};
+
 void populateAudioJson(JsonObject obj) {
   char k[12];
   for (int i = 0; i < 5; i++) {
@@ -571,10 +598,10 @@ void populateAudioJson(JsonObject obj) {
       snprintf(k, sizeof(k), "%c%d_en", c.pfx, i);
       obj[k] = PrmAudio.prayers[i].*(c.en);
     }
-    snprintf(k, sizeof(k), "q%d_lead", i);
-    obj[k] = PrmAudioExt.q_lead[i];
-    snprintf(k, sizeof(k), "t%d_lead", i);
-    obj[k] = PrmAudioExt.t_lead[i];
+    for (int col = 0; col < 4; col++) {
+      snprintf(k, sizeof(k), kPrayerExtraMeta[col].fmt, i);
+      obj[k] = *prayerExtraSlot(i, col);
+    }
   }
   for (const auto &f : kAudioScalars) {
     obj[f.key] = PrmAudio.*(f.ptr);
@@ -584,12 +611,12 @@ void populateAudioJson(JsonObject obj) {
   }
   obj["al_cnt"] = gCustomAlarmCount;
   char ak[4] = {'a', 'l', '0', '\0'};
-  char abuf[56];
+  char abuf[60];
   for (uint8_t i = 0; i < gCustomAlarmCount; i++) {
     const CustomAlarmItem &al = gCustomAlarms[i];
     ak[2] = (char)('0' + i);
-    snprintf(abuf, sizeof(abuf), "%s|%u|%u|%u|%u|%u|%u",
-             al.name, al.h, al.m, al.trk, al.en, al.days, al.dur_min);
+    snprintf(abuf, sizeof(abuf), "%s|%u|%u|%u|%u|%u|%u|%u",
+             al.name, al.h, al.m, al.trk, al.en, al.days, al.dur_min, al.vol);
     obj[ak] = abuf;
   }
 }
@@ -605,12 +632,13 @@ void applyAudioJson(JsonObjectConst obj) {
       JsonVariantConst ve = obj[k];
       if (!ve.isNull()) PrmAudio.prayers[i].*(c.en) = (uint8_t)ve;
     }
-    snprintf(k, sizeof(k), "q%d_lead", i);
-    JsonVariantConst vq = obj[k];
-    if (!vq.isNull()) PrmAudioExt.q_lead[i] = (uint8_t)constrain(vq.as<int>(), 0, 60);
-    snprintf(k, sizeof(k), "t%d_lead", i);
-    JsonVariantConst vl = obj[k];
-    if (!vl.isNull()) PrmAudioExt.t_lead[i] = (uint8_t)constrain(vl.as<int>(), 0, 30);
+    for (int col = 0; col < 4; col++) {
+      snprintf(k, sizeof(k), kPrayerExtraMeta[col].fmt, i);
+      JsonVariantConst vx = obj[k];
+      if (!vx.isNull()) {
+        *prayerExtraSlot(i, col) = (uint8_t)constrain(vx.as<int>(), 0, (int)kPrayerExtraMeta[col].hi);
+      }
+    }
   }
   for (const auto &f : kAudioScalars) {
     JsonVariantConst vs = obj[f.key];
@@ -640,8 +668,8 @@ void applyAudioJson(JsonObjectConst obj) {
       if (nLen >= sizeof(dst.name)) nLen = sizeof(dst.name) - 1;
       memcpy(dst.name, p, nLen);
       dst.name[nLen] = '\0';
-      int vals[6] = {4, 0, 1, 0, 127, 0};
-      for (int vi = 0; vi < 6 && sep; vi++) {
+      int vals[7] = {4, 0, 1, 0, 127, 0, 0};
+      for (int vi = 0; vi < 7 && sep; vi++) {
         p = sep + 1;
         vals[vi] = atoi(p);
         sep = strchr(p, '|');
@@ -652,6 +680,7 @@ void applyAudioJson(JsonObjectConst obj) {
       dst.en = (uint8_t)vals[3];
       dst.days = (uint8_t)vals[4];
       dst.dur_min = (uint8_t)vals[5];
+      dst.vol = (uint8_t)vals[6];
       sanitasiAlarmItem(dst);
       idx++;
     }
@@ -791,30 +820,20 @@ void loadWifiCreds(WifiCreds &out) {
       prefs.end();
 
       bool perluSimpan = false;
-      if (!hasCustomFlag && out.apSsid.length() > 0 && out.apSsid != DEFAULT_AP_SSID && out.apSsid != defaultDinamis) {
-        out.apCustom = true;
-        perluSimpan = true;
-      }
-      if (!out.apCustom && (out.apSsid.length() == 0 || out.apSsid == DEFAULT_AP_SSID)) {
-        out.apSsid = defaultDinamis;
-        perluSimpan = true;
-      } else if (out.apSsid.length() == 0) {
-        out.apSsid = defaultDinamis;
-        out.apCustom = false;
-        perluSimpan = true;
-      }
-      if (!hasPwCustomFlag && out.apPassword.length() >= 8 && out.apPassword != DEFAULT_AP_PW && out.apPassword != pwStandar) {
-        out.apPwCustom = true;
-        perluSimpan = true;
-      }
-      if (!out.apPwCustom && (out.apPassword.length() < 8 || out.apPassword == DEFAULT_AP_PW)) {
-        out.apPassword = pwStandar;
-        perluSimpan = true;
-      } else if (out.apPassword.length() < 8) {
-        out.apPassword = pwStandar;
-        out.apPwCustom = false;
-        perluSimpan = true;
-      }
+      auto normField = [&](String &val, bool &custom, bool hasFlag, uint8_t minLen,
+                           const char *legacyDef, const String &newDef) {
+        if (!hasFlag && val.length() >= minLen && val != legacyDef && val != newDef) {
+          custom = true;
+          perluSimpan = true;
+        }
+        if ((!custom && (val.length() < minLen || val == legacyDef)) || val.length() < minLen) {
+          if (val.length() < minLen) custom = false;
+          val = newDef;
+          perluSimpan = true;
+        }
+      };
+      normField(out.apSsid, out.apCustom, hasCustomFlag, 1, DEFAULT_AP_SSID, defaultDinamis);
+      normField(out.apPassword, out.apPwCustom, hasPwCustomFlag, 8, DEFAULT_AP_PW, pwStandar);
       if (!out.hasStaCreds || out.staSsid.length() == 0) out.staModeEnabled = false;
       if (perluSimpan) {
         saveWifiCreds(out, true);
@@ -1196,7 +1215,7 @@ void terapkanPatchWifiCreds(
 
   JsonVariantConst vStaSsid = !doc["sta_ssid"].isNull() ? doc["sta_ssid"] : (ssidAsSta ? doc["ssid"] : JsonVariantConst());
   if (!vStaSsid.isNull()) {
-    wc.staSsid = vStaSsid.as<String>();
+    wc.staSsid = String(vStaSsid | "");
     wc.staSsid.trim();
     wc.hasStaCreds = wc.staSsid.length() > 0;
     wc.staModeEnabled = wc.hasStaCreds;
@@ -1205,7 +1224,7 @@ void terapkanPatchWifiCreds(
   }
   JsonVariantConst vStaPw = !doc["sta_pw"].isNull() ? doc["sta_pw"] : (ssidAsSta ? doc["password"] : JsonVariantConst());
   if (!vStaPw.isNull()) {
-    wc.staPassword = vStaPw.as<String>();
+    wc.staPassword = String(vStaPw | "");
     wc.staVerifiedOk = false;
     outChanged = true;
   }
@@ -1229,7 +1248,7 @@ void terapkanPatchWifiCreds(
     }
     outChanged = true;
   } else if (!vApSsid.isNull()) {
-    String s = vApSsid.as<String>();
+    String s(vApSsid | "");
     s.trim();
     wc.apCustom = s.length() > 0 && (s != autoSsid && s != DEFAULT_AP_SSID);
     const String nextAp = (s.length() == 0) ? autoSsid : s;
@@ -1249,7 +1268,7 @@ void terapkanPatchWifiCreds(
     }
     outChanged = true;
   } else if (!vApPw.isNull()) {
-    String p = vApPw.as<String>();
+    String p(vApPw | "");
     if (p.length() == 0 || p.length() >= 8) {
       const String nextPw = (p.length() == 0) ? autoPw : p;
       wc.apPwCustom = (p.length() > 0) && (p != autoPw && p != DEFAULT_AP_PW);
@@ -1270,6 +1289,16 @@ void terapkanPatchWifiCreds(
     }
     outChanged = true;
   }
+}
+
+void simpanJadwalMalamEeprom(bool en, uint8_t sh, uint8_t sm, uint8_t eh, uint8_t em) {
+  setNightModeSchedule(en, sh, sm, eh, em);
+  EEPROM.write(970, en ? 1 : 0);
+  EEPROM.write(971, sh);
+  EEPROM.write(972, sm);
+  EEPROM.write(973, eh);
+  EEPROM.write(974, em);
+  EEPROM.write(975, 0xA5);
 }
 
 bool applyJsonSettingsPatch(
@@ -1397,29 +1426,26 @@ bool applyJsonSettingsPatch(
     EEPROM.write(980, 0xA6);
     setAutoModeCycleSeconds(autoSec);
   }
-  JsonVariantConst vNe = doc["night_en"];
-  JsonVariantConst vNsh = doc["night_sh"];
-  JsonVariantConst vNsm = doc["night_sm"];
-  JsonVariantConst vNeh = doc["night_eh"];
-  JsonVariantConst vNem = doc["night_em"];
-  if (!vNe.isNull() || !vNsh.isNull() || !vNsm.isNull() || !vNeh.isNull() || !vNem.isNull()) {
+  {
     bool nEn = false;
-    uint8_t nSh = 22, nSm = 0, nEh = 4, nEm = 0;
-    getNightModeSchedule(nEn, nSh, nSm, nEh, nEm);
+    uint8_t nt[4] = {22, 0, 4, 0};
+    getNightModeSchedule(nEn, nt[0], nt[1], nt[2], nt[3]);
+    bool ubahMalam = false;
+    JsonVariantConst vNe = doc["night_en"];
     if (!vNe.isNull()) {
       nEn = isJsonFlagTrue(vNe);
+      ubahMalam = true;
     }
-    if (!vNsh.isNull()) nSh = (uint8_t)constrain(vNsh.as<int>(), 0, 23);
-    if (!vNsm.isNull()) nSm = (uint8_t)constrain(vNsm.as<int>(), 0, 59);
-    if (!vNeh.isNull()) nEh = (uint8_t)constrain(vNeh.as<int>(), 0, 23);
-    if (!vNem.isNull()) nEm = (uint8_t)constrain(vNem.as<int>(), 0, 59);
-    setNightModeSchedule(nEn, nSh, nSm, nEh, nEm);
-    EEPROM.write(970, nEn ? 1 : 0);
-    EEPROM.write(971, nSh);
-    EEPROM.write(972, nSm);
-    EEPROM.write(973, nEh);
-    EEPROM.write(974, nEm);
-    EEPROM.write(975, 0xA5);
+    static const struct { const char *k; uint8_t hi; } kNt[4] = {
+        {"night_sh", 23}, {"night_sm", 59}, {"night_eh", 23}, {"night_em", 59}};
+    for (int i = 0; i < 4; i++) {
+      JsonVariantConst vn = doc[kNt[i].k];
+      if (!vn.isNull()) {
+        nt[i] = (uint8_t)constrain(vn.as<int>(), 0, (int)kNt[i].hi);
+        ubahMalam = true;
+      }
+    }
+    if (ubahMalam) simpanJadwalMalamEeprom(nEn, nt[0], nt[1], nt[2], nt[3]);
   }
   for (const auto &f : kUintFields) {
     JsonVariantConst vu = doc[f.key];
@@ -1453,7 +1479,7 @@ bool applyJsonSettingsPatch(
   for (const auto &slot : kMsgSlotCfg) {
     JsonVariantConst vSlot = doc[slot.key];
     if (vSlot.isNull()) continue;
-    String val = vSlot.as<String>();
+    String val(vSlot | "");
     if (slot.txtAddr == 550) {
       val.trim();
       masjidBaru = val;
@@ -1466,7 +1492,7 @@ bool applyJsonSettingsPatch(
   for (uint8_t i = 0; i < 5; i++) {
     JsonVariantConst vJp = doc[kJumatPasaranKeys[i]];
     if (vJp.isNull()) continue;
-    String val = vJp.as<String>();
+    String val(vJp | "");
     val.trim();
     snprintf(gJumatPasaran[i], sizeof(gJumatPasaran[i]), "%s", val.c_str());
     jumatPasaranBerubah = true;
@@ -1512,7 +1538,7 @@ bool applyJsonSettingsPatch(
     if (!vUrl.isNull() || !vAuto.isNull()) {
       const bool hasUrl = !vUrl.isNull();
       const bool hasAuto = !vAuto.isNull();
-      String cUrl = hasUrl ? vUrl.as<String>() : String("");
+      String cUrl(hasUrl ? (vUrl | "") : "");
       bool aOta = hasAuto && isJsonFlagTrue(vAuto);
       saveCloudConfig(cUrl, aOta, hasUrl, hasAuto);
     }
@@ -1568,13 +1594,7 @@ void loadDefaultConfig() {
   setAutoModeCycleSeconds(15);
   EEPROM.put(976, (uint32_t)15);
   EEPROM.write(980, 0xA6);
-  setNightModeSchedule(false, 22, 0, 4, 0);
-  EEPROM.write(970, 0);
-  EEPROM.write(971, 22);
-  EEPROM.write(972, 0);
-  EEPROM.write(973, 4);
-  EEPROM.write(974, 0);
-  EEPROM.write(975, 0xA5);
+  simpanJadwalMalamEeprom(false, 22, 0, 4, 0);
   setDefaultAudioExt();
   saveAudioExtToEeprom(false);
   setDefaultTemaWarna();
@@ -1599,17 +1619,6 @@ bool loadJwsConfig() {
       loadDefaultConfig();
       return true;
     }
-    if (EEPROM.read(975) == 0xA5) {
-      setNightModeSchedule(
-          EEPROM.read(970) == 1, EEPROM.read(971), EEPROM.read(972),
-          EEPROM.read(973), EEPROM.read(974));
-    }
-    if (EEPROM.read(980) == 0xA6) {
-      uint32_t autoSec = 15;
-      EEPROM.get(976, autoSec);
-      setAutoModeCycleSeconds(autoSec);
-    }
-    loadAudioExtFromEeprom();
     loadTemaWarnaFromEeprom();
     return saveJwsConfigToLittleFs();
   }
