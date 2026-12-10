@@ -17,9 +17,7 @@ import {
   formatWaktuRilis,
   portalApi,
   type PublicManifest,
-  type SavedLoginAccount,
 } from '../api';
-import { AuthPortalView } from './AuthPortalView';
 import {
   BadgeTargetPcb,
   FilterPcbTabs,
@@ -34,12 +32,8 @@ import { PanelHarga } from './admin/PanelHarga';
 
 interface Props {
   manifest: PublicManifest;
-  token: string | null;
-  user: PortalUser | null;
-  savedAccounts?: SavedLoginAccount[];
-  onLogin: (token: string, user?: PortalUser, remember?: boolean) => void;
-  onResumeSavedAccount?: (account: SavedLoginAccount) => void;
-  onRemoveSavedAccount?: (email: string) => void;
+  token: string;
+  user: PortalUser;
   onLogout: () => void;
   onRefresh: () => Promise<void>;
 }
@@ -48,15 +42,9 @@ export function AdminTab({
   manifest,
   token,
   user,
-  savedAccounts = [],
-  onLogin,
-  onResumeSavedAccount,
-  onRemoveSavedAccount,
   onLogout,
   onRefresh,
 }: Props) {
-  const [loginBusy, setLoginBusy] = useState(false);
-  const [loginErr, setLoginErr] = useState('');
 
   const [section, setSection] = useState<'releases' | 'access' | 'pricing' | 'domain' | 'fleet'>(
     () => {
@@ -138,36 +126,7 @@ export function AdminTab({
     void loadAdminData();
   }, [loadAdminData]);
 
-  const handleLogin = async (loginEmail: string, loginPass: string, remember = true) => {
-    setLoginErr('');
-    setLoginBusy(true);
-    try {
-      const res = await portalApi.login(loginEmail, loginPass);
-      onLogin(res.token, res.user, remember);
-    } catch (err) {
-      setLoginErr(err instanceof Error ? err.message : 'Login gagal');
-    } finally {
-      setLoginBusy(false);
-    }
-  };
-
-  if (!token) {
-    return (
-      <AuthPortalView
-        mode="admin"
-        manifest={manifest}
-        initialEmail="admin@aljannah.id"
-        savedAccounts={savedAccounts}
-        onResumeAccount={onResumeSavedAccount}
-        onRemoveAccount={onRemoveSavedAccount}
-        busy={loginBusy}
-        error={loginErr}
-        onLogin={handleLogin}
-      />
-    );
-  }
-
-  if (user && user.role !== 'SUPER_ADMIN') {
+  if (user.role !== 'SUPER_ADMIN') {
     return (
       <div className="card stack" style={{ maxWidth: 540, margin: '24px auto' }}>
         <div className="row">
@@ -176,8 +135,8 @@ export function AdminTab({
         </div>
         <p className="muted" style={{ margin: 0 }}>
           Anda sedang masuk sebagai <strong>{user.email}</strong> (role:{' '}
-          <span className="pill pill-info">{user.role}</span>). Silakan gunakan tab{' '}
-          <strong>Update &amp; OTA</strong> untuk dashboard sesuai role Anda, atau keluar untuk login
+          <span className="pill pill-info">{user.role}</span>). Silakan gunakan halaman{' '}
+          <strong>Portal Saya</strong> untuk dashboard sesuai role Anda, atau keluar untuk login
           sebagai Super Admin.
         </p>
         <button type="button" className="btn btn-danger" onClick={onLogout}>

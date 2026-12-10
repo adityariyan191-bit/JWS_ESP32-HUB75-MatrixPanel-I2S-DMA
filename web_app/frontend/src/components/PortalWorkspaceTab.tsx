@@ -30,9 +30,7 @@ import {
   formatWaktuRilis,
   portalApi,
   type PublicManifest,
-  type SavedLoginAccount,
 } from '../api';
-import { AuthPortalView } from './AuthPortalView';
 import {
   BadgeTargetPcb,
   FilterPcbTabs,
@@ -43,15 +41,8 @@ import {
 
 interface Props {
   manifest: PublicManifest;
-  token: string | null;
-  user: PortalUser | null;
-  initialAuthTab?: 'login' | 'register';
-  initialEmail?: string;
-  authIntentSeq?: number;
-  savedAccounts?: SavedLoginAccount[];
-  onAuth: (token: string, user: PortalUser, remember?: boolean) => void;
-  onResumeSavedAccount?: (account: SavedLoginAccount) => void;
-  onRemoveSavedAccount?: (email: string) => void;
+  token: string;
+  user: PortalUser;
   onLogout: () => void;
   onRefreshManifest: () => Promise<void>;
 }
@@ -60,17 +51,9 @@ export function PortalWorkspaceTab({
   manifest,
   token,
   user,
-  initialAuthTab = 'login',
-  initialEmail = '',
-  authIntentSeq = 0,
-  savedAccounts = [],
-  onAuth,
-  onResumeSavedAccount,
-  onRemoveSavedAccount,
   onLogout,
   onRefreshManifest,
 }: Props) {
-  const [authError, setAuthError] = useState('');
   const [busy, setBusy] = useState(false);
 
   const [licenses, setLicenses] = useState<DeviceLicense[]>([]);
@@ -199,56 +182,6 @@ export function PortalWorkspaceTab({
   useEffect(() => {
     void loadWorkspace();
   }, [loadWorkspace]);
-
-  const handleLogin = async (loginEmail: string, loginPass: string, remember = true) => {
-    setAuthError('');
-    setBusy(true);
-    try {
-      const res = await portalApi.login(loginEmail, loginPass);
-      onAuth(res.token, res.user, remember);
-    } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Autentikasi gagal');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleRegister = async (
-    regName: string,
-    regEmail: string,
-    regPass: string,
-    remember = true,
-  ) => {
-    setAuthError('');
-    setBusy(true);
-    try {
-      const res = await portalApi.register(regName, regEmail, regPass);
-      onAuth(res.token, res.user, remember);
-    } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Pendaftaran akun gagal');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  if (!token || !user) {
-    return (
-      <AuthPortalView
-        mode="portal"
-        manifest={manifest}
-        initialEmail={initialEmail}
-        initialAuthTab={initialAuthTab}
-        authIntentSeq={authIntentSeq}
-        savedAccounts={savedAccounts}
-        onResumeAccount={onResumeSavedAccount}
-        onRemoveAccount={onRemoveSavedAccount}
-        busy={busy}
-        error={authError}
-        onLogin={handleLogin}
-        onRegister={handleRegister}
-      />
-    );
-  }
 
   const registerDevice = async (e: React.FormEvent) => {
     e.preventDefault();

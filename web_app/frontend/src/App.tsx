@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   ArrowRight,
   ChevronDown,
   Cpu,
@@ -30,38 +31,38 @@ import {
   type PublicManifest,
   type SavedLoginAccount,
 } from './api';
-import { LandingTab } from './components/LandingTab';
+import { LandingPage } from './pages/LandingPage';
+import {
+  PAGE_PATH,
+  PAGE_TITLE,
+  bacaRedirectTujuan,
+  bangunUrlAplikasi,
+  parseLokasiAplikasi,
+  type PageId,
+} from './router';
 
-// Muat tab sekunder secara malas agar pemuatan awal halaman Beranda lebih ringan
-const AdminTab = lazy(() =>
-  import('./components/AdminTab').then((m) => ({ default: m.AdminTab })),
+// Muat halaman sekunder secara malas agar pemuatan awal Beranda tetap ringan
+const OtaUpdatesPage = lazy(() =>
+  import('./pages/OtaUpdatesPage').then((m) => ({ default: m.OtaUpdatesPage })),
 );
-const PortalWorkspaceTab = lazy(() =>
-  import('./components/PortalWorkspaceTab').then((m) => ({ default: m.PortalWorkspaceTab })),
+const PricingPage = lazy(() =>
+  import('./pages/PricingPage').then((m) => ({ default: m.PricingPage })),
 );
-const PricingTab = lazy(() =>
-  import('./components/PricingTab').then((m) => ({ default: m.PricingTab })),
+const SyncGuidePage = lazy(() =>
+  import('./pages/SyncGuidePage').then((m) => ({ default: m.SyncGuidePage })),
 );
-const SyncTab = lazy(() => import('./components/SyncTab').then((m) => ({ default: m.SyncTab })));
-
-type Tab = 'landing' | 'downloads' | 'pricing' | 'sync' | 'portal';
-
-const TAB_HASH: Record<Tab, string> = {
-  landing: '#beranda',
-  downloads: '#ota',
-  pricing: '#pricing',
-  sync: '#sinkronisasi',
-  portal: '#portal',
-};
-
-function parseTabFromHash(): Tab {
-  const h = window.location.hash.replace(/^#\/?/, '').toLowerCase();
-  if (h === 'ota' || h === 'downloads') return 'downloads';
-  if (h === 'pricing') return 'pricing';
-  if (h === 'sinkronisasi' || h === 'sync') return 'sync';
-  if (h === 'portal' || h === 'admin') return 'portal';
-  return 'landing';
-}
+const LoginPage = lazy(() =>
+  import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })),
+);
+const RegisterPage = lazy(() =>
+  import('./pages/RegisterPage').then((m) => ({ default: m.RegisterPage })),
+);
+const PortalDashboardPage = lazy(() =>
+  import('./pages/PortalDashboardPage').then((m) => ({ default: m.PortalDashboardPage })),
+);
+const AdminStudioPage = lazy(() =>
+  import('./pages/AdminStudioPage').then((m) => ({ default: m.AdminStudioPage })),
+);
 
 function bacaUserTersimpan(): PortalUser | null {
   try {
@@ -70,10 +71,6 @@ function bacaUserTersimpan(): PortalUser | null {
   } catch {
     return null;
   }
-}
-
-function bacaAuthTabTersimpan(): 'login' | 'register' {
-  return sessionStorage.getItem('jws_auth_tab') === 'register' ? 'register' : 'login';
 }
 
 function initialsFrom(nameOrEmail: string): string {
@@ -86,10 +83,17 @@ function initialsFrom(nameOrEmail: string): string {
 
 export function App() {
   const [dark, setDark] = useState<boolean>(() => localStorage.getItem('jws_theme') === 'dark');
-  const [tab, setTab] = useState<Tab>(() => parseTabFromHash());
-  const [authTab, setAuthTab] = useState<'login' | 'register'>(() => bacaAuthTabTersimpan());
+  const [page, setPage] = useState<PageId>(() => {
+    const parsed = parseLokasiAplikasi();
+    if (parsed.migratedPath) {
+      window.history.replaceState(null, '', parsed.migratedPath);
+    }
+    return parsed.page;
+  });
+  const [redirectNext, setRedirectNext] = useState<PageId | null>(() => bacaRedirectTujuan());
   const [prefillEmail, setPrefillEmail] = useState('');
-  const [authSeq, setAuthSeq] = useState(0);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState('');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [manifest, setManifest] = useState<PublicManifest | null>(null);
@@ -107,28 +111,49 @@ export function App() {
 
   const accountMenuRef = useRef<HTMLDivElement | null>(null);
 
-  const selectTab = useCallback(
-    (next: Tab, nextAuthTab?: 'login' | 'register', targetEmail?: string) => {
-      if (nextAuthTab) {
-        setAuthTab(nextAuthTab);
-        sessionStorage.setItem('jws_auth_tab', nextAuthTab);
-        if (targetEmail !== undefined) setPrefillEmail(targetEmail);
-        setAuthSeq((n) => n + 1);
+  const navigate = useCallback(
+    (next: PageId, nextTarget: PageId | null = null, targetEmail?: string) => {
+      setAuthError('');
+      if (targetEmail !== undefined) setPrefillEmail(targetEmail);
+      const effectiveNext =
+        next === 'login' || next === 'register'
+          ? nextTarget ?? (next === page ? redirectNext : null)
+          : null;
+      setRedirectNext(effectiveNext);
+
+      const url = bangunUrlAplikasi(next, effectiveNext);
+      if (`${window.location.pathname}${window.location.search}` !== url) {
+        window.history.pushState(null, '', url);
       }
-      setTab(next);
-      if (window.location.hash !== TAB_HASH[next]) {
-        window.location.hash = TAB_HASH[next];
-      }
+      setPage(next);
       setMobileNavOpen(false);
       setAccountMenuOpen(false);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     },
-    [],
+    [page, redirectNext],
   );
 
   useEffect(() => {
-    const onHashChange = () => setTab(parseTabFromHash());
-    window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
+    document.title = PAGE_TITLE[page];
+  }, [page]);
+
+  useEffect(() => {
+    const onPopOrHash = () => {
+      const parsed = parseLokasiAplikasi();
+      if (parsed.migratedPath) {
+        window.history.replaceState(null, '', parsed.migratedPath);
+      }
+      setPage(parsed.page);
+      setRedirectNext(bacaRedirectTujuan());
+      setMobileNavOpen(false);
+      setAccountMenuOpen(false);
+    };
+    window.addEventListener('popstate', onPopOrHash);
+    window.addEventListener('hashchange', onPopOrHash);
+    return () => {
+      window.removeEventListener('popstate', onPopOrHash);
+      window.removeEventListener('hashchange', onPopOrHash);
+    };
   }, []);
 
   useEffect(() => {
@@ -174,6 +199,15 @@ export function App() {
     void loadManifest();
   }, [loadManifest]);
 
+  const targetPascaAuth = useCallback(
+    (u: PortalUser): PageId => {
+      if (redirectNext === 'admin' && u.role === 'SUPER_ADMIN') return 'admin';
+      if (redirectNext && redirectNext !== 'admin') return redirectNext;
+      return u.role === 'SUPER_ADMIN' ? 'admin' : 'portal';
+    },
+    [redirectNext],
+  );
+
   const saveSession = useCallback(
     (nextToken: string, nextUser?: PortalUser, rememberDevice = true) => {
       localStorage.setItem('jws_admin_token', nextToken);
@@ -194,40 +228,72 @@ export function App() {
     const activeEmail = user?.email;
     localStorage.removeItem('jws_admin_token');
     localStorage.removeItem('jws_portal_user');
-    sessionStorage.setItem('jws_auth_tab', 'login');
     if (activeEmail) {
       setSavedAccounts(cabutTokenRiwayatLogin(activeEmail));
     }
     setToken(null);
     setUser(null);
     setVerifyingSession(false);
-    setAuthTab('login');
-    setAuthSeq((n) => n + 1);
+    setAuthError('');
     setAccountMenuOpen(false);
     setMobileNavOpen(false);
-  }, [user]);
+    if (page === 'portal' || page === 'admin') {
+      navigate('login');
+    }
+  }, [user, page, navigate]);
+
+  const handleLogin = useCallback(
+    async (loginEmail: string, loginPass: string, remember = true) => {
+      setAuthError('');
+      setAuthBusy(true);
+      try {
+        const res = await portalApi.login(loginEmail, loginPass);
+        saveSession(res.token, res.user, remember);
+        navigate(targetPascaAuth(res.user));
+      } catch (err) {
+        setAuthError(err instanceof Error ? err.message : 'Email atau kata sandi salah');
+      } finally {
+        setAuthBusy(false);
+      }
+    },
+    [saveSession, navigate, targetPascaAuth],
+  );
+
+  const handleRegister = useCallback(
+    async (regName: string, regEmail: string, regPass: string, remember = true) => {
+      setAuthError('');
+      setAuthBusy(true);
+      try {
+        const res = await portalApi.register(regName, regEmail, regPass);
+        saveSession(res.token, res.user, remember);
+        navigate(targetPascaAuth(res.user));
+      } catch (err) {
+        setAuthError(err instanceof Error ? err.message : 'Pendaftaran akun gagal');
+      } finally {
+        setAuthBusy(false);
+      }
+    },
+    [saveSession, navigate, targetPascaAuth],
+  );
 
   const handleResumeSavedAccount = useCallback(
     (acc: SavedLoginAccount) => {
       if (acc.token) {
-        saveSession(
-          acc.token,
-          {
-            id: `saved-${acc.email}`,
-            name: acc.name,
-            email: acc.email,
-            role: acc.role,
-            licenseQuota: 3,
-            createdAt: acc.lastLoginAt,
-          },
-          true,
-        );
-        selectTab('portal');
+        const resumedUser: PortalUser = {
+          id: `saved-${acc.email}`,
+          name: acc.name,
+          email: acc.email,
+          role: acc.role,
+          licenseQuota: 3,
+          createdAt: acc.lastLoginAt,
+        };
+        saveSession(acc.token, resumedUser, true);
+        navigate(resumedUser.role === 'SUPER_ADMIN' ? 'admin' : 'portal');
         return;
       }
-      selectTab('portal', 'login', acc.email);
+      navigate('login', redirectNext, acc.email);
     },
-    [saveSession, selectTab],
+    [saveSession, navigate, redirectNext],
   );
 
   const handleRemoveSavedAccount = useCallback((email: string) => {
@@ -263,238 +329,51 @@ export function App() {
     };
   }, [token, clearSession]);
 
+  // Bila sudah terautentikasi dan membuka /login atau /register, arahkan otomatis ke workspace
+  useEffect(() => {
+    if (!verifyingSession && token && user && (page === 'login' || page === 'register')) {
+      navigate(targetPascaAuth(user));
+    }
+  }, [verifyingSession, token, user, page, navigate, targetPascaAuth]);
+
   const otherSavedAccounts = user
     ? savedAccounts.filter((a) => a.email.toLowerCase() !== user.email.toLowerCase())
     : savedAccounts;
 
+  const isAuthPage = page === 'login' || page === 'register';
+  const workspacePage: PageId = user?.role === 'SUPER_ADMIN' ? 'admin' : 'portal';
+
   return (
-    <div className="app-shell">
-      <header className="topbar">
-        <div className="container topbar-inner">
-          {/* Zona Kiri: Identitas Brand */}
-          <button
-            type="button"
-            className="brand brand-btn"
-            onClick={() => selectTab('landing')}
-          >
-            <div className="brand-badge">
-              <Cpu size={20} />
-            </div>
-            <div className="brand-copy">
-              <div className="brand-title">JWS Al-JANNAH</div>
-              <div className="brand-sub">{manifest?.domain.domain || 'OTA, APK & Pricing Hub'}</div>
-            </div>
-          </button>
-
-          {/* Zona Tengah: Rel Pill Navigasi Utama */}
-          <nav className="nav-cluster" aria-label="Navigasi Utama">
+    <div className={`app-shell ${isAuthPage ? 'app-shell-auth' : ''}`}>
+      {isAuthPage ? (
+        /* Header Minimalis Modern Khusus Halaman Login & Register */
+        <header className="topbar topbar-auth">
+          <div className="container topbar-inner">
             <button
               type="button"
-              className={`nav-link ${tab === 'landing' ? 'active' : ''}`}
-              onClick={() => selectTab('landing')}
+              className="nav-btn-login"
+              aria-label="Kembali ke Beranda"
+              onClick={() => navigate('landing')}
             >
-              <Home size={15} /> <span>Beranda</span>
+              <ArrowLeft size={15} />
+              <span>Kembali ke Beranda</span>
             </button>
-            <button
-              type="button"
-              className={`nav-link ${tab === 'downloads' ? 'active' : ''}`}
-              onClick={() => selectTab('downloads')}
-            >
-              <Download size={15} /> <span>Update &amp; OTA</span>
-            </button>
-            <button
-              type="button"
-              className={`nav-link ${tab === 'pricing' ? 'active' : ''}`}
-              onClick={() => selectTab('pricing')}
-            >
-              <ShoppingBag size={15} /> <span>Pricing JWS</span>
-            </button>
-            <button
-              type="button"
-              className={`nav-link ${tab === 'sync' ? 'active' : ''}`}
-              onClick={() => selectTab('sync')}
-            >
-              <RefreshCw size={15} /> <span>Sinkronisasi</span>
-            </button>
-          </nav>
 
-          {/* Zona Kanan: Aksi Interaktif Autentikasi, Profil, Tema & Menu Mobile */}
-          <div className="topbar-actions" ref={accountMenuRef}>
-            <div className="topbar-desktop-auth">
-              {!user ? (
-                <div className="nav-auth-group">
-                  {savedAccounts.length > 0 && (
-                    <div className="account-wrapper">
-                      <button
-                        type="button"
-                        className="nav-btn-history"
-                        aria-expanded={accountMenuOpen}
-                        onClick={() => setAccountMenuOpen((o) => !o)}
-                        title="Riwayat Akun Perangkat Ini"
-                      >
-                        <History size={15} />
-                        <span>Riwayat ({savedAccounts.length})</span>
-                        <ChevronDown
-                          size={14}
-                          className={`chevron-rot ${accountMenuOpen ? 'open' : ''}`}
-                        />
-                      </button>
-                      {accountMenuOpen && (
-                        <div className="account-popover" role="menu">
-                          <div className="popover-head">
-                            <strong>Riwayat Akun Perangkat</strong>
-                            <span>Pilih untuk isi email atau lanjutkan sesi</span>
-                          </div>
-                          <div className="popover-list">
-                            {savedAccounts.map((acc) => (
-                              <div key={acc.email} className="popover-account-row">
-                                <button
-                                  type="button"
-                                  className="popover-account-btn"
-                                  onClick={() => handleResumeSavedAccount(acc)}
-                                >
-                                  <div className="account-avatar sm">
-                                    {initialsFrom(acc.name || acc.email)}
-                                  </div>
-                                  <div className="popover-account-info">
-                                    <strong>{acc.name || acc.email}</strong>
-                                    <span>
-                                      {acc.email} &bull; {acc.role}
-                                    </span>
-                                  </div>
-                                  <span className={`pill ${acc.token ? 'pill-success' : 'pill-info'}`}>
-                                    {acc.token ? 'Masuk' : 'Isi'}
-                                  </span>
-                                </button>
-                                <button
-                                  type="button"
-                                  className="saved-account-del"
-                                  aria-label={`Hapus ${acc.email}`}
-                                  onClick={() => handleRemoveSavedAccount(acc.email)}
-                                >
-                                  <Trash2 size={13} />
-                                </button>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  <button
-                    type="button"
-                    className={`nav-btn-login ${
-                      tab === 'portal' && authTab === 'login' ? 'active' : ''
-                    }`}
-                    onClick={() => selectTab('portal', 'login')}
-                  >
-                    <LogIn size={15} />
-                    <span>Masuk</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className={`nav-btn-register ${
-                      tab === 'portal' && authTab === 'register' ? 'active' : ''
-                    }`}
-                    onClick={() => selectTab('portal', 'register')}
-                  >
-                    <UserPlus size={15} />
-                    <span>Daftar</span>
-                    <ArrowRight size={14} className="cta-arrow" />
-                  </button>
-                </div>
-              ) : (
-                <div className="nav-auth-group">
-                  <button
-                    type="button"
-                    className={`nav-btn-workspace ${tab === 'portal' ? 'active' : ''}`}
-                    onClick={() => selectTab('portal')}
-                  >
-                    {user.role === 'SUPER_ADMIN' ? (
-                      <Settings size={15} />
-                    ) : (
-                      <LayoutDashboard size={15} />
-                    )}
-                    <span>{user.role === 'SUPER_ADMIN' ? 'Admin Studio' : 'Portal Saya'}</span>
-                  </button>
-
-                  <div className="account-wrapper">
-                    <button
-                      type="button"
-                      className="account-trigger"
-                      aria-expanded={accountMenuOpen}
-                      onClick={() => setAccountMenuOpen((o) => !o)}
-                    >
-                      <span className="account-avatar">{initialsFrom(user.name || user.email)}</span>
-                      <span className="account-trigger-copy">
-                        <strong>{user.name}</strong>
-                        <span>{user.role}</span>
-                      </span>
-                      <ChevronDown
-                        size={14}
-                        className={`chevron-rot ${accountMenuOpen ? 'open' : ''}`}
-                      />
-                    </button>
-
-                    {accountMenuOpen && (
-                      <div className="account-popover" role="menu">
-                        <div className="popover-head">
-                          <strong>{user.name}</strong>
-                          <span className="mono">{user.email}</span>
-                        </div>
-                        <button
-                          type="button"
-                          className="popover-action-btn"
-                          onClick={() => selectTab('portal')}
-                        >
-                          {user.role === 'SUPER_ADMIN' ? (
-                            <Settings size={15} />
-                          ) : (
-                            <LayoutDashboard size={15} />
-                          )}
-                          <span>
-                            Buka {user.role === 'SUPER_ADMIN' ? 'Admin Studio' : 'Portal & Lisensi'}
-                          </span>
-                        </button>
-
-                        {otherSavedAccounts.length > 0 && (
-                          <div className="popover-divider-section">
-                            <div className="popover-subhead">Tukar Akun Tersimpan</div>
-                            {otherSavedAccounts.map((acc) => (
-                              <div key={acc.email} className="popover-account-row">
-                                <button
-                                  type="button"
-                                  className="popover-account-btn"
-                                  onClick={() => handleResumeSavedAccount(acc)}
-                                >
-                                  <div className="account-avatar sm">
-                                    {initialsFrom(acc.name || acc.email)}
-                                  </div>
-                                  <div className="popover-account-info">
-                                    <strong>{acc.name || acc.email}</strong>
-                                    <span>{acc.email}</span>
-                                  </div>
-                                </button>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-
-                        <button
-                          type="button"
-                          className="popover-action-btn danger"
-                          onClick={clearSession}
-                        >
-                          <LogOut size={15} />
-                          <span>Keluar Sesi</span>
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
+            <div className="auth-top-switch" role="navigation" aria-label="Pindah Halaman Autentikasi">
+              <button
+                type="button"
+                className={`auth-top-tab ${page === 'login' ? 'active' : ''}`}
+                onClick={() => navigate('login')}
+              >
+                <LogIn size={14} /> Masuk
+              </button>
+              <button
+                type="button"
+                className={`auth-top-tab ${page === 'register' ? 'active' : ''}`}
+                onClick={() => navigate('register')}
+              >
+                <UserPlus size={14} /> Daftar
+              </button>
             </div>
 
             <button
@@ -506,100 +385,340 @@ export function App() {
             >
               {dark ? <Sun size={16} /> : <Moon size={16} />}
             </button>
-
+          </div>
+        </header>
+      ) : (
+        /* Header SaaS 3-Zona Terpadu untuk Halaman Utama & Workspace */
+        <header className="topbar">
+          <div className="container topbar-inner">
+            {/* Zona Kiri: Identitas Brand */}
             <button
               type="button"
-              className="icon-circle-btn menu-toggle"
-              aria-label={mobileNavOpen ? 'Tutup menu navigasi' : 'Buka menu navigasi'}
-              aria-expanded={mobileNavOpen}
-              onClick={() => setMobileNavOpen((open) => !open)}
+              className="brand brand-btn"
+              onClick={() => navigate('landing')}
             >
-              {mobileNavOpen ? <X size={18} /> : <Menu size={18} />}
-            </button>
-          </div>
-        </div>
-
-        {/* Panel Navigasi Mobile & Tablet (< 1040px) */}
-        {mobileNavOpen && (
-          <div className="mobile-drawer">
-            <div className="container stack" style={{ gap: 12 }}>
-              <div className="mobile-nav-grid">
-                <button
-                  type="button"
-                  className={`nav-link ${tab === 'landing' ? 'active' : ''}`}
-                  onClick={() => selectTab('landing')}
-                >
-                  <Home size={16} /> Beranda
-                </button>
-                <button
-                  type="button"
-                  className={`nav-link ${tab === 'downloads' ? 'active' : ''}`}
-                  onClick={() => selectTab('downloads')}
-                >
-                  <Download size={16} /> Update &amp; OTA
-                </button>
-                <button
-                  type="button"
-                  className={`nav-link ${tab === 'pricing' ? 'active' : ''}`}
-                  onClick={() => selectTab('pricing')}
-                >
-                  <ShoppingBag size={16} /> Pricing JWS
-                </button>
-                <button
-                  type="button"
-                  className={`nav-link ${tab === 'sync' ? 'active' : ''}`}
-                  onClick={() => selectTab('sync')}
-                >
-                  <RefreshCw size={16} /> Sinkronisasi
-                </button>
+              <div className="brand-badge">
+                <Cpu size={20} />
               </div>
+              <div className="brand-copy">
+                <div className="brand-title">JWS Al-JANNAH</div>
+                <div className="brand-sub">{manifest?.domain.domain || 'OTA, APK & Pricing Hub'}</div>
+              </div>
+            </button>
 
-              <div className="mobile-auth-bar">
+            {/* Zona Tengah: Rel Pill Navigasi Utama */}
+            <nav className="nav-cluster" aria-label="Navigasi Utama">
+              <button
+                type="button"
+                className={`nav-link ${page === 'landing' ? 'active' : ''}`}
+                onClick={() => navigate('landing')}
+              >
+                <Home size={15} /> <span>Beranda</span>
+              </button>
+              <button
+                type="button"
+                className={`nav-link ${page === 'ota' ? 'active' : ''}`}
+                onClick={() => navigate('ota')}
+              >
+                <Download size={15} /> <span>Update &amp; OTA</span>
+              </button>
+              <button
+                type="button"
+                className={`nav-link ${page === 'pricing' ? 'active' : ''}`}
+                onClick={() => navigate('pricing')}
+              >
+                <ShoppingBag size={15} /> <span>Pricing JWS</span>
+              </button>
+              <button
+                type="button"
+                className={`nav-link ${page === 'sync' ? 'active' : ''}`}
+                onClick={() => navigate('sync')}
+              >
+                <RefreshCw size={15} /> <span>Sinkronisasi</span>
+              </button>
+            </nav>
+
+            {/* Zona Kanan: Aksi Autentikasi Terpisah (/login & /register), Profil & Tema */}
+            <div className="topbar-actions" ref={accountMenuRef}>
+              <div className="topbar-desktop-auth">
                 {!user ? (
-                  <>
+                  <div className="nav-auth-group">
+                    {savedAccounts.length > 0 && (
+                      <div className="account-wrapper">
+                        <button
+                          type="button"
+                          className="nav-btn-history"
+                          aria-expanded={accountMenuOpen}
+                          onClick={() => setAccountMenuOpen((o) => !o)}
+                          title="Riwayat Akun Perangkat Ini"
+                        >
+                          <History size={15} />
+                          <span>Riwayat ({savedAccounts.length})</span>
+                          <ChevronDown
+                            size={14}
+                            className={`chevron-rot ${accountMenuOpen ? 'open' : ''}`}
+                          />
+                        </button>
+                        {accountMenuOpen && (
+                          <div className="account-popover" role="menu">
+                            <div className="popover-head">
+                              <strong>Riwayat Akun Perangkat</strong>
+                              <span>Pilih untuk isi email atau lanjutkan sesi</span>
+                            </div>
+                            <div className="popover-list">
+                              {savedAccounts.map((acc) => (
+                                <div key={acc.email} className="popover-account-row">
+                                  <button
+                                    type="button"
+                                    className="popover-account-btn"
+                                    onClick={() => handleResumeSavedAccount(acc)}
+                                  >
+                                    <div className="account-avatar sm">
+                                      {initialsFrom(acc.name || acc.email)}
+                                    </div>
+                                    <div className="popover-account-info">
+                                      <strong>{acc.name || acc.email}</strong>
+                                      <span>
+                                        {acc.email} &bull; {acc.role}
+                                      </span>
+                                    </div>
+                                    <span className={`pill ${acc.token ? 'pill-success' : 'pill-info'}`}>
+                                      {acc.token ? 'Masuk' : 'Isi'}
+                                    </span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="saved-account-del"
+                                    aria-label={`Hapus ${acc.email}`}
+                                    onClick={() => handleRemoveSavedAccount(acc.email)}
+                                  >
+                                    <Trash2 size={13} />
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                     <button
                       type="button"
                       className="nav-btn-login"
-                      onClick={() => selectTab('portal', 'login')}
+                      onClick={() => navigate('login')}
                     >
-                      <LogIn size={16} /> Masuk
+                      <LogIn size={15} />
+                      <span>Masuk</span>
                     </button>
+
                     <button
                       type="button"
                       className="nav-btn-register"
-                      onClick={() => selectTab('portal', 'register')}
+                      onClick={() => navigate('register')}
                     >
-                      <UserPlus size={16} /> Daftar Akun
+                      <UserPlus size={15} />
+                      <span>Daftar</span>
+                      <ArrowRight size={14} className="cta-arrow" />
                     </button>
-                  </>
+                  </div>
                 ) : (
-                  <div className="row between" style={{ width: '100%' }}>
+                  <div className="nav-auth-group">
                     <button
                       type="button"
-                      className="nav-btn-workspace active"
-                      onClick={() => selectTab('portal')}
+                      className={`nav-btn-workspace ${
+                        page === 'portal' || page === 'admin' ? 'active' : ''
+                      }`}
+                      onClick={() => navigate(workspacePage)}
                     >
                       {user.role === 'SUPER_ADMIN' ? (
                         <Settings size={15} />
                       ) : (
                         <LayoutDashboard size={15} />
                       )}
-                      <span>
-                        {user.role === 'SUPER_ADMIN' ? 'Admin Studio' : 'Portal Saya'} ({user.name})
-                      </span>
+                      <span>{user.role === 'SUPER_ADMIN' ? 'Admin Studio' : 'Portal Saya'}</span>
                     </button>
-                    <button type="button" className="btn btn-danger" onClick={clearSession}>
-                      <LogOut size={15} /> Keluar
-                    </button>
+
+                    <div className="account-wrapper">
+                      <button
+                        type="button"
+                        className="account-trigger"
+                        aria-expanded={accountMenuOpen}
+                        onClick={() => setAccountMenuOpen((o) => !o)}
+                      >
+                        <span className="account-avatar">{initialsFrom(user.name || user.email)}</span>
+                        <span className="account-trigger-copy">
+                          <strong>{user.name}</strong>
+                          <span>{user.role}</span>
+                        </span>
+                        <ChevronDown
+                          size={14}
+                          className={`chevron-rot ${accountMenuOpen ? 'open' : ''}`}
+                        />
+                      </button>
+
+                      {accountMenuOpen && (
+                        <div className="account-popover" role="menu">
+                          <div className="popover-head">
+                            <strong>{user.name}</strong>
+                            <span className="mono">{user.email}</span>
+                          </div>
+                          <button
+                            type="button"
+                            className="popover-action-btn"
+                            onClick={() => navigate(workspacePage)}
+                          >
+                            {user.role === 'SUPER_ADMIN' ? (
+                              <Settings size={15} />
+                            ) : (
+                              <LayoutDashboard size={15} />
+                            )}
+                            <span>
+                              Buka {user.role === 'SUPER_ADMIN' ? 'Admin Studio' : 'Portal & Lisensi'}
+                            </span>
+                          </button>
+
+                          {otherSavedAccounts.length > 0 && (
+                            <div className="popover-divider-section">
+                              <div className="popover-subhead">Tukar Akun Tersimpan</div>
+                              {otherSavedAccounts.map((acc) => (
+                                <div key={acc.email} className="popover-account-row">
+                                  <button
+                                    type="button"
+                                    className="popover-account-btn"
+                                    onClick={() => handleResumeSavedAccount(acc)}
+                                  >
+                                    <div className="account-avatar sm">
+                                      {initialsFrom(acc.name || acc.email)}
+                                    </div>
+                                    <div className="popover-account-info">
+                                      <strong>{acc.name || acc.email}</strong>
+                                      <span>{acc.email}</span>
+                                    </div>
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+
+                          <button
+                            type="button"
+                            className="popover-action-btn danger"
+                            onClick={clearSession}
+                          >
+                            <LogOut size={15} />
+                            <span>Keluar Sesi</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 )}
               </div>
+
+              <button
+                type="button"
+                className="icon-circle-btn"
+                title="Ganti Tema Terang/Gelap"
+                aria-label="Ganti Tema Terang/Gelap"
+                onClick={() => setDark((d) => !d)}
+              >
+                {dark ? <Sun size={16} /> : <Moon size={16} />}
+              </button>
+
+              <button
+                type="button"
+                className="icon-circle-btn menu-toggle"
+                aria-label={mobileNavOpen ? 'Tutup menu navigasi' : 'Buka menu navigasi'}
+                aria-expanded={mobileNavOpen}
+                onClick={() => setMobileNavOpen((open) => !open)}
+              >
+                {mobileNavOpen ? <X size={18} /> : <Menu size={18} />}
+              </button>
             </div>
           </div>
-        )}
-      </header>
 
-      <main className="main-content">
+          {/* Panel Navigasi Mobile & Tablet (< 1040px) */}
+          {mobileNavOpen && (
+            <div className="mobile-drawer">
+              <div className="container stack" style={{ gap: 12 }}>
+                <div className="mobile-nav-grid">
+                  <button
+                    type="button"
+                    className={`nav-link ${page === 'landing' ? 'active' : ''}`}
+                    onClick={() => navigate('landing')}
+                  >
+                    <Home size={16} /> Beranda
+                  </button>
+                  <button
+                    type="button"
+                    className={`nav-link ${page === 'ota' ? 'active' : ''}`}
+                    onClick={() => navigate('ota')}
+                  >
+                    <Download size={16} /> Update &amp; OTA
+                  </button>
+                  <button
+                    type="button"
+                    className={`nav-link ${page === 'pricing' ? 'active' : ''}`}
+                    onClick={() => navigate('pricing')}
+                  >
+                    <ShoppingBag size={16} /> Pricing JWS
+                  </button>
+                  <button
+                    type="button"
+                    className={`nav-link ${page === 'sync' ? 'active' : ''}`}
+                    onClick={() => navigate('sync')}
+                  >
+                    <RefreshCw size={16} /> Sinkronisasi
+                  </button>
+                </div>
+
+                <div className="mobile-auth-bar">
+                  {!user ? (
+                    <>
+                      <button
+                        type="button"
+                        className="nav-btn-login"
+                        onClick={() => navigate('login')}
+                      >
+                        <LogIn size={16} /> Masuk
+                      </button>
+                      <button
+                        type="button"
+                        className="nav-btn-register"
+                        onClick={() => navigate('register')}
+                      >
+                        <UserPlus size={16} /> Daftar Akun
+                      </button>
+                    </>
+                  ) : (
+                    <div className="row between" style={{ width: '100%' }}>
+                      <button
+                        type="button"
+                        className="nav-btn-workspace active"
+                        onClick={() => navigate(workspacePage)}
+                      >
+                        {user.role === 'SUPER_ADMIN' ? (
+                          <Settings size={15} />
+                        ) : (
+                          <LayoutDashboard size={15} />
+                        )}
+                        <span>
+                          {user.role === 'SUPER_ADMIN' ? 'Admin Studio' : 'Portal Saya'} ({user.name})
+                        </span>
+                      </button>
+                      <button type="button" className="btn btn-danger" onClick={clearSession}>
+                        <LogOut size={15} /> Keluar
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+        </header>
+      )}
+
+      <main className={`main-content ${isAuthPage ? 'main-content-auth' : ''}`}>
         <div className="container">
           {error && (
             <div className="alert" style={{ color: 'var(--danger)', marginBottom: 16 }}>
@@ -610,74 +729,84 @@ export function App() {
           {!manifest ? (
             <div className="card">Memuat portal JWS Al-JANNAH...</div>
           ) : (
-            <Suspense fallback={<div className="card">Memuat tampilan...</div>}>
-              {tab === 'landing' && (
-                <LandingTab
+            <Suspense fallback={<div className="card">Memuat halaman...</div>}>
+              {page === 'landing' && (
+                <LandingPage
                   manifest={manifest}
                   isLoggedIn={Boolean(user)}
                   userRole={user?.role}
-                  onNavigate={selectTab}
+                  onNavigate={(target) => navigate(target)}
                 />
               )}
 
-              {tab === 'downloads' &&
-                (verifyingSession ? (
-                  <div className="card">Memulihkan sesi portal...</div>
-                ) : (
-                  <PortalWorkspaceTab
-                    manifest={manifest}
-                    token={token}
-                    user={user}
-                    initialAuthTab={authTab}
-                    initialEmail={prefillEmail}
-                    authIntentSeq={authSeq}
-                    savedAccounts={savedAccounts}
-                    onAuth={saveSession}
-                    onResumeSavedAccount={handleResumeSavedAccount}
-                    onRemoveSavedAccount={handleRemoveSavedAccount}
-                    onLogout={clearSession}
-                    onRefreshManifest={loadManifest}
-                  />
-                ))}
+              {page === 'ota' && (
+                <OtaUpdatesPage
+                  manifest={manifest}
+                  token={token}
+                  user={user}
+                  onNavigate={(target) => navigate(target)}
+                />
+              )}
 
-              {tab === 'pricing' && (
-                <PricingTab
+              {page === 'pricing' && (
+                <PricingPage
                   packages={manifest.catalog.packages}
                   modules={manifest.catalog.modules}
                 />
               )}
 
-              {tab === 'sync' && <SyncTab manifest={manifest} />}
+              {page === 'sync' && <SyncGuidePage manifest={manifest} />}
 
-              {tab === 'portal' &&
+              {page === 'login' && (
+                <LoginPage
+                  manifest={manifest}
+                  initialEmail={prefillEmail}
+                  redirectTarget={redirectNext}
+                  savedAccounts={savedAccounts}
+                  busy={authBusy}
+                  error={authError}
+                  onLogin={handleLogin}
+                  onResumeAccount={handleResumeSavedAccount}
+                  onRemoveAccount={handleRemoveSavedAccount}
+                  onNavigate={(target) => navigate(target, redirectNext)}
+                />
+              )}
+
+              {page === 'register' && (
+                <RegisterPage
+                  manifest={manifest}
+                  busy={authBusy}
+                  error={authError}
+                  onRegister={handleRegister}
+                  onNavigate={(target) => navigate(target, redirectNext)}
+                />
+              )}
+
+              {page === 'portal' &&
                 (verifyingSession ? (
                   <div className="card">Memulihkan sesi portal...</div>
-                ) : token && user?.role === 'SUPER_ADMIN' ? (
-                  <AdminTab
-                    manifest={manifest}
-                    token={token}
-                    user={user}
-                    savedAccounts={savedAccounts}
-                    onLogin={saveSession}
-                    onResumeSavedAccount={handleResumeSavedAccount}
-                    onRemoveSavedAccount={handleRemoveSavedAccount}
-                    onLogout={clearSession}
-                    onRefresh={loadManifest}
-                  />
                 ) : (
-                  <PortalWorkspaceTab
+                  <PortalDashboardPage
                     manifest={manifest}
                     token={token}
                     user={user}
-                    initialAuthTab={authTab}
-                    initialEmail={prefillEmail}
-                    authIntentSeq={authSeq}
-                    savedAccounts={savedAccounts}
-                    onAuth={saveSession}
-                    onResumeSavedAccount={handleResumeSavedAccount}
-                    onRemoveSavedAccount={handleRemoveSavedAccount}
                     onLogout={clearSession}
                     onRefreshManifest={loadManifest}
+                    onNavigate={(target, nextTarget) => navigate(target, nextTarget)}
+                  />
+                ))}
+
+              {page === 'admin' &&
+                (verifyingSession ? (
+                  <div className="card">Memulihkan sesi admin...</div>
+                ) : (
+                  <AdminStudioPage
+                    manifest={manifest}
+                    token={token}
+                    user={user}
+                    onLogout={clearSession}
+                    onRefresh={loadManifest}
+                    onNavigate={(target, nextTarget) => navigate(target, nextTarget)}
                   />
                 ))}
             </Suspense>
@@ -691,6 +820,18 @@ export function App() {
             &copy; {new Date().getFullYear()} JWS Al-JANNAH &bull; Digital Mosque Display &amp; OTA
             Hub
           </span>
+          <div className="footer-links">
+            <a href={PAGE_PATH.landing} onClick={(e) => { e.preventDefault(); navigate('landing'); }}>Beranda</a>
+            <a href={PAGE_PATH.ota} onClick={(e) => { e.preventDefault(); navigate('ota'); }}>Update &amp; OTA</a>
+            <a href={PAGE_PATH.pricing} onClick={(e) => { e.preventDefault(); navigate('pricing'); }}>Pricing</a>
+            <a href={PAGE_PATH.sync} onClick={(e) => { e.preventDefault(); navigate('sync'); }}>Sinkronisasi</a>
+            {!user && (
+              <>
+                <a href={PAGE_PATH.login} onClick={(e) => { e.preventDefault(); navigate('login'); }}>Masuk</a>
+                <a href={PAGE_PATH.register} onClick={(e) => { e.preventDefault(); navigate('register'); }}>Daftar</a>
+              </>
+            )}
+          </div>
           <span>Domain aktif: {manifest?.domain.domain || 'jws.aljannah.id'}</span>
         </div>
       </footer>
