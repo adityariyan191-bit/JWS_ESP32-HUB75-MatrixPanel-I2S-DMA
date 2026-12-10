@@ -274,8 +274,8 @@ void loadHardwareConfig(uint8_t &pcbOut, pin_config_t &pinsOut) {
       f.close();
       DynamicJsonDocument doc(8192);
       if (jwsParseJson(doc, raw.c_str()) == DeserializationError::Ok) {
-        bool punyaPinEksplisit = doc["pins"].is<JsonObjectConst>();
-        int jsonPcb = doc["pcb_config"] | 0;
+        bool punyaPinEksplisit = !doc["pins"].isNull();
+        int jsonPcb = doc["pcb_config"].isNull() ? 0 : doc["pcb_config"].as<int>();
         // Preset 1..4 pasca hapus NVS/EEPROM wajib mengikuti DEFAULT_PCB firmware terbaru (kecuali pin kustom 5)
         bool adaSettingEksplisit =
             (jsonPcb == 5 && punyaPinEksplisit) || (legacyPcb >= 1 && legacyPcb <= 5);
@@ -530,6 +530,16 @@ void loadAudioExtFromEeprom() {
   normalisasiExtSahur();
 }
 
+__attribute__((noinline)) static int jInt(JsonVariantConst v, int defVal = 0) {
+  return v.isNull() ? defVal : v.as<int>();
+}
+
+__attribute__((noinline)) static float jFloat(JsonVariantConst v, float defVal = NAN) {
+  return v.isNull() ? defVal : v.as<float>();
+}
+
+static const char *const kStyleSuffix[5] = {"fnt", "eff", "spd", "sz", "flg"};
+
 static const char *const kTemaWarnaKeys[JUMLAH_WARNA_TEMA] = {
     "jam", "lbl", "jdw", "tgl", "srt", "tks", "b_kiri", "b_knan", "b_frm", "b_ikn"};
 
@@ -568,11 +578,11 @@ void applyTemaWarnaJson(JsonObjectConst obj) {
   for (uint8_t i = 0; i < JUMLAH_WARNA_TEMA; i++) {
     JsonObjectConst el = obj[kTemaWarnaKeys[i]];
     if (el.isNull()) continue;
-    const int m = el["m"] | -1;
+    const int m = jInt(el["m"], -1);
     if (m >= 0 && m <= 2) gTemaWarna.el[i].mode = (uint8_t)m;
-    const long c = el["c"] | -1L;
-    if (c >= 0L) gTemaWarna.el[i].color = (uint16_t)c;
-    const int d = el["d"] | -1;
+    const int c = jInt(el["c"], -1);
+    if (c >= 0) gTemaWarna.el[i].color = (uint16_t)c;
+    const int d = jInt(el["d"], -1);
     if (d >= 0) gTemaWarna.el[i].delayMs = (uint16_t)constrain(d, 10, 10000);
     gTemaWarna.el[i].res = 0;
   }
@@ -627,27 +637,27 @@ void applyAudioJson(JsonObjectConst obj) {
     for (const auto &c : kPrayerAudioCols) {
       snprintf(k, sizeof(k), "%c%d_trk", c.pfx, i);
       JsonVariantConst vt = obj[k];
-      if (!vt.isNull()) PrmAudio.prayers[i].*(c.trk) = vt;
+      if (!vt.isNull()) PrmAudio.prayers[i].*(c.trk) = (uint8_t)jInt(vt);
       snprintf(k, sizeof(k), "%c%d_en", c.pfx, i);
       JsonVariantConst ve = obj[k];
-      if (!ve.isNull()) PrmAudio.prayers[i].*(c.en) = (uint8_t)ve;
+      if (!ve.isNull()) PrmAudio.prayers[i].*(c.en) = (uint8_t)jInt(ve);
     }
     for (int col = 0; col < 4; col++) {
       snprintf(k, sizeof(k), kPrayerExtraMeta[col].fmt, i);
       JsonVariantConst vx = obj[k];
       if (!vx.isNull()) {
-        *prayerExtraSlot(i, col) = (uint8_t)constrain(vx.as<int>(), 0, (int)kPrayerExtraMeta[col].hi);
+        *prayerExtraSlot(i, col) = (uint8_t)constrain(jInt(vx), 0, (int)kPrayerExtraMeta[col].hi);
       }
     }
   }
   for (const auto &f : kAudioScalars) {
     JsonVariantConst vs = obj[f.key];
-    if (!vs.isNull()) PrmAudio.*(f.ptr) = vs;
+    if (!vs.isNull()) PrmAudio.*(f.ptr) = (uint8_t)jInt(vs);
   }
   for (const auto &ef : kExtAudioFields) {
     JsonVariantConst vef = obj[ef.key];
     if (!vef.isNull()) {
-      PrmAudioExt.*(ef.ptr) = (uint8_t)constrain(vef.as<int>(), (int)ef.minVal, (int)ef.maxVal);
+      PrmAudioExt.*(ef.ptr) = (uint8_t)constrain(jInt(vef), (int)ef.minVal, (int)ef.maxVal);
     }
   }
   normalisasiExtSahur();
@@ -655,7 +665,7 @@ void applyAudioJson(JsonObjectConst obj) {
   JsonVariantConst vCnt = obj["al_cnt"];
   if (!vCnt.isNull()) {
     memset(gCustomAlarms, 0, sizeof(gCustomAlarms));
-    const uint8_t reqCnt = (uint8_t)constrain(vCnt.as<int>(), 0, (int)MAX_CUSTOM_ALARMS);
+    const uint8_t reqCnt = (uint8_t)constrain(jInt(vCnt), 0, (int)MAX_CUSTOM_ALARMS);
     uint8_t idx = 0;
     char ak[4] = {'a', 'l', '0', '\0'};
     for (uint8_t i = 0; i < reqCnt; i++) {
@@ -1106,7 +1116,6 @@ void populateJwsConfigJson(DynamicJsonDocument &doc, bool includeNetwork) {
       s.size = 1;
       s.flags = 0;
     }
-    static const char *const kStyleSuffix[5] = {"fnt", "eff", "spd", "sz", "flg"};
     const uint8_t sVals[5] = {s.font, s.effect, s.speed, s.size, s.flags};
     snprintf(k, sizeof(k), "%s_clr", slot.pfx);
     doc[k] = s.color;
@@ -1335,7 +1344,7 @@ bool applyJsonSettingsPatch(
       nextPcb = (uint8_t)reqPcb;
       nextPins = (nextPcb <= 4) ? presetPinUntukPcb(nextPcb) : ACTIVE_PIN;
       JsonVariantConst vUseDef = doc["use_default"];
-      useDefaultPcb = !vUseDef.isNull() && vUseDef.as<uint8_t>() == 1;
+      useDefaultPcb = (jInt(vUseDef, 0) == 1);
       hwChanged = true;
       outShouldRestart = true;
     }
@@ -1401,7 +1410,7 @@ bool applyJsonSettingsPatch(
   for (const auto &f : kFloatFields) {
     JsonVariantConst vf = doc[f.key];
     if (!vf.isNull()) {
-      float v = vf.as<float>();
+      float v = jFloat(vf);
       if (isfinite(v) && v >= f.minVal && v <= f.maxVal) {
         *(f.dst) = v;
         EEPROMWritefloat(f.eepromAddr, v);
@@ -1410,18 +1419,18 @@ bool applyJsonSettingsPatch(
   }
   JsonVariantConst vIh = doc["ihyati"];
   if (!vIh.isNull()) {
-    Prm.ihyati = (uint8_t)constrain(vIh.as<int>(), 0, 15);
+    Prm.ihyati = (uint8_t)constrain(jInt(vIh), 0, 15);
     EEPROM.put(18, Prm.ihyati);
   }
   JsonVariantConst vDm = doc["display_mode"];
   if (!vDm.isNull()) {
-    uint8_t mode = (uint8_t)constrain(vDm.as<int>(), 0, 11);
+    uint8_t mode = (uint8_t)constrain(jInt(vDm), 0, 11);
     EEPROM.put(966, mode);
     setDisplayMode(mode);
   }
   JsonVariantConst vAm = doc["auto_mode_sec"];
   if (!vAm.isNull()) {
-    uint32_t autoSec = (uint32_t)constrain(vAm.as<long>(), 3L, 86400L);
+    uint32_t autoSec = (uint32_t)constrain(jInt(vAm, 15), 3, 86400);
     EEPROM.put(976, autoSec);
     EEPROM.write(980, 0xA6);
     setAutoModeCycleSeconds(autoSec);
@@ -1441,7 +1450,7 @@ bool applyJsonSettingsPatch(
     for (int i = 0; i < 4; i++) {
       JsonVariantConst vn = doc[kNt[i].k];
       if (!vn.isNull()) {
-        nt[i] = (uint8_t)constrain(vn.as<int>(), 0, (int)kNt[i].hi);
+        nt[i] = (uint8_t)constrain(jInt(vn), 0, (int)kNt[i].hi);
         ubahMalam = true;
       }
     }
@@ -1450,7 +1459,7 @@ bool applyJsonSettingsPatch(
   for (const auto &f : kUintFields) {
     JsonVariantConst vu = doc[f.key];
     if (!vu.isNull()) {
-      *(f.dst) = vu.as<uint8_t>();
+      *(f.dst) = (uint8_t)jInt(vu);
       EEPROM.put(f.addr, *(f.dst));
     }
   }
@@ -1461,14 +1470,12 @@ bool applyJsonSettingsPatch(
     JsonVariantConst vClr = doc[k];
     if (vClr.isNull()) return;
     MessageStyle s;
-    s.color = vClr.as<uint16_t>();
-    static const struct { const char *sfx; uint8_t defVal; } kStyMeta[5] = {
-        {"fnt", 1}, {"eff", 0}, {"spd", 50}, {"sz", 1}, {"flg", 0},
-    };
+    s.color = (uint16_t)jInt(vClr);
+    static const uint8_t kStyDef[5] = {1, 0, 50, 1, 0};
     uint8_t *dsts[5] = {&s.font, &s.effect, &s.speed, &s.size, &s.flags};
     for (uint8_t si = 0; si < 5; si++) {
-      snprintf(k, sizeof(k), "%s_%s", prefix, kStyMeta[si].sfx);
-      *(dsts[si]) = doc[k] | kStyMeta[si].defVal;
+      snprintf(k, sizeof(k), "%s_%s", prefix, kStyleSuffix[si]);
+      *(dsts[si]) = (uint8_t)jInt(doc[k], kStyDef[si]);
     }
     memset(s.res, 0, sizeof(s.res));
     EEPROM.put(addr, s);
@@ -1665,19 +1672,19 @@ bool loadJwsConfig() {
       perluSimpanLittleFs = true;
     }
   }
-  const float jLat = doc["latitude"] | NAN;
-  const float jLon = doc["longitude"] | NAN;
-  const int jIkh = doc["ihyati"] | 2;
-  const int jPw = doc["panel_width"] | PANEL_WIDTH;
-  const int jPh = doc["panel_height"] | PANEL_HEIGHT;
+  const float jLat = jFloat(doc["latitude"]);
+  const float jLon = jFloat(doc["longitude"]);
+  const int jIkh = jInt(doc["ihyati"], 2);
+  const int jPw = jInt(doc["panel_width"], PANEL_WIDTH);
+  const int jPh = jInt(doc["panel_height"], PANEL_HEIGHT);
   if (!isfinite(jLat) || !isfinite(jLon) || jIkh < 0 || jIkh > 15 ||
       (fabsf(jLat) < 0.0001f && fabsf(jLon) < 0.0001f) ||
       jPw < 16 || jPw > 128 || jPh < 8 || jPh > 128 ||
       (gActivePcbType <= 4 &&
-       ((doc["pcb_config"] | 0) != gActivePcbType ||
-        (doc["pins"]["buzz_on"] | -1) != ACTIVE_PIN.BUZZ_ON ||
-        (doc["pins"]["txd2"] | -1) != ACTIVE_PIN.TXD2 ||
-        (doc["pins"]["rxd2"] | -1) != ACTIVE_PIN.RXD2)) ||
+       (jInt(doc["pcb_config"]) != gActivePcbType ||
+        jInt(doc["pins"]["buzz_on"], -1) != ACTIVE_PIN.BUZZ_ON ||
+        jInt(doc["pins"]["txd2"], -1) != ACTIVE_PIN.TXD2 ||
+        jInt(doc["pins"]["rxd2"], -1) != ACTIVE_PIN.RXD2)) ||
       doc["tema_warna"].isNull()) {
     perluSimpanLittleFs = true;
   }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import {
   PCB_TARGET_LIST,
   PCB_TARGET_META,
@@ -25,10 +25,22 @@ import {
   filterFirmwaresByPcb,
   type FilterPcbPilihan,
 } from './FilterPcbRilis';
-import { PanelAkses } from './admin/PanelAkses';
-import { PanelArmada } from './admin/PanelArmada';
-import { PanelDomain } from './admin/PanelDomain';
-import { PanelHarga } from './admin/PanelHarga';
+
+// Muat modul admin sekunder secara malas agar ukuran awal Admin Studio lebih kecil
+const PanelAkses = lazy(() =>
+  import('./admin/PanelAkses').then((m) => ({ default: m.PanelAkses })),
+);
+const PanelArmada = lazy(() =>
+  import('./admin/PanelArmada').then((m) => ({ default: m.PanelArmada })),
+);
+const PanelDomain = lazy(() =>
+  import('./admin/PanelDomain').then((m) => ({ default: m.PanelDomain })),
+);
+const PanelHarga = lazy(() =>
+  import('./admin/PanelHarga').then((m) => ({ default: m.PanelHarga })),
+);
+
+type AdminSection = 'releases' | 'access' | 'pricing' | 'domain' | 'fleet';
 
 interface Props {
   manifest: PublicManifest;
@@ -95,36 +107,53 @@ export function AdminTab({
   const [nginxConfig, setNginxConfig] = useState('');
   const [devices, setDevices] = useState<SyncedDevice[]>([]);
   const [orders, setOrders] = useState<JwsOrder[]>([]);
+  const [loadingTab, setLoadingTab] = useState(false);
 
-  const loadAdminData = useCallback(async () => {
-    if (!token || user?.role !== 'SUPER_ADMIN') return;
-    try {
-      setDomainLoadErr('');
-      const [d, dev, ord, fws, usrs, lics] = await Promise.all([
-        portalApi.getDomain(token),
-        portalApi.getDevices(token),
-        portalApi.getOrders(token),
-        portalApi.getProgrammerFirmwares(token),
-        portalApi.getUsers(token),
-        portalApi.getLicenses(token),
-      ]);
-      setDomainCfg(d.domain);
-      setNginxConfig(d.nginxConfig);
-      setDevices(dev.devices);
-      setOrders(ord.orders);
-      setAllFirmwares(fws.firmwares);
-      setUsers(usrs.users);
-      setLicenses(lics.licenses);
-    } catch (err) {
-      const pesan = err instanceof Error ? err.message : 'Gagal memuat data admin';
-      setDomainLoadErr(pesan);
-      setErrToast(pesan);
-    }
-  }, [token, user]);
+  // Muat hanya API yang dibutuhkan sub-tab aktif agar Admin Studio cepat & hemat bandwidth
+  const loadSectionData = useCallback(
+    async (target: AdminSection = section) => {
+      if (!token || user?.role !== 'SUPER_ADMIN') return;
+      setLoadingTab(true);
+      try {
+        setDomainLoadErr('');
+        if (target === 'releases') {
+          const fws = await portalApi.getProgrammerFirmwares(token);
+          setAllFirmwares(fws.firmwares);
+        } else if (target === 'access') {
+          const [usrs, lics] = await Promise.all([
+            portalApi.getUsers(token),
+            portalApi.getLicenses(token),
+          ]);
+          setUsers(usrs.users);
+          setLicenses(lics.licenses);
+        } else if (target === 'domain') {
+          const d = await portalApi.getDomain(token);
+          setDomainCfg(d.domain);
+          setNginxConfig(d.nginxConfig);
+        } else if (target === 'fleet') {
+          const [dev, ord] = await Promise.all([
+            portalApi.getDevices(token),
+            portalApi.getOrders(token),
+          ]);
+          setDevices(dev.devices);
+          setOrders(ord.orders);
+        }
+      } catch (err) {
+        const pesan = err instanceof Error ? err.message : 'Gagal memuat data admin';
+        setDomainLoadErr(pesan);
+        setErrToast(pesan);
+      } finally {
+        setLoadingTab(false);
+      }
+    },
+    [token, user, section],
+  );
+
+  const loadAdminData = useCallback(() => loadSectionData(section), [loadSectionData, section]);
 
   useEffect(() => {
-    void loadAdminData();
-  }, [loadAdminData]);
+    void loadSectionData(section);
+  }, [loadSectionData, section]);
 
   if (user.role !== 'SUPER_ADMIN') {
     return (
@@ -213,7 +242,7 @@ export function AdminTab({
             className={`tab-btn ${section === 'access' ? 'active' : ''}`}
             onClick={() => pilihSection('access')}
           >
-            User &amp; Lisensi ({licenses.length})
+            User &amp; Lisensi{licenses.length > 0 ? ` (${licenses.length})` : ''}
           </button>
           <button
             type="button"
@@ -234,7 +263,7 @@ export function AdminTab({
             className={`tab-btn ${section === 'fleet' ? 'active' : ''}`}
             onClick={() => pilihSection('fleet')}
           >
-            Sync Device &amp; Order ({orders.length})
+            Sync Device &amp; Order{orders.length > 0 ? ` (${orders.length})` : ''}
           </button>
         </div>
         <button type="button" className="btn btn-danger" onClick={onLogout}>
@@ -495,63 +524,69 @@ export function AdminTab({
         </div>
       )}
 
-      {section === 'access' && (
-        <PanelAkses
-          token={token}
-          currentUserId={user?.id}
-          users={users}
-          licenses={licenses}
-          onReload={loadAdminData}
-          onToast={setToast}
-          onError={setErrToast}
-        />
-      )}
-
-      {section === 'pricing' && (
-        <PanelHarga
-          token={token}
-          initialPackages={manifest.catalog.packages}
-          initialModules={manifest.catalog.modules}
-          onRefresh={onRefresh}
-          onToast={setToast}
-          onError={setErrToast}
-        />
-      )}
-
-      {section === 'domain' &&
-        (domainCfg ? (
-          <PanelDomain
+      <Suspense fallback={<div className="card">Memuat modul admin...</div>}>
+        {section === 'access' && (
+          <PanelAkses
             token={token}
-            domainCfg={domainCfg}
-            nginxConfig={nginxConfig}
-            onUpdateDomain={(d, ng) => {
-              setDomainCfg(d);
-              if (ng !== undefined) setNginxConfig(ng);
-            }}
+            currentUserId={user?.id}
+            users={users}
+            licenses={licenses}
+            onReload={loadAdminData}
             onToast={setToast}
             onError={setErrToast}
           />
-        ) : (
-          <div className="card row between">
-            <span>{domainLoadErr || 'Memuat konfigurasi domain & Cloudflare...'}</span>
-            <button type="button" className="btn btn-primary" onClick={() => void loadAdminData()}>
-              Muat Ulang
-            </button>
-          </div>
-        ))}
+        )}
 
-      {section === 'fleet' && (
-        <PanelArmada
-          token={token}
-          manifest={manifest}
-          devices={devices}
-          orders={orders}
-          onUpdateDevices={setDevices}
-          onUpdateOrders={setOrders}
-          onToast={setToast}
-          onError={setErrToast}
-        />
-      )}
+        {section === 'pricing' && (
+          <PanelHarga
+            token={token}
+            initialPackages={manifest.catalog.packages}
+            initialModules={manifest.catalog.modules}
+            onRefresh={onRefresh}
+            onToast={setToast}
+            onError={setErrToast}
+          />
+        )}
+
+        {section === 'domain' &&
+          (domainCfg ? (
+            <PanelDomain
+              token={token}
+              domainCfg={domainCfg}
+              nginxConfig={nginxConfig}
+              onUpdateDomain={(d, ng) => {
+                setDomainCfg(d);
+                if (ng !== undefined) setNginxConfig(ng);
+              }}
+              onToast={setToast}
+              onError={setErrToast}
+            />
+          ) : (
+            <div className="card row between">
+              <span>
+                {loadingTab
+                  ? 'Memuat konfigurasi domain & Cloudflare...'
+                  : domainLoadErr || 'Konfigurasi domain belum dimuat.'}
+              </span>
+              <button type="button" className="btn btn-primary" onClick={() => void loadAdminData()}>
+                Muat Ulang
+              </button>
+            </div>
+          ))}
+
+        {section === 'fleet' && (
+          <PanelArmada
+            token={token}
+            manifest={manifest}
+            devices={devices}
+            orders={orders}
+            onUpdateDevices={setDevices}
+            onUpdateOrders={setOrders}
+            onToast={setToast}
+            onError={setErrToast}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }

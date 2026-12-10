@@ -2439,11 +2439,12 @@ void updateAudioScheduler() {
 
   // 3. Pengingat Sunnah Terbit / Dhuha (jika diaktifkan & tidak sedang DND Malam)
   if (!dndAktif && PrmAudioExt.sunnah_beep != 0) {
-    if ((PrmAudioExt.sunnah_beep & 1) && isfinite(sholatT[2]) && curMin == jamFloatKeMenit(sholatT[2])) {
-      picuBeepBuzzer(2, 120, 120);
-    }
-    if ((PrmAudioExt.sunnah_beep & 2) && isfinite(sholatT[3]) && curMin == jamFloatKeMenit(sholatT[3])) {
-      picuBeepBuzzer(2, 120, 120);
+    static const uint8_t kSunnah[2] = {2, 3};
+    for (uint8_t b = 0; b < 2; b++) {
+      if ((PrmAudioExt.sunnah_beep & (1U << b)) && isfinite(sholatT[kSunnah[b]]) &&
+          curMin == jamFloatKeMenit(sholatT[kSunnah[b]])) {
+        picuBeepBuzzer(2, 120, 120);
+      }
     }
   }
 

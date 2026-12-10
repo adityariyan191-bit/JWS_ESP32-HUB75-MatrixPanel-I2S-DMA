@@ -37,12 +37,33 @@ export function OtaUpdatesPage({ manifest, token, user, onNavigate }: OtaUpdates
   const [dlError, setDlError] = useState<string>('');
 
   const handleCopySha = async (key: string, value: string) => {
+    setDlError('');
     try {
-      await navigator.clipboard.writeText(value);
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(value);
+      } else {
+        throw new Error('Clipboard API tidak tersedia');
+      }
       setCopiedId(key);
       window.setTimeout(() => setCopiedId(''), 1800);
     } catch {
-      // Abaikan bila clipboard ditolak browser tanpa HTTPS
+      // Fallback untuk akses HTTP LAN (non-HTTPS) saat navigator.clipboard diblokir browser
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = value;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        if (!ok) throw new Error('execCommand ditolak');
+        setCopiedId(key);
+        window.setTimeout(() => setCopiedId(''), 1800);
+      } catch {
+        setDlError(`Salin manual SHA-256: ${value}`);
+      }
     }
   };
 
