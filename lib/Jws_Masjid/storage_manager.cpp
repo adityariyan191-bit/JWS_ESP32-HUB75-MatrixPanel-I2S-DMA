@@ -1218,7 +1218,11 @@ void populateJwsConfigJson(DynamicJsonDocument &doc, bool includeNetwork) {
     WifiCreds wc;
     loadWifiCreds(wc);
     doc["ssid"] = wc.apSsid;
-    doc["password"] = licenseManager.isActivated() ? wc.apPassword.c_str() : "";
+    if (licenseManager.isActivated()) {
+      doc["password"] = wc.apPassword;
+    } else {
+      doc["password"] = "";
+    }
     doc["hide_ssid"] = wc.hideSsid ? 1 : 0;
     doc["ap_custom"] = wc.apCustom ? 1 : 0;
     doc["ap_pw_custom"] = wc.apPwCustom ? 1 : 0;
