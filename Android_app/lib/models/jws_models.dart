@@ -1017,13 +1017,14 @@ class JwsPinoutConfig {
   factory JwsPinoutConfig.preset(int pcbType) {
     return switch (pcbType) {
       1 => const JwsPinoutConfig(
+          e: 13,
           buzz: 12,
           buzzOn: 1,
           buzzOff: 0,
           sda: 32,
           scl: 33,
-          rxd2: -1,
-          txd2: 1,
+          rxd2: 35,
+          txd2: 23,
           relay: -1,
         ),
       3 => const JwsPinoutConfig(

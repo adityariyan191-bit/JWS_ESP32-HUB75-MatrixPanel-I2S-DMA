@@ -45,16 +45,16 @@ static constexpr uint32_t WDT_TIMEOUT_SEC = 30;
 pin_config_t PCB_A = {
     // Pin RGB
     2, 15, 4, 16, 27, 17,
-    // Pin baris A B C D E
-    5, 18, 19, 21, -1,
+    // Pin baris A B C D E (E=13 untuk panel 1/32 scan)
+    5, 18, 19, 21, 13,
     // Pin LAT OE CLK
     26, 25, 22,
     // Pin Buzzer, logika NYALA, logika MATI
     12, HIGH, LOW,
     // Pin I2C SDA, SCL (PCB Merah: SDA=32, SCL=33)
     32, 33,
-    // Pin UART DFPlayer (ESP32 RX=-1, ESP32 TX=1 -> RX DFPlayer)
-    -1, 1,
+    // Pin UART DFPlayer (ESP32 RX=35 <- TX DFPlayer, ESP32 TX=23 -> R 1K -> RX DFPlayer)
+    35, 23,
     // Pin Relay amplifier (lewat pin BUSY DFPlayer, -1 = otomatis via audio), Switch AP/STA
     -1, MODE_SWITCH_PIN};
 

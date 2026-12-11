@@ -258,13 +258,14 @@ void main() {
       for (int pcb = 1; pcb <= 4; pcb++) {
         expect(JwsPinoutConfig.preset(pcb).validate(strictConflict: false), isNull);
       }
+      expect(JwsPinoutConfig.preset(1).e, 13);
       expect(JwsPinoutConfig.preset(1).buzz, 12);
       expect(JwsPinoutConfig.preset(1).buzzOn, 1);
       expect(JwsPinoutConfig.preset(1).buzzOff, 0);
       expect(JwsPinoutConfig.preset(1).sda, 32);
       expect(JwsPinoutConfig.preset(1).scl, 33);
-      expect(JwsPinoutConfig.preset(1).rxd2, -1);
-      expect(JwsPinoutConfig.preset(1).txd2, 1);
+      expect(JwsPinoutConfig.preset(1).rxd2, 35);
+      expect(JwsPinoutConfig.preset(1).txd2, 23);
       expect(JwsPinoutConfig.preset(1).relay, -1);
       expect(const JwsPinoutConfig(r1: 6).validate(), contains('Flash SPI'));
       expect(const JwsPinoutConfig(r1: 34).validate(), contains('input-only'));
