@@ -21,3 +21,7 @@ secrets.local.h
 !.env.example
 web_app/data/
 Android_app/build/
+
+# Aset audio MP3 lokal DFPlayer (tidak di-commit / di-push ke GitHub)
+MP3/
+*.mp3
