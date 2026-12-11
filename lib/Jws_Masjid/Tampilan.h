@@ -40,5 +40,6 @@ void setRelayManual(bool on);
 bool isJumatQoriActiveNow();
 void resetJumatManualStop();
 void resetAudioSchedulerTriggers();
+void putarAudioIqomahSholat(int8_t sholatNow);
 
  

@@ -2,11 +2,11 @@
 #include <Arduino.h>
 
 #ifndef FIRMWARE_VERSION
-#define FIRMWARE_VERSION "v1.7.54"
+#define FIRMWARE_VERSION "v1.7.55"
 #endif
 
 #ifndef FIRMWARE_VERSION_CODE
-#define FIRMWARE_VERSION_CODE 224
+#define FIRMWARE_VERSION_CODE 225
 #endif
 
 // PCB bawaan firmware sementara: 1 = PCB Merah (PCB_A: E=13, BUZZ=12, SDA=32, SCL=33, RXD2=35, TXD2=23, Relay=BUSY DFPlayer)

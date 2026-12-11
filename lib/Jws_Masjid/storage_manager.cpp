@@ -229,6 +229,15 @@ bool saveHardwareConfig(uint8_t pcb, const pin_config_t &pins, bool setAsDefault
   return ok;
 }
 
+static bool muatDocConfigLittleFs(JsonDocument &doc) {
+  if (!gLittleFsMounted || !LittleFS.exists(JWS_CONFIG_PATH)) return false;
+  File f = LittleFS.open(JWS_CONFIG_PATH, FILE_READ);
+  if (!f) return false;
+  String raw = f.readString();
+  f.close();
+  return jwsParseJson(doc, raw.c_str()) == DeserializationError::Ok;
+}
+
 void loadHardwareConfig(uint8_t &pcbOut, pin_config_t &pinsOut) {
   Preferences prefs;
   if (prefs.begin(kHwNs, true)) {
@@ -268,26 +277,21 @@ void loadHardwareConfig(uint8_t &pcbOut, pin_config_t &pinsOut) {
   // Boot pabrik pertama kali: pakai /jws_config.json hanya bila pinout eksplisit atau EEPROM pernah diset
   uint8_t legacyPcb = EEPROMReadint(950);
   if (gLittleFsMounted && LittleFS.exists(JWS_CONFIG_PATH)) {
-    File f = LittleFS.open(JWS_CONFIG_PATH, FILE_READ);
-    if (f) {
-      String raw = f.readString();
-      f.close();
-      DynamicJsonDocument doc(8192);
-      if (jwsParseJson(doc, raw.c_str()) == DeserializationError::Ok) {
-        bool punyaPinEksplisit = !doc["pins"].isNull();
-        int jsonPcb = doc["pcb_config"].isNull() ? 0 : doc["pcb_config"].as<int>();
-        // Preset 1..4 pasca hapus NVS/EEPROM wajib mengikuti DEFAULT_PCB firmware terbaru (kecuali pin kustom 5)
-        bool adaSettingEksplisit =
-            (jsonPcb == 5 && punyaPinEksplisit) || (legacyPcb >= 1 && legacyPcb <= 5);
-        if (adaSettingEksplisit) {
-          bool ignored = false;
-          String err;
-          applyJsonSettingsPatch(doc.as<JsonVariantConst>(), true, false, ignored, &err);
-          pcbOut = gActivePcbType;
-          pinsOut = ACTIVE_PIN;
-          saveHardwareConfig(pcbOut, pinsOut, false);
-          return;
-        }
+    DynamicJsonDocument doc(8192);
+    if (muatDocConfigLittleFs(doc)) {
+      bool punyaPinEksplisit = !doc["pins"].isNull();
+      int jsonPcb = doc["pcb_config"].isNull() ? 0 : doc["pcb_config"].as<int>();
+      // Preset 1..4 pasca hapus NVS/EEPROM wajib mengikuti DEFAULT_PCB firmware terbaru (kecuali pin kustom 5)
+      bool adaSettingEksplisit =
+          (jsonPcb == 5 && punyaPinEksplisit) || (legacyPcb >= 1 && legacyPcb <= 5);
+      if (adaSettingEksplisit) {
+        bool ignored = false;
+        String err;
+        applyJsonSettingsPatch(doc.as<JsonVariantConst>(), true, false, ignored, &err);
+        pcbOut = gActivePcbType;
+        pinsOut = ACTIVE_PIN;
+        saveHardwareConfig(pcbOut, pinsOut, false);
+        return;
       }
     }
   }
@@ -1723,20 +1727,8 @@ bool loadJwsConfig() {
     return saveJwsConfigToLittleFs();
   }
 
-  File f = LittleFS.open(JWS_CONFIG_PATH, FILE_READ);
-  if (!f) {
-    loadDefaultConfig();
-    return false;
-  }
-
   DynamicJsonDocument doc(8192);
-  String raw = f.readString();
-  f.close();
-  DeserializationError err = jwsParseJson(doc, raw.c_str());
-  if (err) {
-#if CORE_DEBUG_LEVEL > 0
-    Serial.printf("LittleFS JSON parse failed: %s\n", err.c_str());
-#endif
+  if (!muatDocConfigLittleFs(doc)) {
     loadDefaultConfig();
     return false;
   }
