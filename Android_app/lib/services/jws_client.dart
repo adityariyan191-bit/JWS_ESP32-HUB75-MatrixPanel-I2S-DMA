@@ -253,11 +253,12 @@ class JwsClient {
     await _postJson('/api/audio', audio.toJson(), timeoutMs: 5000);
   }
 
-  Future<void> playTrackHttp(int track, {int vol = 0, bool loop = false, int? eq}) async {
+  Future<void> playTrackHttp(int track, {int folder = 0, int vol = 0, bool loop = false, int? eq}) async {
     await _postJson(
       '/api/play',
       {
-        'track': track.clamp(1, 99),
+        if (folder > 0) 'folder': folder.clamp(0, 99),
+        'track': track.clamp(1, 255),
         if (vol > 0) 'vol': vol.clamp(0, 30),
         if (loop) 'loop': 1,
         if (eq != null) 'eq': eq.clamp(0, 5),

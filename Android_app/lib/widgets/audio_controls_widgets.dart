@@ -2,6 +2,142 @@ import 'package:flutter/material.dart';
 
 import '../models/jws_models.dart';
 import '../theme/app_theme.dart';
+import '../utils/katalog_mp3_jws.dart';
+
+/// Pemilih pasangan Folder SD (`00..13+`) dan Track MP3 (`001..255`) sesuai struktur `MP3 JWS`.
+class PemilihFolderTrackAudio extends StatelessWidget {
+  final int folder;
+  final int track;
+  final ValueChanged<int> onFolderChanged;
+  final ValueChanged<int> onTrackChanged;
+  final String folderLabel;
+  final String trackLabel;
+  final String? zeroTrackLabel;
+  final bool enabled;
+  final bool compact;
+  final VoidCallback? onTestPlay;
+  final String testPlayLabel;
+
+  const PemilihFolderTrackAudio({
+    super.key,
+    required this.folder,
+    required this.track,
+    required this.onFolderChanged,
+    required this.onTrackChanged,
+    this.folderLabel = 'Folder SD',
+    this.trackLabel = 'Track MP3',
+    this.zeroTrackLabel,
+    this.enabled = true,
+    this.compact = false,
+    this.onTestPlay,
+    this.testPlayLabel = 'Uji',
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final safeFolder = folder.clamp(0, 99);
+    final allowZero = zeroTrackLabel != null;
+    final maxTrk = batasTrackFolder(safeFolder, currentTrack: allowZero && track == 0 ? 1 : track);
+    final safeTrack = allowZero ? track.clamp(0, maxTrk) : track.clamp(1, maxTrk);
+
+    final folderItems = <DropdownMenuItem<int>>[
+      for (final f in daftarFolderMp3Jws)
+        DropdownMenuItem(
+          value: f.kode,
+          child: Text(f.labelPilihan, overflow: TextOverflow.ellipsis),
+        ),
+      if (!daftarFolderMp3Jws.any((f) => f.kode == safeFolder))
+        DropdownMenuItem(
+          value: safeFolder,
+          child: Text(infoFolderMp3(safeFolder).labelPilihan, overflow: TextOverflow.ellipsis),
+        ),
+    ];
+
+    final trackItems = <DropdownMenuItem<int>>[
+      if (allowZero)
+        DropdownMenuItem(
+          value: 0,
+          child: Text(zeroTrackLabel!, overflow: TextOverflow.ellipsis),
+        ),
+      for (var i = 1; i <= maxTrk; i++)
+        DropdownMenuItem(
+          value: i,
+          child: Text(labelTrackDiFolder(safeFolder, i), overflow: TextOverflow.ellipsis),
+        ),
+    ];
+
+    final folderField = DropdownButtonFormField<int>(
+      key: ValueKey('fld_${folderLabel}_$safeFolder'),
+      initialValue: safeFolder,
+      isExpanded: true,
+      decoration: InputDecoration(labelText: folderLabel, isDense: true),
+      items: folderItems,
+      onChanged: enabled
+          ? (nextFld) {
+              if (nextFld == null) return;
+              onFolderChanged(nextFld);
+              final batasBaru = batasTrackFolder(nextFld);
+              if (safeTrack > batasBaru) {
+                onTrackChanged(1);
+              }
+            }
+          : null,
+    );
+
+    final trackField = DropdownButtonFormField<int>(
+      key: ValueKey('trk_${trackLabel}_${safeFolder}_$safeTrack'),
+      initialValue: safeTrack,
+      isExpanded: true,
+      decoration: InputDecoration(labelText: trackLabel, isDense: true),
+      items: trackItems,
+      onChanged: enabled
+          ? (nextTrk) {
+              if (nextTrk != null) onTrackChanged(nextTrk);
+            }
+          : null,
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final sempit = constraints.maxWidth < 430;
+        final barisInput = sempit
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  folderField,
+                  SizedBox(height: compact ? 6 : 8),
+                  trackField,
+                ],
+              )
+            : Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(flex: 5, child: folderField),
+                  const SizedBox(width: 8),
+                  Expanded(flex: 6, child: trackField),
+                ],
+              );
+
+        if (onTestPlay == null) return barisInput;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            barisInput,
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerRight,
+              child: OutlinedButton.icon(
+                onPressed: enabled ? onTestPlay : null,
+                icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                label: Text(testPlayLabel),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
 
 /// Pemilih volume per modul audio (`0` = ikut master/normal, `1..30` = volume khusus) dengan pratinjau real-time.
 class SelectorVolumeAudio extends StatelessWidget {

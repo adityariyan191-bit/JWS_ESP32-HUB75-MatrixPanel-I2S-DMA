@@ -28,11 +28,13 @@ void audioSetEq(uint8_t eq);
 void audioControlLive(uint8_t cmd, uint8_t param = 0);
 bool isAudioPaused();
 bool isAudioLooping();
-void audioMulaiTrack(uint8_t trk, uint8_t modeSumber, uint32_t durLimitMs = 0, uint8_t volMod = 0, bool loopOne = false);
+static inline uint16_t packAudioSlot(uint8_t fld, uint8_t trk) { return ((uint16_t)fld << 8) | trk; }
+void audioMulaiTrack(uint16_t slot, uint8_t modeSumber, uint32_t durLimitMs = 0, uint8_t volMod = 0, bool loopOne = false);
 void audioHentikan(bool userStop = false);
 void updateAudioScheduler();
 uint8_t getAudioStatusMode();
 uint8_t getAudioActiveTrack();
+uint8_t getAudioActiveFolder();
 bool isRelayOn();
 void setRelayManual(bool on);
 bool isJumatQoriActiveNow();

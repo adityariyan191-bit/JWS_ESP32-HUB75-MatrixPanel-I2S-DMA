@@ -71,8 +71,8 @@ void SerialWifi() {
         audioSetEq(tokU8(1, 0, 5));
     } else if (strcmp(action, "YMP") == 0 && tokenCount >= 2) {
         solved = true;
-        audioMulaiTrack(tokU8(1, 1, 99), AUDIO_MANUAL, 0,
-                        (tokenCount >= 3) ? tokU8(2, 0, 30) : 0,
+        audioMulaiTrack(packAudioSlot((tokenCount >= 5) ? tokU8(4, 0, 99) : 0, tokU8(1, 1, 255)),
+                        AUDIO_MANUAL, 0, (tokenCount >= 3) ? tokU8(2, 0, 30) : 0,
                         (tokenCount >= 4) && (tokInt(tok[3]) != 0));
         perluSimpanPermanen = false;
     } else if (strcmp(action, "YPA") == 0 && tokenCount >= 2) {
@@ -92,14 +92,18 @@ void SerialWifi() {
     } else if (strcmp(action, "YJQ") == 0 && tokenCount >= 11) {
         solved = true;
         static const struct { uint8_t AudioExtConfig::*ptr; uint8_t lo; uint8_t hi; } kYjq[10] = {
-            {&AudioExtConfig::jf_mode, 0, 2},     {&AudioExtConfig::jf_trk, 1, 99},
-            {&AudioExtConfig::jf_trk_end, 0, 99}, {&AudioExtConfig::jf_lead, 1, 120},
+            {&AudioExtConfig::jf_mode, 0, 2},     {&AudioExtConfig::jf_trk, 1, 255},
+            {&AudioExtConfig::jf_trk_end, 0, 255},{&AudioExtConfig::jf_lead, 1, 120},
             {&AudioExtConfig::jf_fix_h, 0, 23},   {&AudioExtConfig::jf_fix_m, 0, 59},
             {&AudioExtConfig::jf_stop_h, 0, 23},  {&AudioExtConfig::jf_stop_m, 0, 59},
             {&AudioExtConfig::jf_fix_adhan, 0, 1},{&AudioExtConfig::jf_loop, 0, 1},
         };
         for (int k = 0; k < 10; k++) PrmAudioExt.*(kYjq[k].ptr) = tokU8(k + 1, kYjq[k].lo, kYjq[k].hi);
         if (tokenCount >= 12) PrmAudio.jf_vol = tokU8(11, 0, 30);
+        if (tokenCount >= 13) {
+          PrmAudioFld.jf_fld = tokU8(12, 0, 99);
+          saveAudioFoldersToEeprom(false);
+        }
         saveAudioExtToEeprom(false);
         resetJumatManualStop();
     } else if (strcmp(action, "YTW") == 0) {
@@ -188,7 +192,7 @@ void OpenCon() {
       setDisplayMode(mode);
       saveJwsConfigToLittleFs();
     } else if (c1 == 'M' && c2 == 'P') {
-      audioMulaiTrack((uint8_t)constrain((int)strtol(arg, nullptr, 10), 1, 99), AUDIO_MANUAL);
+      audioMulaiTrack((uint8_t)constrain((int)strtol(arg, nullptr, 10), 1, 255), AUDIO_MANUAL);
     } else if (c1 == 'M' && c2 == 'S') {
       audioHentikan(true);
     } else if (c1 == 'R' && c2 == 'L') {

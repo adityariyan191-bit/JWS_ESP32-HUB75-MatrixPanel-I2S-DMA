@@ -14,6 +14,7 @@ import 'package:jws_al_barokah/services/platform_bridge.dart';
 import 'package:jws_al_barokah/state/auth_controller.dart';
 import 'package:jws_al_barokah/state/jws_controller.dart';
 import 'package:jws_al_barokah/theme/app_theme.dart';
+import 'package:jws_al_barokah/utils/katalog_mp3_jws.dart';
 import 'package:jws_al_barokah/utils/prayer_calculator.dart';
 import 'package:jws_al_barokah/pages/aktivasi_page.dart';
 import 'package:jws_al_barokah/pages/alarm_page.dart';
@@ -2650,7 +2651,7 @@ void _registerExtraPanelLicenseTests() {
     expect(find.text('Tes Relay'), findsOneWidget);
     await tester.tap(find.text('Putar'));
     await tester.pumpAndSettle();
-    expect(cmds, contains('YMP1'));
+    expect(cmds, contains('YMP|1|0|0|10'));
     expect(jws.deviceInfo.relayOn, isTrue);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -2844,6 +2845,93 @@ void _registerExtraPanelLicenseTests() {
     expect(find.text('Lama Tampilan Adzan'), findsOneWidget);
     expect(find.text('Alarm Buzzer Saat Adzan'), findsOneWidget);
     expect(find.text('Lama Alarm Buzzer Adzan'), findsOneWidget);
+  });
+
+  test('Katalog folder MP3 JWS, serialisasi folder+track & protokol YMP/YJQ sinkron', () {
+    expect(batasTrackFolder(1), 114);
+    expect(batasTrackFolder(6), 114);
+    expect(batasTrackFolder(7), 30);
+    expect(batasTrackFolder(8), 30);
+    expect(batasTrackFolder(9), 20);
+    expect(batasTrackFolder(10), 7);
+    expect(batasTrackFolder(11), 6);
+    expect(batasTrackFolder(12), 33);
+    expect(batasTrackFolder(13), 25);
+
+    expect(labelTrackDiFolder(1, 114), '114 - Surat An-Nas');
+    expect(labelTrackDiFolder(9, 1), '001 - Tarhim');
+    expect(labelTrackDiFolder(10, 3), '003 - Adzan Masjid Al-Haram');
+    expect(labelTrackDiFolder(11, 4), '004 - IMSAK 1');
+    expect(labelTrackDiFolder(12, 3), '003 - Sholawat Badar');
+    expect(labelTrackDiFolder(13, 25), '025 - Jam 11 Malam (Tilawatil Quran Muamar ZA)');
+    expect(labelFolderDanTrack(10, 3), 'F10#003 • Adzan Masjid Al-Haram');
+
+    const alarmFolder = JwsCustomAlarm(
+      name: 'Alarm Jam 4',
+      hour: 4,
+      minute: 0,
+      folder: 13,
+      track: 5,
+      enabled: true,
+    );
+    final wireFld = alarmFolder.toWireString();
+    expect(wireFld, 'Alarm Jam 4|4|0|5|1|127|0|0|13');
+    final decodedFld = JwsCustomAlarm.fromWireString(wireFld);
+    expect(decodedFld.folder, 13);
+    expect(decodedFld.track, 5);
+    expect(decodedFld.trackLabel, 'F13#005 • Jam 4 Pagi');
+
+    final prayers = List<PrayerAudioConfig>.from(JwsAudioSettings.defaults().prayers);
+    prayers[0] = prayers[0].copyWith(qFld: 1, qTrk: 114, tFld: 9, tTrk: 2, aFld: 10, aTrk: 1);
+    final audioFld = JwsAudioSettings.defaults().copyWith(
+      prayers: prayers,
+      jfFld: 8,
+      jfTrk: 30,
+      sahurFld: 11,
+      sahurTrk: 2,
+      imsakFld: 11,
+      imsakTrk: 5,
+      imsakPreFld: 11,
+      imsakPreTrk: 4,
+      alarms: [alarmFolder],
+    );
+    final rt = JwsAudioSettings.fromJson(audioFld.toJson());
+    expect(rt.prayers.first.qFld, 1);
+    expect(rt.prayers.first.qTrk, 114);
+    expect(rt.prayers.first.tFld, 9);
+    expect(rt.prayers.first.tTrk, 2);
+    expect(rt.prayers.first.aFld, 10);
+    expect(rt.prayers.first.aTrk, 1);
+    expect(rt.jfFld, 8);
+    expect(rt.jfTrk, 30);
+    expect(rt.sahurFld, 11);
+    expect(rt.sahurTrk, 2);
+    expect(rt.imsakFld, 11);
+    expect(rt.imsakTrk, 5);
+    expect(rt.imsakPreFld, 11);
+    expect(rt.imsakPreTrk, 4);
+    expect(rt.alarms.first.folder, 13);
+    expect(rt.alarms.first.track, 5);
+
+    expect(JwsProtocol.playTrack(3, folder: 10, vol: 22), 'YMP|3|22|0|10');
+    expect(JwsProtocol.playTrack(114, folder: 1), 'YMP|114|0|0|1');
+    expect(
+      JwsProtocol.setJumatQoriSchedule(
+        mode: 1,
+        trackStart: 1,
+        trackEnd: 30,
+        leadMinutes: 60,
+        fixedHour: 11,
+        fixedMinute: 50,
+        stopHour: 11,
+        stopMinute: 50,
+        fixedAdhan: true,
+        loopPlayback: true,
+        jfVol: 20,
+        jfFolder: 8,
+      ),
+      'YJQ|1|1|30|60|11|50|11|50|1|1|20|8',
+    );
   });
 
   testWidgets('Volume per modul, EQ real-time & kendali live bebas overflow di 360px', (tester) async {

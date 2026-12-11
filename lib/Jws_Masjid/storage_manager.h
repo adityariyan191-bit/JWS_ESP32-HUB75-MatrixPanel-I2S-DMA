@@ -40,9 +40,11 @@ bool validasiPinoutJws(const pin_config_t &pins, bool ketatBentrok, String &alas
 void loadHardwareConfig(uint8_t &pcbOut, pin_config_t &pinsOut);
 bool saveHardwareConfig(uint8_t pcb, const pin_config_t &pins, bool setAsDefault);
 
-void setDefaultAudioExt();
+void setDefaultAudioConfigFull(bool denganPresetFolder = false);
 void loadAudioExtFromEeprom();
 void saveAudioExtToEeprom(bool commitNow = true);
+void loadAudioFoldersFromEeprom();
+void saveAudioFoldersToEeprom(bool commitNow = true);
 extern CustomAlarmItem gCustomAlarms[MAX_CUSTOM_ALARMS];
 extern uint8_t gCustomAlarmCount;
 void loadCustomAlarms();

@@ -363,26 +363,14 @@ void loadSystemConfig() {
   // Muat Konfigurasi Audio dari EEPROM 1100
   EEPROM.get(1100, PrmAudio);
   if (PrmAudio.vol > 30) { // Belum diinisialisasi atau nilai di luar batas
-    memset(&PrmAudio, 0, sizeof(PrmAudio));
-    for (int i = 0; i < 5; i++) {
-      PrmAudio.prayers[i].q_trk = 1;
-      PrmAudio.prayers[i].q_en = 0;
-      PrmAudio.prayers[i].t_trk = 2;
-      PrmAudio.prayers[i].t_en = 0;
-      PrmAudio.prayers[i].a_trk = 3;
-      PrmAudio.prayers[i].a_en = 1;
-      PrmAudio.prayers[i].i_trk = 4;
-      PrmAudio.prayers[i].i_en = 1;
-    }
-    PrmAudio.al_trk = 1;
-    PrmAudio.sc_trk = 1;
-    PrmAudio.vol = 20;
-    PrmAudio.adzan_dur = 3;
-    PrmAudio.adzan_beep = 20;
+    setDefaultAudioConfigFull(true);
     EEPROM.put(1100, PrmAudio);
-    EEPROM.commit();
+    saveAudioExtToEeprom(true);
+    saveAudioFoldersToEeprom(true);
+  } else {
+    loadAudioFoldersFromEeprom();
+    loadAudioExtFromEeprom();
   }
-  loadAudioExtFromEeprom();
   loadCustomAlarms();
 }
 

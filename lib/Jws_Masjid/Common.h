@@ -186,6 +186,18 @@ struct TemaWarnaPanel {
 };
 #pragma pack(pop)
 
+// Pemetaan folder DFPlayer (/01../99, 0=Mode Root/Datar warisan) disimpan di EEPROM 1030..1062
+struct AudioFolderConfig {
+  uint8_t magic;                      // 0xA8
+  uint8_t prayers_fld[5][4];          // Indeks [waktu 0..4][fase 0:q, 1:t, 2:a, 3:i]
+  uint8_t imsak_fld;                  // Folder audio Tiba Imsak
+  uint8_t sahur_fld;                  // Folder audio Murotal Sahur
+  uint8_t imsak_pre_fld;              // Folder audio Pra-Imsak
+  uint8_t jf_fld;                     // Folder audio Qori Jum'at
+  uint8_t alarm_fld[MAX_CUSTOM_ALARMS]; // Folder 8 kartu alarm kustom
+};
+
 extern AudioConfig PrmAudio;
 extern AudioExtConfig PrmAudioExt;
+extern AudioFolderConfig PrmAudioFld;
 extern TemaWarnaPanel gTemaWarna;

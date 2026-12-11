@@ -324,7 +324,7 @@ void handleGetInfo() {
         "\"panel_count\":%u,\"panel_scan\":%u,\"panel_driver\":%u,\"panel_chain\":%u,"
         "\"panel_dma_fallback\":%s,\"cloud_url\":\"%s\",\"auto_ota\":%d,\"sta_connected\":%s,"
         "\"night_en\":%d,\"night_sh\":%u,\"night_sm\":%u,\"night_eh\":%u,\"night_em\":%u,"
-        "\"night_active\":%d,\"auto_mode_sec\":%lu,\"audio_state\":%d,\"audio_trk\":%d,"
+        "\"night_active\":%d,\"auto_mode_sec\":%lu,\"audio_state\":%d,\"audio_fld\":%d,\"audio_trk\":%d,"
         "\"audio_vol\":%d,\"audio_eq\":%d,\"audio_paused\":%d,\"audio_loop\":%d,"
         "\"relay_on\":%d,\"jf_active\":%d,\"h_str\":\"%s\",\"j_str\":\"%s\",\"prayers\":[",
         cfg_panel_width, cfg_panel_height, cfg_panel_cols, cfg_panel_rows, cfg_panel_count,
@@ -333,7 +333,7 @@ void handleGetInfo() {
         (WiFi.status() == WL_CONNECTED) ? "true" : "false", nEn ? 1 : 0,
         (unsigned)nSh, (unsigned)nSm, (unsigned)nEh, (unsigned)nEm,
         isNightDimEfektifAktif() ? 1 : 0, (unsigned long)getAutoModeCycleSeconds(),
-        (int)getAudioStatusMode(), (int)getAudioActiveTrack(),
+        (int)getAudioStatusMode(), (int)getAudioActiveFolder(), (int)getAudioActiveTrack(),
         (int)PrmAudio.vol, (int)(PrmAudio.eq <= 5 ? PrmAudio.eq : 0),
         isAudioPaused() ? 1 : 0, isAudioLooping() ? 1 : 0,
         isRelayOn() ? 1 : 0, isJumatQoriActiveNow() ? 1 : 0, sHijri, sJawa);
@@ -458,6 +458,7 @@ void handlePostAudio() {
 
   EEPROM.put(1100, PrmAudio);
   saveAudioExtToEeprom(false);
+  saveAudioFoldersToEeprom(false);
   EEPROM.commit();
   saveCustomAlarms();
   resetAudioSchedulerTriggers();
@@ -490,8 +491,10 @@ void handleManualPlay() {
   }
   const int eqVal = doc["eq"] | -1;
   if (eqVal >= 0) audioSetEq((uint8_t)constrain(eqVal, 0, 5));
-  audioMulaiTrack((uint8_t)constrain(doc["track"] | 1, 1, 99), AUDIO_MANUAL, 0,
-                  (uint8_t)constrain(doc["vol"] | 0, 0, 30), (doc["loop"] | 0) != 0);
+  audioMulaiTrack(packAudioSlot((uint8_t)constrain(doc["folder"] | 0, 0, 99),
+                                (uint8_t)constrain(doc["track"] | 1, 1, 255)),
+                  AUDIO_MANUAL, 0, (uint8_t)constrain(doc["vol"] | 0, 0, 30),
+                  (doc["loop"] | 0) != 0);
   kirimJsonStr(200, "{\"status\":\"playing\"}");
 }
 

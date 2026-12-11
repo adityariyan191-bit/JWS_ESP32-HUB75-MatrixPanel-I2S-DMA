@@ -352,12 +352,12 @@ struct ExtAudioField {
 static const ExtAudioField kExtAudioFields[27] = {
     {"imsak_off", &AudioExtConfig::imsak_off, 5, 30},
     {"imsak_en", &AudioExtConfig::imsak_en, 0, 1},
-    {"imsak_trk", &AudioExtConfig::imsak_trk, 1, 99},
+    {"imsak_trk", &AudioExtConfig::imsak_trk, 1, 255},
     {"imsak_lead", &AudioExtConfig::imsak_lead, 0, 60},
     {"imsak_beep", &AudioExtConfig::imsak_beep, 0, 1},
     {"jf_mode", &AudioExtConfig::jf_mode, 0, 2},
-    {"jf_trk", &AudioExtConfig::jf_trk, 1, 99},
-    {"jf_trk_end", &AudioExtConfig::jf_trk_end, 0, 99},
+    {"jf_trk", &AudioExtConfig::jf_trk, 1, 255},
+    {"jf_trk_end", &AudioExtConfig::jf_trk_end, 0, 255},
     {"jf_lead", &AudioExtConfig::jf_lead, 1, 120},
     {"jf_fix_h", &AudioExtConfig::jf_fix_h, 0, 23},
     {"jf_fix_m", &AudioExtConfig::jf_fix_m, 0, 59},
@@ -371,40 +371,15 @@ static const ExtAudioField kExtAudioFields[27] = {
     {"i_beep", &AudioExtConfig::i_beep, 0, 1},
     {"sunnah_beep", &AudioExtConfig::sunnah_beep, 0, 3},
     {"sahur_en", &AudioExtConfig::sahur_en, 0, 1},
-    {"sahur_trk", &AudioExtConfig::sahur_trk, 1, 99},
+    {"sahur_trk", &AudioExtConfig::sahur_trk, 1, 255},
     {"imsak_disp_sec", &AudioExtConfig::imsak_disp_sec, 15, 240},
     {"sahur_flags", &AudioExtConfig::sahur_flags, 0, 7},
     {"imsak_pre_min", &AudioExtConfig::imsak_pre_min, 0, 15},
-    {"imsak_pre_trk", &AudioExtConfig::imsak_pre_trk, 0, 99},
+    {"imsak_pre_trk", &AudioExtConfig::imsak_pre_trk, 0, 255},
     {"audio_flags", &AudioExtConfig::audio_flags, 0, 7},
 };
 
-void setDefaultAudioExt() {
-  memset(&PrmAudioExt, 0, sizeof(PrmAudioExt));
-  PrmAudioExt.ver = 1;
-  for (uint8_t i = 0; i < 5; i++) {
-    PrmAudioExt.q_lead[i] = 15;
-    PrmAudioExt.t_lead[i] = 5;
-  }
-  PrmAudioExt.imsak_off = 10;
-  PrmAudioExt.imsak_trk = 5;
-  PrmAudioExt.imsak_beep = 1;
-  PrmAudioExt.sahur_trk = 1;
-  PrmAudioExt.imsak_disp_sec = 60;
-  PrmAudioExt.sahur_flags = 2; // Biarkan audio sahur selesai alami bila imsak_en mati
-  PrmAudioExt.jf_mode = 1;
-  PrmAudioExt.jf_trk = 1;
-  PrmAudioExt.jf_lead = 60;
-  PrmAudioExt.jf_fix_h = 11;
-  PrmAudioExt.jf_fix_m = 50;
-  PrmAudioExt.jf_stop_h = 11;
-  PrmAudioExt.jf_stop_m = 50;
-  PrmAudioExt.jf_fix_adhan = 1;
-  PrmAudioExt.jf_loop = 1;
-  PrmAudioExt.warmup_ds = 15;
-  PrmAudioExt.a_beep = 1;
-  PrmAudioExt.i_beep = 1;
-}
+static void resetExtHanya();
 
 static void normalisasiExtSahur() {
   if (PrmAudio.adzan_dur < 1 || PrmAudio.adzan_dur > 15) PrmAudio.adzan_dur = 3;
@@ -422,7 +397,7 @@ static void normalisasiExtSahur() {
     if (*vp > 30) *vp = 0;
   }
   if (PrmAudioExt.audio_flags > 7) PrmAudioExt.audio_flags = 0;
-  if (PrmAudioExt.sahur_trk == 0 || PrmAudioExt.sahur_trk > 99) {
+  if (PrmAudioExt.sahur_trk == 0) {
     PrmAudioExt.sahur_trk = (PrmAudioExt.imsak_trk > 0) ? PrmAudioExt.imsak_trk : 1;
     if (PrmAudioExt.imsak_lead > 0) PrmAudioExt.sahur_en = 1;
   }
@@ -430,14 +405,13 @@ static void normalisasiExtSahur() {
     PrmAudioExt.imsak_disp_sec = 60;
   }
   if (PrmAudioExt.imsak_pre_min > 15) PrmAudioExt.imsak_pre_min = 0;
-  if (PrmAudioExt.imsak_pre_trk > 99) PrmAudioExt.imsak_pre_trk = 0;
 }
 
 static void sanitasiAlarmItem(CustomAlarmItem &dst) {
   dst.name[sizeof(dst.name) - 1] = '\0';
   if (dst.h > 23) dst.h = 0;
   if (dst.m > 59) dst.m = 0;
-  if (dst.trk == 0 || dst.trk > 99) dst.trk = 1;
+  if (dst.trk == 0) dst.trk = 1;
   dst.en = (dst.en != 0) ? 1 : 0;
   dst.days &= 0x7F;
   if (dst.days == 0) dst.days = 0x7F;
@@ -507,6 +481,83 @@ static void sinkronAlarmNvs(bool simpan) {
 void saveCustomAlarms() { sinkronAlarmNvs(true); }
 void loadCustomAlarms() { sinkronAlarmNvs(false); }
 
+AudioFolderConfig PrmAudioFld;
+
+static void initExtFields(bool preset) {
+  memset(&PrmAudioExt, 0, sizeof(PrmAudioExt));
+  PrmAudioExt.ver = 1;
+  for (uint8_t i = 0; i < 5; i++) {
+    PrmAudioExt.q_lead[i] = 15;
+    PrmAudioExt.t_lead[i] = 5;
+  }
+  PrmAudioExt.imsak_off = 10;
+  PrmAudioExt.imsak_trk = preset ? 4 : 5;
+  PrmAudioExt.imsak_beep = 1;
+  PrmAudioExt.sahur_trk = 1;
+  PrmAudioExt.imsak_disp_sec = 60;
+  PrmAudioExt.sahur_flags = 2;
+  PrmAudioExt.jf_mode = 1;
+  PrmAudioExt.jf_trk = 1;
+  PrmAudioExt.jf_lead = 60;
+  PrmAudioExt.jf_fix_h = 11;
+  PrmAudioExt.jf_fix_m = 50;
+  PrmAudioExt.jf_stop_h = 11;
+  PrmAudioExt.jf_stop_m = 50;
+  PrmAudioExt.jf_fix_adhan = 1;
+  PrmAudioExt.jf_loop = 1;
+  PrmAudioExt.warmup_ds = 15;
+  PrmAudioExt.a_beep = 1;
+  PrmAudioExt.i_beep = 1;
+}
+
+void setDefaultAudioConfigFull(bool denganPresetFolder) {
+  memset(&PrmAudio, 0, sizeof(PrmAudio));
+  memset(&PrmAudioFld, 0, sizeof(PrmAudioFld));
+  PrmAudioFld.magic = 0xA8;
+  for (uint8_t i = 0; i < 5; i++) {
+    PrmAudio.prayers[i].q_trk = 1;
+    PrmAudio.prayers[i].t_trk = (i == 0) ? 2 : 1;
+    PrmAudio.prayers[i].a_trk = (i == 0) ? 1 : 3;
+    PrmAudio.prayers[i].a_en = 1;
+    PrmAudio.prayers[i].i_trk = 4;
+    PrmAudio.prayers[i].i_en = 1;
+    if (denganPresetFolder) {
+      PrmAudioFld.prayers_fld[i][0] = 1;
+      PrmAudioFld.prayers_fld[i][1] = 9;
+      PrmAudioFld.prayers_fld[i][2] = 10;
+    }
+  }
+  PrmAudio.al_trk = 1;
+  PrmAudio.sc_trk = 1;
+  PrmAudio.vol = 20;
+  PrmAudio.adzan_dur = 3;
+  PrmAudio.adzan_beep = 20;
+  initExtFields(denganPresetFolder);
+  if (denganPresetFolder) {
+    PrmAudioFld.jf_fld = 8;
+    PrmAudioFld.sahur_fld = 11;
+    PrmAudioFld.imsak_fld = 11;
+    PrmAudioFld.imsak_pre_fld = 11;
+    PrmAudioFld.alarm_fld[0] = 9;
+    PrmAudioFld.alarm_fld[1] = 12;
+  }
+}
+
+void saveAudioFoldersToEeprom(bool commitNow) {
+  PrmAudioFld.magic = 0xA8;
+  EEPROM.put(1030, PrmAudioFld);
+  if (commitNow) EEPROM.commit();
+}
+
+void loadAudioFoldersFromEeprom() {
+  if (EEPROM.read(1030) == 0xA8) {
+    EEPROM.get(1030, PrmAudioFld);
+    if (PrmAudioFld.magic == 0xA8) return;
+  }
+  memset(&PrmAudioFld, 0, sizeof(PrmAudioFld));
+  saveAudioFoldersToEeprom(true);
+}
+
 void saveAudioExtToEeprom(bool commitNow) {
   PrmAudioExt.ver = 1;
   EEPROM.write(981, 0xA7);
@@ -516,14 +567,14 @@ void saveAudioExtToEeprom(bool commitNow) {
 
 void loadAudioExtFromEeprom() {
   if (EEPROM.read(981) != 0xA7) {
-    setDefaultAudioExt();
+    initExtFields(false);
     saveAudioExtToEeprom(true);
     return;
   }
   EEPROM.get(982, PrmAudioExt);
   if (PrmAudioExt.ver != 1 || PrmAudioExt.imsak_off < 5 || PrmAudioExt.imsak_off > 30 ||
       PrmAudioExt.jf_mode > 2 || PrmAudioExt.jf_lead == 0 || PrmAudioExt.jf_lead > 120) {
-    setDefaultAudioExt();
+    initExtFields(false);
     saveAudioExtToEeprom(true);
     return;
   }
@@ -599,14 +650,35 @@ static uint8_t *prayerExtraSlot(int i, int col) {
 static const struct { const char *fmt; uint8_t hi; } kPrayerExtraMeta[4] = {
     {"q%d_lead", 60}, {"t%d_lead", 30}, {"q%d_vol", 30}, {"a%d_vol", 30}};
 
+static const struct {
+  const char *key;
+  uint8_t AudioFolderConfig::*ptr;
+} kFldExt[4] = {
+    {"imsak_fld", &AudioFolderConfig::imsak_fld},
+    {"sahur_fld", &AudioFolderConfig::sahur_fld},
+    {"imsak_pre_fld", &AudioFolderConfig::imsak_pre_fld},
+    {"jf_fld", &AudioFolderConfig::jf_fld},
+};
+
+__attribute__((noinline)) static uint8_t jClampU8(JsonVariantConst v, int lo, int hi) {
+  return (uint8_t)constrain(jInt(v), lo, hi);
+}
+
+__attribute__((noinline)) static void fmtPrayerKey(char *k, char pfx, int i, const char *sfx) {
+  snprintf(k, 12, "%c%d_%s", pfx, i, sfx);
+}
+
 void populateAudioJson(JsonObject obj) {
   char k[12];
   for (int i = 0; i < 5; i++) {
-    for (const auto &c : kPrayerAudioCols) {
-      snprintf(k, sizeof(k), "%c%d_trk", c.pfx, i);
+    for (int f = 0; f < 4; f++) {
+      const auto &c = kPrayerAudioCols[f];
+      fmtPrayerKey(k, c.pfx, i, "trk");
       obj[k] = PrmAudio.prayers[i].*(c.trk);
-      snprintf(k, sizeof(k), "%c%d_en", c.pfx, i);
+      fmtPrayerKey(k, c.pfx, i, "en");
       obj[k] = PrmAudio.prayers[i].*(c.en);
+      fmtPrayerKey(k, c.pfx, i, "fld");
+      obj[k] = PrmAudioFld.prayers_fld[i][f];
     }
     for (int col = 0; col < 4; col++) {
       snprintf(k, sizeof(k), kPrayerExtraMeta[col].fmt, i);
@@ -619,14 +691,18 @@ void populateAudioJson(JsonObject obj) {
   for (const auto &ef : kExtAudioFields) {
     obj[ef.key] = PrmAudioExt.*(ef.ptr);
   }
+  for (const auto &ff : kFldExt) {
+    obj[ff.key] = PrmAudioFld.*(ff.ptr);
+  }
   obj["al_cnt"] = gCustomAlarmCount;
   char ak[4] = {'a', 'l', '0', '\0'};
-  char abuf[60];
+  char abuf[64];
   for (uint8_t i = 0; i < gCustomAlarmCount; i++) {
     const CustomAlarmItem &al = gCustomAlarms[i];
     ak[2] = (char)('0' + i);
-    snprintf(abuf, sizeof(abuf), "%s|%u|%u|%u|%u|%u|%u|%u",
-             al.name, al.h, al.m, al.trk, al.en, al.days, al.dur_min, al.vol);
+    snprintf(abuf, sizeof(abuf), "%s|%u|%u|%u|%u|%u|%u|%u|%u",
+             al.name, al.h, al.m, al.trk, al.en, al.days, al.dur_min, al.vol,
+             PrmAudioFld.alarm_fld[i]);
     obj[ak] = abuf;
   }
 }
@@ -634,19 +710,23 @@ void populateAudioJson(JsonObject obj) {
 void applyAudioJson(JsonObjectConst obj) {
   char k[12];
   for (int i = 0; i < 5; i++) {
-    for (const auto &c : kPrayerAudioCols) {
-      snprintf(k, sizeof(k), "%c%d_trk", c.pfx, i);
+    for (int f = 0; f < 4; f++) {
+      const auto &c = kPrayerAudioCols[f];
+      fmtPrayerKey(k, c.pfx, i, "trk");
       JsonVariantConst vt = obj[k];
-      if (!vt.isNull()) PrmAudio.prayers[i].*(c.trk) = (uint8_t)jInt(vt);
-      snprintf(k, sizeof(k), "%c%d_en", c.pfx, i);
+      if (!vt.isNull()) PrmAudio.prayers[i].*(c.trk) = jClampU8(vt, 1, 255);
+      fmtPrayerKey(k, c.pfx, i, "en");
       JsonVariantConst ve = obj[k];
       if (!ve.isNull()) PrmAudio.prayers[i].*(c.en) = (uint8_t)jInt(ve);
+      fmtPrayerKey(k, c.pfx, i, "fld");
+      JsonVariantConst vf = obj[k];
+      if (!vf.isNull()) PrmAudioFld.prayers_fld[i][f] = jClampU8(vf, 0, 99);
     }
     for (int col = 0; col < 4; col++) {
       snprintf(k, sizeof(k), kPrayerExtraMeta[col].fmt, i);
       JsonVariantConst vx = obj[k];
       if (!vx.isNull()) {
-        *prayerExtraSlot(i, col) = (uint8_t)constrain(jInt(vx), 0, (int)kPrayerExtraMeta[col].hi);
+        *prayerExtraSlot(i, col) = jClampU8(vx, 0, (int)kPrayerExtraMeta[col].hi);
       }
     }
   }
@@ -657,15 +737,20 @@ void applyAudioJson(JsonObjectConst obj) {
   for (const auto &ef : kExtAudioFields) {
     JsonVariantConst vef = obj[ef.key];
     if (!vef.isNull()) {
-      PrmAudioExt.*(ef.ptr) = (uint8_t)constrain(jInt(vef), (int)ef.minVal, (int)ef.maxVal);
+      PrmAudioExt.*(ef.ptr) = jClampU8(vef, (int)ef.minVal, (int)ef.maxVal);
     }
+  }
+  for (const auto &ff : kFldExt) {
+    JsonVariantConst vf = obj[ff.key];
+    if (!vf.isNull()) PrmAudioFld.*(ff.ptr) = jClampU8(vf, 0, 99);
   }
   normalisasiExtSahur();
 
   JsonVariantConst vCnt = obj["al_cnt"];
   if (!vCnt.isNull()) {
     memset(gCustomAlarms, 0, sizeof(gCustomAlarms));
-    const uint8_t reqCnt = (uint8_t)constrain(jInt(vCnt), 0, (int)MAX_CUSTOM_ALARMS);
+    memset(PrmAudioFld.alarm_fld, 0, sizeof(PrmAudioFld.alarm_fld));
+    const uint8_t reqCnt = jClampU8(vCnt, 0, (int)MAX_CUSTOM_ALARMS);
     uint8_t idx = 0;
     char ak[4] = {'a', 'l', '0', '\0'};
     for (uint8_t i = 0; i < reqCnt; i++) {
@@ -678,8 +763,8 @@ void applyAudioJson(JsonObjectConst obj) {
       if (nLen >= sizeof(dst.name)) nLen = sizeof(dst.name) - 1;
       memcpy(dst.name, p, nLen);
       dst.name[nLen] = '\0';
-      int vals[7] = {4, 0, 1, 0, 127, 0, 0};
-      for (int vi = 0; vi < 7 && sep; vi++) {
+      int vals[8] = {4, 0, 1, 0, 127, 0, 0, 0};
+      for (int vi = 0; vi < 8 && sep; vi++) {
         p = sep + 1;
         vals[vi] = atoi(p);
         sep = strchr(p, '|');
@@ -691,6 +776,7 @@ void applyAudioJson(JsonObjectConst obj) {
       dst.days = (uint8_t)vals[4];
       dst.dur_min = (uint8_t)vals[5];
       dst.vol = (uint8_t)vals[6];
+      PrmAudioFld.alarm_fld[idx] = (uint8_t)constrain(vals[7], 0, 99);
       sanitasiAlarmItem(dst);
       idx++;
     }
@@ -1513,6 +1599,7 @@ bool applyJsonSettingsPatch(
     applyAudioJson(objAudio);
     EEPROM.put(1100, PrmAudio);
     saveAudioExtToEeprom(false);
+    saveAudioFoldersToEeprom(false);
     if (persist) saveCustomAlarms();
     sholatCal();
   }
@@ -1602,8 +1689,10 @@ void loadDefaultConfig() {
   EEPROM.put(976, (uint32_t)15);
   EEPROM.write(980, 0xA6);
   simpanJadwalMalamEeprom(false, 22, 0, 4, 0);
-  setDefaultAudioExt();
+  setDefaultAudioConfigFull(true);
+  EEPROM.put(1100, PrmAudio);
   saveAudioExtToEeprom(false);
+  saveAudioFoldersToEeprom(false);
   setDefaultTemaWarna();
   saveTemaWarnaToEeprom(false);
   EEPROM.commit();

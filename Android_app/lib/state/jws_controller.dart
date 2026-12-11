@@ -50,8 +50,8 @@ class JwsController extends ChangeNotifier {
   String _lastDeviceVersion = '';
   int _lastDeviceVersionCode = 0;
   PortalManifest? _portalManifest;
-  String _appVersion = '1.3.38';
-  int _appVersionCode = 43;
+  String _appVersion = '1.3.39';
+  int _appVersionCode = 44;
   Map<String, String> _savedWifiPasswords = {};
 
   bool _isWifiConnected = false;
@@ -199,8 +199,8 @@ class JwsController extends ChangeNotifier {
     client.port = _port;
 
     final appInfo = await platform.getAppVersionInfo();
-    _appVersion = appInfo['versionName']?.toString() ?? '1.3.38';
-    _appVersionCode = (appInfo['versionCode'] as num?)?.toInt() ?? 43;
+    _appVersion = appInfo['versionName']?.toString() ?? '1.3.39';
+    _appVersionCode = (appInfo['versionCode'] as num?)?.toInt() ?? 44;
 
     final rawWifi = _prefs.getString(_wifiPwKey);
     if (rawWifi != null && rawWifi.isNotEmpty) {
@@ -1296,14 +1296,18 @@ class JwsController extends ChangeNotifier {
 
   Future<void> playAudioTrack(
     int track, {
+    int folder = 0,
     int volume = 0,
     bool loop = false,
   }) async {
     final prevInfo = _deviceInfo;
+    final clampedTrk = track.clamp(1, 255);
+    final clampedFld = folder.clamp(0, 99);
     final clampedVol = volume.clamp(0, 30);
     _deviceInfo = _deviceInfo.copyWith(
       audioState: 10,
-      audioTrack: track,
+      audioFolder: clampedFld,
+      audioTrack: clampedTrk,
       relayOn: true,
       audioLoop: loop,
       audioPaused: false,
@@ -1312,11 +1316,11 @@ class JwsController extends ChangeNotifier {
     notifyListeners();
     try {
       await client.sendCommand(
-        JwsProtocol.playTrack(track, vol: clampedVol, loop: loop),
+        JwsProtocol.playTrack(clampedTrk, folder: clampedFld, vol: clampedVol, loop: loop),
       );
     } catch (_) {
       try {
-        await client.playTrackHttp(track, vol: clampedVol, loop: loop);
+        await client.playTrackHttp(clampedTrk, folder: clampedFld, vol: clampedVol, loop: loop);
       } catch (_) {
         _deviceInfo = prevInfo;
         notifyListeners();

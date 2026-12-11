@@ -1942,7 +1942,8 @@ void drawAzzan(int DrawAdd) {
 
 static void putarAudioIqomah(int8_t pIdx) {
   if (pIdx >= 0 && pIdx < 5 && PrmAudio.prayers[pIdx].i_en == 1 && PrmAudio.prayers[pIdx].i_trk > 0) {
-    audioMulaiTrack(PrmAudio.prayers[pIdx].i_trk, AUDIO_IQOMAH, 5UL * 60000UL, PrmAudio.prayers[pIdx].a_vol);
+    audioMulaiTrack(packAudioSlot(PrmAudioFld.prayers_fld[pIdx][3], PrmAudio.prayers[pIdx].i_trk),
+                    AUDIO_IQOMAH, 5UL * 60000UL, PrmAudio.prayers[pIdx].a_vol);
   }
 }
 
@@ -2063,14 +2064,14 @@ static int8_t sholatKeIndeksAudio(int8_t sholatNow) {
 }
 
 static uint8_t gAudioMode = AUDIO_IDLE;
-static uint8_t gAudioTrk = 0;
+static uint16_t gAudioSlot = 0;
 static uint8_t gAudioPlayTrk = 0;
-static uint8_t gPendingTrk = 0;
+static uint16_t gPendingSlot = 0;
 static uint8_t gPendingMode = AUDIO_IDLE;
 static bool gPendingLoop = false;
 static bool gManualLoop = false;
 static bool gDfHwLoopActive = false;
-static bool gPendingClearHwLoop = false;
+static uint8_t gPendingHwLoopOp = 0; // 0=tidak ada, 1=disableLoop, 2=enableLoop
 static bool gAudioPaused = false;
 static uint8_t gLastSentDfVol = 255;
 static uint8_t gTargetSessionVol = 20;
@@ -2148,7 +2149,7 @@ void audioControlLive(uint8_t cmd, uint8_t param) {
   else if (cmd == 4) {
     gManualLoop = (param != 0);
     gDfHwLoopActive = gManualLoop;
-    gPendingClearHwLoop = false;
+    gPendingHwLoopOp = 0;
     if (gManualLoop) myDFPlayer.enableLoop();
     else myDFPlayer.disableLoop();
   }
@@ -2172,20 +2173,32 @@ void resetAudioSchedulerTriggers() {
   gPendingIqomahPIdx = -1;
 }
 
-static void kirimPlayDfPlayer(uint8_t trk, uint8_t modeSumber, bool loopOne) {
+static void kirimPlayDfPlayer(uint16_t slot, uint8_t modeSumber, bool loopOne) {
+  const uint8_t fld = (uint8_t)(slot >> 8);
+  const uint8_t trk = (uint8_t)(slot & 0xFF);
   picuKedipLedDfPlayer();
   const bool akanLoop =
       loopOne || (modeSumber == AUDIO_QORI_JUMAT && ACTIVE_PIN.RXD2 == -1 &&
                   PrmAudioExt.jf_loop == 1 && PrmAudioExt.jf_trk_end <= PrmAudioExt.jf_trk);
-  if (akanLoop) {
+  gPendingHwLoopOp = 0;
+  if (fld > 0) {
+    if (akanLoop) {
+      gDfHwLoopActive = true;
+      gPendingHwLoopOp = 2;
+      gClearHwLoopAtMs = millis() + 220UL;
+    } else if (gDfHwLoopActive) {
+      gPendingHwLoopOp = 1;
+      gClearHwLoopAtMs = millis() + 220UL;
+    }
+    myDFPlayer.playFolder(fld, trk);
+  } else if (akanLoop) {
     gDfHwLoopActive = true;
-    gPendingClearHwLoop = false;
     myDFPlayer.loop(trk);
   } else {
     // Jadwalkan disableLoop() non-blokir setelah play() aktif agar loop 0x08 Qori tidak terbawa ke Adzan
     if (gDfHwLoopActive) {
-      gPendingClearHwLoop = true;
-      gClearHwLoopAtMs = millis() + 200UL;
+      gPendingHwLoopOp = 1;
+      gClearHwLoopAtMs = millis() + 220UL;
     }
     myDFPlayer.play(trk);
   }
@@ -2193,7 +2206,8 @@ static void kirimPlayDfPlayer(uint8_t trk, uint8_t modeSumber, bool loopOne) {
 }
 
 uint8_t getAudioStatusMode() { return gAudioMode; }
-uint8_t getAudioActiveTrack() { return gAudioTrk; }
+uint8_t getAudioActiveTrack() { return (uint8_t)(gAudioSlot & 0xFF); }
+uint8_t getAudioActiveFolder() { return (uint8_t)(gAudioSlot >> 8); }
 bool isRelayOn() {
   if (ACTIVE_PIN.RELAY != -1) return gRelayOn;
   // Pada PCB tanpa pin Relay khusus (mis. PCB A via pin BUSY DFPlayer), Relay aktif saat audio diputar
@@ -2236,7 +2250,8 @@ static void hitungJendelaQoriJumat(uint16_t &startMin, uint16_t &endMin) {
   startMin = (endMin > lead) ? (endMin - lead) : 0;
 }
 
-__attribute__((noinline)) void audioMulaiTrack(uint8_t trk, uint8_t modeSumber, uint32_t durLimitMs, uint8_t volMod, bool loopOne) {
+__attribute__((noinline)) void audioMulaiTrack(uint16_t slot, uint8_t modeSumber, uint32_t durLimitMs, uint8_t volMod, bool loopOne) {
+  const uint8_t trk = (uint8_t)(slot & 0xFF);
   if (trk == 0) return;
   const uint32_t nowMs = millis();
   gAudioPlayTrk = trk;
@@ -2269,7 +2284,7 @@ __attribute__((noinline)) void audioMulaiTrack(uint8_t trk, uint8_t modeSumber, 
   gSoftStepMs = nowMs + waitMs;
 
   if (waitMs > 0) {
-    gPendingTrk = trk;
+    gPendingSlot = slot;
     gPendingMode = modeSumber;
     gPendingLoop = loopOne;
     gPendingDurLimitMs = durLimitMs;
@@ -2279,25 +2294,25 @@ __attribute__((noinline)) void audioMulaiTrack(uint8_t trk, uint8_t modeSumber, 
     return;
   }
   if (!gRelayOn) setRelayOutput(true);
-  gPendingTrk = 0;
+  gPendingSlot = 0;
   gPendingDurLimitMs = 0;
   gPendingLoop = false;
   gAudioDurLimitMs = durLimitMs;
   gAudioMode = modeSumber;
-  gAudioTrk = trk;
-  kirimPlayDfPlayer(trk, modeSumber, loopOne);
+  gAudioSlot = slot;
+  kirimPlayDfPlayer(slot, modeSumber, loopOne);
 }
 
 __attribute__((noinline)) void audioHentikan(bool userStop) {
-  gPendingClearHwLoop = false;
+  gPendingHwLoopOp = 0;
   setRelayOutput(false);
   myDFPlayer.stop();
   dfFlushUart();
-  gPendingTrk = 0;
+  gPendingSlot = 0;
   gPendingDurLimitMs = 0;
   gPendingLoop = false;
   gAudioDurLimitMs = 0;
-  gAudioTrk = 0;
+  gAudioSlot = 0;
   gAudioPlayTrk = 0;
   gAudioMode = AUDIO_IDLE;
   gAudioPaused = false;
@@ -2319,26 +2334,26 @@ void updateAudioScheduler() {
     audioSetVolume(PrmAudio.vol);
     gDfBootInitStep = 2;
   }
-  if (gAudioMode == AUDIO_WARMUP && gPendingTrk > 0) {
+  if (gAudioMode == AUDIO_WARMUP && gPendingSlot != 0) {
     if ((nowMs - gWarmupStartMs) >= gWarmupDelayMs) {
       gAudioMode = gPendingMode;
-      gAudioTrk = gPendingTrk;
+      gAudioSlot = gPendingSlot;
       gAudioDurLimitMs = gPendingDurLimitMs;
       const bool lp = gPendingLoop;
-      gPendingTrk = 0;
+      gPendingSlot = 0;
       gPendingDurLimitMs = 0;
       gPendingLoop = false;
       gAudioStartMs = nowMs;
       gSoftStepMs = nowMs;
-      kirimPlayDfPlayer(gAudioTrk, gAudioMode, lp);
+      kirimPlayDfPlayer(gAudioSlot, gAudioMode, lp);
     }
   }
-  if (gPendingClearHwLoop && gAudioMode > AUDIO_WARMUP &&
+  if (gPendingHwLoopOp != 0 && gAudioMode > AUDIO_WARMUP &&
       (int32_t)(nowMs - gClearHwLoopAtMs) >= 0 && (nowMs - gLastDfCmdMs) >= 180UL) {
-    myDFPlayer.disableLoop();
+    if (gPendingHwLoopOp == 2) myDFPlayer.enableLoop();
+    else { myDFPlayer.disableLoop(); gDfHwLoopActive = false; }
     dfFlushUart();
-    gDfHwLoopActive = false;
-    gPendingClearHwLoop = false;
+    gPendingHwLoopOp = 0;
   }
   if (gSoftStep > 0 && gAudioMode > AUDIO_WARMUP && !gAudioPaused &&
       (nowMs - gSoftStepMs) >= 400UL && (nowMs - gLastDfCmdMs) >= 180UL) {
@@ -2367,9 +2382,9 @@ void updateAudioScheduler() {
             } else {
               gAudioPlayTrk = PrmAudioExt.jf_trk;
             }
-            gAudioTrk = gAudioPlayTrk;
+            gAudioSlot = packAudioSlot((uint8_t)(gAudioSlot >> 8), gAudioPlayTrk);
             gAudioStartMs = nowMs;
-            kirimPlayDfPlayer(gAudioTrk, AUDIO_QORI_JUMAT, false);
+            kirimPlayDfPlayer(gAudioSlot, AUDIO_QORI_JUMAT, false);
           } else {
             finished = true;
           }
@@ -2409,7 +2424,7 @@ void updateAudioScheduler() {
     if (curMin >= jfStart && curMin < jfEnd) {
       if (gJfManualStopDay != now.Day() && RunSel < 100 && !azzan && !isJumatQoriActiveNow() &&
           gAudioMode != AUDIO_ADZAN && gAudioMode != AUDIO_IQOMAH) {
-        audioMulaiTrack(PrmAudioExt.jf_trk, AUDIO_QORI_JUMAT, 0, PrmAudio.jf_vol);
+        audioMulaiTrack(packAudioSlot(PrmAudioFld.jf_fld, PrmAudioExt.jf_trk), AUDIO_QORI_JUMAT, 0, PrmAudio.jf_vol);
       }
     } else if (isJumatQoriActiveNow()) {
       audioHentikan(false);
@@ -2430,7 +2445,7 @@ void updateAudioScheduler() {
       const uint16_t sahurMin = (uint16_t)((imMin + 1440U - (PrmAudioExt.imsak_lead % 1440U)) % 1440U);
       if (curMin == sahurMin && gAudioMode != AUDIO_QORI_JUMAT) {
         if ((PrmAudioExt.sahur_flags & 4) != 0) picuBeepBuzzer(2, 150, 150);
-        audioMulaiTrack(PrmAudioExt.sahur_trk, AUDIO_MUROTAL, 0, PrmAudio.sahur_vol);
+        audioMulaiTrack(packAudioSlot(PrmAudioFld.sahur_fld, PrmAudioExt.sahur_trk), AUDIO_MUROTAL, 0, PrmAudio.sahur_vol);
       }
     }
     if (PrmAudioExt.imsak_pre_min > 0) {
@@ -2438,7 +2453,7 @@ void updateAudioScheduler() {
       if (curMin == preMin) {
         picuBeepBuzzer(2, 140, 140);
         if (PrmAudioExt.imsak_pre_trk > 0) {
-          audioMulaiTrack(PrmAudioExt.imsak_pre_trk, AUDIO_IMSAK, 0, PrmAudio.imsak_vol);
+          audioMulaiTrack(packAudioSlot(PrmAudioFld.imsak_pre_fld, PrmAudioExt.imsak_pre_trk), AUDIO_IMSAK, 0, PrmAudio.imsak_vol);
         }
       }
     }
@@ -2447,7 +2462,7 @@ void updateAudioScheduler() {
       RunSel = 107;
       if (PrmAudioExt.imsak_beep != 0) picuBeepBuzzer(3, 180, 150);
       if (PrmAudioExt.imsak_en == 1 && PrmAudioExt.imsak_trk > 0) {
-        audioMulaiTrack(PrmAudioExt.imsak_trk, AUDIO_IMSAK, 0, PrmAudio.imsak_vol);
+        audioMulaiTrack(packAudioSlot(PrmAudioFld.imsak_fld, PrmAudioExt.imsak_trk), AUDIO_IMSAK, 0, PrmAudio.imsak_vol);
       } else if (gAudioMode == AUDIO_MUROTAL && (PrmAudioExt.sahur_flags & 2) == 0) {
         audioHentikan(false);
       }
@@ -2485,7 +2500,8 @@ void updateAudioScheduler() {
         if (pEn[ph] == 1 && pTrk[ph] > 0) {
           const uint16_t trigMin = (uint16_t)((wMin + 1440U - pLead[ph]) % 1440U);
           if (curMin == trigMin && (!dndAktif || i == 0)) {
-            audioMulaiTrack(pTrk[ph], pMode[ph], 0, PrmAudio.prayers[i].q_vol);
+            audioMulaiTrack(packAudioSlot(PrmAudioFld.prayers_fld[i][ph == 0 ? 1 : 0], pTrk[ph]),
+                            pMode[ph], 0, PrmAudio.prayers[i].q_vol);
             break;
           }
         }
@@ -2502,7 +2518,8 @@ void updateAudioScheduler() {
           gLastAlarmDayKey[i] != dayMinKey) {
         gLastAlarmDayKey[i] = dayMinKey;
         const uint32_t durMs = (al.dur_min > 0) ? ((uint32_t)al.dur_min * 60000UL) : 0UL;
-        audioMulaiTrack((al.trk > 0) ? al.trk : 1, AUDIO_ALARM, durMs, al.vol);
+        audioMulaiTrack(packAudioSlot(PrmAudioFld.alarm_fld[i], (al.trk > 0) ? al.trk : 1),
+                        AUDIO_ALARM, durMs, al.vol);
         break;
       }
     }
@@ -2531,8 +2548,8 @@ void check_azzan() {
           // Batasi durasi maksimal Adzan (7..15 menit) agar DFPlayer TX-only tidak mengulang selamanya
           const uint32_t maxAdzMs =
               (uint32_t)min<uint16_t>(15U, (uint16_t)max<uint8_t>(adzMenit + 2U, 7U)) * 60000UL;
-          audioMulaiTrack(PrmAudio.prayers[pIdx].a_trk, AUDIO_ADZAN, maxAdzMs,
-                          PrmAudio.prayers[pIdx].a_vol);
+          audioMulaiTrack(packAudioSlot(PrmAudioFld.prayers_fld[pIdx][2], PrmAudio.prayers[pIdx].a_trk),
+                          AUDIO_ADZAN, maxAdzMs, PrmAudio.prayers[pIdx].a_vol);
         } else if (gAudioMode != AUDIO_IDLE && gAudioMode != AUDIO_ADZAN) {
           audioHentikan(false);
         }

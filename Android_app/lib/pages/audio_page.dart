@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../state/jws_controller.dart';
 import '../theme/app_theme.dart';
+import '../utils/katalog_mp3_jws.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/menu_ikon_grid.dart';
 import 'alarm_page.dart';
@@ -50,7 +51,9 @@ class AudioPage extends StatelessWidget {
                     subtitle:
                         '${labelStatusAudioEsp(info.audioState)} • EQ ${audio.eqLabel} • Relay: ${info.relayOn ? "NYALA" : "MATI"} • Vol ${audio.volume}/30',
                     trailing: StatusPill(
-                      label: info.audioState > 0 ? 'AKTIF #${info.audioTrack}' : 'STANDBY',
+                      label: info.audioState > 0
+                          ? labelFolderDanTrack(info.audioFolder, info.audioTrack)
+                          : 'STANDBY',
                       color: info.audioState > 0 ? status.success : status.textMuted,
                     ),
                     child: Wrap(

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../utils/katalog_mp3_jws.dart';
+
 enum UserRole {
   admin('Admin'),
   manager('Manager'),
@@ -337,28 +339,36 @@ class JumatPasaranDuty {
 
 class PrayerAudioConfig {
   final int qTrk;
+  final int qFld;
   final bool qEn;
   final int qLeadMin;
   final int tTrk;
+  final int tFld;
   final bool tEn;
   final int tLeadMin;
   final int aTrk;
+  final int aFld;
   final bool aEn;
   final int iTrk;
+  final int iFld;
   final bool iEn;
   final int qVol; // Volume Murotal & Tarkhim waktu ini (0 = Ikut Master, 1..30)
   final int aVol; // Volume Adzan & Iqomah waktu ini (0 = Ikut Master, 1..30)
 
   const PrayerAudioConfig({
     this.qTrk = 1,
+    this.qFld = 0,
     this.qEn = false,
     this.qLeadMin = 15,
     this.tTrk = 2,
+    this.tFld = 0,
     this.tEn = false,
     this.tLeadMin = 5,
     this.aTrk = 3,
+    this.aFld = 0,
     this.aEn = true,
     this.iTrk = 4,
+    this.iFld = 0,
     this.iEn = true,
     this.qVol = 0,
     this.aVol = 0,
@@ -366,28 +376,36 @@ class PrayerAudioConfig {
 
   PrayerAudioConfig copyWith({
     int? qTrk,
+    int? qFld,
     bool? qEn,
     int? qLeadMin,
     int? tTrk,
+    int? tFld,
     bool? tEn,
     int? tLeadMin,
     int? aTrk,
+    int? aFld,
     bool? aEn,
     int? iTrk,
+    int? iFld,
     bool? iEn,
     int? qVol,
     int? aVol,
   }) {
     return PrayerAudioConfig(
-      qTrk: qTrk ?? this.qTrk,
+      qTrk: (qTrk ?? this.qTrk).clamp(1, 255),
+      qFld: (qFld ?? this.qFld).clamp(0, 99),
       qEn: qEn ?? this.qEn,
       qLeadMin: qLeadMin ?? this.qLeadMin,
-      tTrk: tTrk ?? this.tTrk,
+      tTrk: (tTrk ?? this.tTrk).clamp(1, 255),
+      tFld: (tFld ?? this.tFld).clamp(0, 99),
       tEn: tEn ?? this.tEn,
       tLeadMin: tLeadMin ?? this.tLeadMin,
-      aTrk: aTrk ?? this.aTrk,
+      aTrk: (aTrk ?? this.aTrk).clamp(1, 255),
+      aFld: (aFld ?? this.aFld).clamp(0, 99),
       aEn: aEn ?? this.aEn,
-      iTrk: iTrk ?? this.iTrk,
+      iTrk: (iTrk ?? this.iTrk).clamp(1, 255),
+      iFld: (iFld ?? this.iFld).clamp(0, 99),
       iEn: iEn ?? this.iEn,
       qVol: (qVol ?? this.qVol).clamp(0, 30),
       aVol: (aVol ?? this.aVol).clamp(0, 30),
@@ -395,7 +413,7 @@ class PrayerAudioConfig {
   }
 }
 
-/// Satu kartu alarm / jadwal audio kustom yang dapat dinamai, diatur hari aktif, track, volume & mode putar penuh.
+/// Satu kartu alarm / jadwal audio kustom yang dapat dinamai, diatur hari aktif, folder, track, volume & mode putar penuh.
 class JwsCustomAlarm {
   static const List<String> namaHariSingkat = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
 
@@ -403,6 +421,7 @@ class JwsCustomAlarm {
   final int hour;
   final int minute;
   final int track;
+  final int folder; // 0 = Root/Datar, 1..99 = Folder SD (/01../99)
   final bool enabled;
   final int daysMask; // bit0=Min..bit6=Sab (0x7F = setiap hari)
   final int durationMin; // 0 = putar sampai selesai penuh; 1..180 = batas menit opsional
@@ -413,6 +432,7 @@ class JwsCustomAlarm {
     this.hour = 4,
     this.minute = 0,
     this.track = 1,
+    this.folder = 0,
     this.enabled = true,
     this.daysMask = 0x7F,
     this.durationMin = 0,
@@ -421,12 +441,14 @@ class JwsCustomAlarm {
 
   bool get playUntilFinished => durationMin <= 0;
   String get volumeLabel => volume <= 0 ? 'Ikut Master' : 'Vol $volume/30';
+  String get trackLabel => labelFolderDanTrack(folder, track);
 
   JwsCustomAlarm copyWith({
     String? name,
     int? hour,
     int? minute,
     int? track,
+    int? folder,
     bool? enabled,
     int? daysMask,
     int? durationMin,
@@ -436,7 +458,8 @@ class JwsCustomAlarm {
       name: name ?? this.name,
       hour: (hour ?? this.hour).clamp(0, 23),
       minute: (minute ?? this.minute).clamp(0, 59),
-      track: (track ?? this.track).clamp(1, 99),
+      track: (track ?? this.track).clamp(1, 255),
+      folder: (folder ?? this.folder).clamp(0, 99),
       enabled: enabled ?? this.enabled,
       daysMask: ((daysMask ?? this.daysMask) & 0x7F) == 0 ? 0x7F : ((daysMask ?? this.daysMask) & 0x7F),
       durationMin: (durationMin ?? this.durationMin).clamp(0, 180),
@@ -444,12 +467,13 @@ class JwsCustomAlarm {
     );
   }
 
-  /// Format ringkas untuk disinkronkan ke ESP32 (`nama|jam|menit|track|aktif|hari|durasi|vol`).
+  /// Format ringkas untuk disinkronkan ke ESP32 (`nama|jam|menit|track|aktif|hari|durasi|vol[|folder]`).
   String toWireString() {
     final bersih = name.replaceAll('|', ' ').trim();
     final safeName = bersih.isEmpty ? 'Alarm' : (bersih.length > 27 ? bersih.substring(0, 27) : bersih);
     final mask = (daysMask & 0x7F) == 0 ? 0x7F : (daysMask & 0x7F);
-    return '$safeName|${hour.clamp(0, 23)}|${minute.clamp(0, 59)}|${track.clamp(1, 99)}|${enabled ? 1 : 0}|$mask|${durationMin.clamp(0, 180)}|${volume.clamp(0, 30)}';
+    final dasar = '$safeName|${hour.clamp(0, 23)}|${minute.clamp(0, 59)}|${track.clamp(1, 255)}|${enabled ? 1 : 0}|$mask|${durationMin.clamp(0, 180)}|${volume.clamp(0, 30)}';
+    return folder > 0 ? '$dasar|${folder.clamp(0, 99)}' : dasar;
   }
 
   factory JwsCustomAlarm.fromWireString(String raw) {
@@ -462,11 +486,13 @@ class JwsCustomAlarm {
     final d = (parts.length > 5 ? int.tryParse(parts[5]) : null) ?? 0x7F;
     final u = (parts.length > 6 ? int.tryParse(parts[6]) : null) ?? 0;
     final v = (parts.length > 7 ? int.tryParse(parts[7]) : null) ?? 0;
+    final f = (parts.length > 8 ? int.tryParse(parts[8]) : null) ?? 0;
     return JwsCustomAlarm(
       name: nm,
       hour: h.clamp(0, 23),
       minute: m.clamp(0, 59),
-      track: t.clamp(1, 99),
+      track: t.clamp(1, 255),
+      folder: f.clamp(0, 99),
       enabled: e != 0,
       daysMask: (d & 0x7F) == 0 ? 0x7F : (d & 0x7F),
       durationMin: u.clamp(0, 180),
@@ -519,17 +545,21 @@ class JwsAudioSettings {
   final int imsakOffsetMin;
   final bool imsakEn;
   final int imsakTrk;
+  final int imsakFld;
   final int imsakLeadMin;
   final bool imsakBeep;
   final bool sahurEn;
   final int sahurTrk;
+  final int sahurFld;
   final int imsakDispSec;
   final int sahurFlags; // bit0=Khusus Ramadhan, bit1=Biarkan Sahur selesai, bit2=Buzzer Sahur
   final int imsakPreMin;
   final int imsakPreTrk;
+  final int imsakPreFld;
   final int jfMode; // 0=Mati, 1=Ikuti Jadwal GPS, 2=Paten/Permanen
   final int jfTrk;
   final int jfTrkEnd;
+  final int jfFld;
   final int jfLeadMin;
   final int jfFixHour;
   final int jfFixMinute;
@@ -569,17 +599,21 @@ class JwsAudioSettings {
     this.imsakOffsetMin = 10,
     this.imsakEn = false,
     this.imsakTrk = 5,
+    this.imsakFld = 0,
     this.imsakLeadMin = 30,
     this.imsakBeep = true,
     this.sahurEn = false,
     this.sahurTrk = 1,
+    this.sahurFld = 0,
     this.imsakDispSec = 60,
     this.sahurFlags = 2,
     this.imsakPreMin = 0,
     this.imsakPreTrk = 0,
+    this.imsakPreFld = 0,
     this.jfMode = 1,
     this.jfTrk = 1,
     this.jfTrkEnd = 0,
+    this.jfFld = 0,
     this.jfLeadMin = 60,
     this.jfFixHour = 11,
     this.jfFixMinute = 50,
@@ -629,17 +663,21 @@ class JwsAudioSettings {
     int? imsakOffsetMin,
     bool? imsakEn,
     int? imsakTrk,
+    int? imsakFld,
     int? imsakLeadMin,
     bool? imsakBeep,
     bool? sahurEn,
     int? sahurTrk,
+    int? sahurFld,
     int? imsakDispSec,
     int? sahurFlags,
     int? imsakPreMin,
     int? imsakPreTrk,
+    int? imsakPreFld,
     int? jfMode,
     int? jfTrk,
     int? jfTrkEnd,
+    int? jfFld,
     int? jfLeadMin,
     int? jfFixHour,
     int? jfFixMinute,
@@ -697,18 +735,22 @@ class JwsAudioSettings {
       volume: volume ?? this.volume,
       imsakOffsetMin: imsakOffsetMin ?? this.imsakOffsetMin,
       imsakEn: imsakEn ?? this.imsakEn,
-      imsakTrk: imsakTrk ?? this.imsakTrk,
+      imsakTrk: (imsakTrk ?? this.imsakTrk).clamp(1, 255),
+      imsakFld: (imsakFld ?? this.imsakFld).clamp(0, 99),
       imsakLeadMin: imsakLeadMin ?? this.imsakLeadMin,
       imsakBeep: imsakBeep ?? this.imsakBeep,
       sahurEn: sahurEn ?? this.sahurEn,
-      sahurTrk: sahurTrk ?? this.sahurTrk,
+      sahurTrk: (sahurTrk ?? this.sahurTrk).clamp(1, 255),
+      sahurFld: (sahurFld ?? this.sahurFld).clamp(0, 99),
       imsakDispSec: imsakDispSec ?? this.imsakDispSec,
       sahurFlags: sahurFlags ?? this.sahurFlags,
       imsakPreMin: imsakPreMin ?? this.imsakPreMin,
-      imsakPreTrk: imsakPreTrk ?? this.imsakPreTrk,
+      imsakPreTrk: (imsakPreTrk ?? this.imsakPreTrk).clamp(0, 255),
+      imsakPreFld: (imsakPreFld ?? this.imsakPreFld).clamp(0, 99),
       jfMode: jfMode ?? this.jfMode,
-      jfTrk: jfTrk ?? this.jfTrk,
-      jfTrkEnd: jfTrkEnd ?? this.jfTrkEnd,
+      jfTrk: (jfTrk ?? this.jfTrk).clamp(1, 255),
+      jfTrkEnd: (jfTrkEnd ?? this.jfTrkEnd).clamp(0, 255),
+      jfFld: (jfFld ?? this.jfFld).clamp(0, 99),
       jfLeadMin: jfLeadMin ?? this.jfLeadMin,
       jfFixHour: jfFixHour ?? this.jfFixHour,
       jfFixMinute: jfFixMinute ?? this.jfFixMinute,
@@ -737,15 +779,19 @@ class JwsAudioSettings {
     for (int i = 0; i < 5; i++) {
       list.add(
         PrayerAudioConfig(
-          qTrk: ((json['q${i}_trk'] as num?)?.toInt() ?? 1).clamp(1, 99),
+          qTrk: ((json['q${i}_trk'] as num?)?.toInt() ?? 1).clamp(1, 255),
+          qFld: ((json['q${i}_fld'] as num?)?.toInt() ?? 0).clamp(0, 99),
           qEn: ((json['q${i}_en'] as num?)?.toInt() ?? 0) == 1,
           qLeadMin: ((json['q${i}_lead'] as num?)?.toInt() ?? 0).clamp(0, 60),
-          tTrk: ((json['t${i}_trk'] as num?)?.toInt() ?? 2).clamp(1, 99),
+          tTrk: ((json['t${i}_trk'] as num?)?.toInt() ?? 2).clamp(1, 255),
+          tFld: ((json['t${i}_fld'] as num?)?.toInt() ?? 0).clamp(0, 99),
           tEn: ((json['t${i}_en'] as num?)?.toInt() ?? 0) == 1,
           tLeadMin: ((json['t${i}_lead'] as num?)?.toInt() ?? 0).clamp(0, 30),
-          aTrk: ((json['a${i}_trk'] as num?)?.toInt() ?? 3).clamp(1, 99),
+          aTrk: ((json['a${i}_trk'] as num?)?.toInt() ?? 3).clamp(1, 255),
+          aFld: ((json['a${i}_fld'] as num?)?.toInt() ?? 0).clamp(0, 99),
           aEn: ((json['a${i}_en'] as num?)?.toInt() ?? 1) == 1,
-          iTrk: ((json['i${i}_trk'] as num?)?.toInt() ?? 4).clamp(1, 99),
+          iTrk: ((json['i${i}_trk'] as num?)?.toInt() ?? 4).clamp(1, 255),
+          iFld: ((json['i${i}_fld'] as num?)?.toInt() ?? 0).clamp(0, 99),
           iEn: ((json['i${i}_en'] as num?)?.toInt() ?? 1) == 1,
           qVol: ((json['q${i}_vol'] as num?)?.toInt() ?? 0).clamp(0, 30),
           aVol: ((json['a${i}_vol'] as num?)?.toInt() ?? 0).clamp(0, 30),
@@ -754,11 +800,11 @@ class JwsAudioSettings {
     }
     final alH = ((json['al_h'] as num?)?.toInt() ?? 4).clamp(0, 23);
     final alM = ((json['al_m'] as num?)?.toInt() ?? 0).clamp(0, 59);
-    final alTrk = ((json['al_trk'] as num?)?.toInt() ?? 1).clamp(1, 99);
+    final alTrk = ((json['al_trk'] as num?)?.toInt() ?? 1).clamp(1, 255);
     final alEn = ((json['al_en'] as num?)?.toInt() ?? 0) == 1;
     final scH = ((json['sc_h'] as num?)?.toInt() ?? 6).clamp(0, 23);
     final scM = ((json['sc_m'] as num?)?.toInt() ?? 0).clamp(0, 59);
-    final scTrk = ((json['sc_trk'] as num?)?.toInt() ?? 1).clamp(1, 99);
+    final scTrk = ((json['sc_trk'] as num?)?.toInt() ?? 1).clamp(1, 255);
     final scEn = ((json['sc_en'] as num?)?.toInt() ?? 0) == 1;
 
     final alarms = <JwsCustomAlarm>[];
@@ -776,7 +822,7 @@ class JwsAudioSettings {
     }
 
     final imsakLead = ((json['imsak_lead'] as num?)?.toInt() ?? 0).clamp(0, 60);
-    final imsakTrk = ((json['imsak_trk'] as num?)?.toInt() ?? 5).clamp(1, 99);
+    final imsakTrk = ((json['imsak_trk'] as num?)?.toInt() ?? 5).clamp(1, 255);
     final hasSahurEn = json.containsKey('sahur_en');
 
     return JwsAudioSettings(
@@ -794,17 +840,21 @@ class JwsAudioSettings {
       imsakOffsetMin: ((json['imsak_off'] as num?)?.toInt() ?? 10).clamp(5, 30),
       imsakEn: ((json['imsak_en'] as num?)?.toInt() ?? 0) == 1,
       imsakTrk: imsakTrk,
+      imsakFld: ((json['imsak_fld'] as num?)?.toInt() ?? 0).clamp(0, 99),
       imsakLeadMin: imsakLead,
       imsakBeep: ((json['imsak_beep'] as num?)?.toInt() ?? 1) == 1,
       sahurEn: hasSahurEn ? ((json['sahur_en'] as num?)?.toInt() ?? 0) == 1 : imsakLead > 0,
-      sahurTrk: ((json['sahur_trk'] as num?)?.toInt() ?? imsakTrk).clamp(1, 99),
+      sahurTrk: ((json['sahur_trk'] as num?)?.toInt() ?? imsakTrk).clamp(1, 255),
+      sahurFld: ((json['sahur_fld'] as num?)?.toInt() ?? 0).clamp(0, 99),
       imsakDispSec: ((json['imsak_disp_sec'] as num?)?.toInt() ?? 60).clamp(15, 240),
       sahurFlags: ((json['sahur_flags'] as num?)?.toInt() ?? 2).clamp(0, 7),
       imsakPreMin: ((json['imsak_pre_min'] as num?)?.toInt() ?? 0).clamp(0, 15),
-      imsakPreTrk: ((json['imsak_pre_trk'] as num?)?.toInt() ?? 0).clamp(0, 99),
+      imsakPreTrk: ((json['imsak_pre_trk'] as num?)?.toInt() ?? 0).clamp(0, 255),
+      imsakPreFld: ((json['imsak_pre_fld'] as num?)?.toInt() ?? 0).clamp(0, 99),
       jfMode: ((json['jf_mode'] as num?)?.toInt() ?? 1).clamp(0, 2),
-      jfTrk: ((json['jf_trk'] as num?)?.toInt() ?? 1).clamp(1, 99),
-      jfTrkEnd: ((json['jf_trk_end'] as num?)?.toInt() ?? 0).clamp(0, 99),
+      jfTrk: ((json['jf_trk'] as num?)?.toInt() ?? 1).clamp(1, 255),
+      jfTrkEnd: ((json['jf_trk_end'] as num?)?.toInt() ?? 0).clamp(0, 255),
+      jfFld: ((json['jf_fld'] as num?)?.toInt() ?? 0).clamp(0, 99),
       jfLeadMin: ((json['jf_lead'] as num?)?.toInt() ?? 60).clamp(1, 120),
       jfFixHour: ((json['jf_fix_h'] as num?)?.toInt() ?? 11).clamp(0, 23),
       jfFixMinute: ((json['jf_fix_m'] as num?)?.toInt() ?? 50).clamp(0, 59),
@@ -850,17 +900,21 @@ class JwsAudioSettings {
       'imsak_off': imsakOffsetMin,
       'imsak_en': imsakEn ? 1 : 0,
       'imsak_trk': imsakTrk,
+      'imsak_fld': imsakFld,
       'imsak_lead': imsakLeadMin,
       'imsak_beep': imsakBeep ? 1 : 0,
       'sahur_en': sahurEn ? 1 : 0,
       'sahur_trk': sahurTrk,
+      'sahur_fld': sahurFld,
       'imsak_disp_sec': imsakDispSec,
       'sahur_flags': sahurFlags,
       'imsak_pre_min': imsakPreMin,
       'imsak_pre_trk': imsakPreTrk,
+      'imsak_pre_fld': imsakPreFld,
       'jf_mode': jfMode,
       'jf_trk': jfTrk,
       'jf_trk_end': jfTrkEnd,
+      'jf_fld': jfFld,
       'jf_lead': jfLeadMin,
       'jf_fix_h': jfFixHour,
       'jf_fix_m': jfFixMinute,
@@ -888,14 +942,18 @@ class JwsAudioSettings {
     for (int i = 0; i < 5 && i < prayers.length; i++) {
       final p = prayers[i];
       map['q${i}_trk'] = p.qTrk;
+      map['q${i}_fld'] = p.qFld;
       map['q${i}_en'] = p.qEn ? 1 : 0;
       map['q${i}_lead'] = p.qLeadMin;
       map['t${i}_trk'] = p.tTrk;
+      map['t${i}_fld'] = p.tFld;
       map['t${i}_en'] = p.tEn ? 1 : 0;
       map['t${i}_lead'] = p.tLeadMin;
       map['a${i}_trk'] = p.aTrk;
+      map['a${i}_fld'] = p.aFld;
       map['a${i}_en'] = p.aEn ? 1 : 0;
       map['i${i}_trk'] = p.iTrk;
+      map['i${i}_fld'] = p.iFld;
       map['i${i}_en'] = p.iEn ? 1 : 0;
       map['q${i}_vol'] = p.qVol;
       map['a${i}_vol'] = p.aVol;
@@ -1880,6 +1938,7 @@ class JwsDeviceInfo {
   final String jawaStr;
   final bool nightModeActive;
   final int audioState; // 0=IDLE..10=MANUAL
+  final int audioFolder;
   final int audioTrack;
   final int audioVol;
   final int audioEq;
@@ -1926,6 +1985,7 @@ class JwsDeviceInfo {
     this.jawaStr = '',
     this.nightModeActive = false,
     this.audioState = 0,
+    this.audioFolder = 0,
     this.audioTrack = 0,
     this.audioVol = 20,
     this.audioEq = 0,
@@ -1986,6 +2046,7 @@ class JwsDeviceInfo {
         nightModeActive: json['night_active'] == true ||
             ((json['night_active'] as num?)?.toInt() ?? 0) == 1,
         audioState: (json['audio_state'] as num?)?.toInt() ?? 0,
+        audioFolder: (json['audio_fld'] as num?)?.toInt() ?? 0,
         audioTrack: (json['audio_trk'] as num?)?.toInt() ?? 0,
         audioVol: ((json['audio_vol'] as num?)?.toInt() ?? 20).clamp(0, 30),
         audioEq: ((json['audio_eq'] as num?)?.toInt() ?? 0).clamp(0, 5),
@@ -2019,6 +2080,7 @@ class JwsDeviceInfo {
     int? panelDriver,
     int? panelChain,
     int? audioState,
+    int? audioFolder,
     int? audioTrack,
     int? audioVol,
     int? audioEq,
@@ -2064,6 +2126,7 @@ class JwsDeviceInfo {
         jawaStr: jawaStr,
         nightModeActive: nightModeActive,
         audioState: audioState ?? this.audioState,
+        audioFolder: audioFolder ?? this.audioFolder,
         audioTrack: audioTrack ?? this.audioTrack,
         audioVol: audioVol ?? this.audioVol,
         audioEq: audioEq ?? this.audioEq,

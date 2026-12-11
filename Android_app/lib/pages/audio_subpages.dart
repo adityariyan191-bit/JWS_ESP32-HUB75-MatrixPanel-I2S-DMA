@@ -3,22 +3,14 @@ import 'package:flutter/material.dart';
 import '../models/jws_models.dart';
 import '../state/jws_controller.dart';
 import '../theme/app_theme.dart';
+import '../utils/katalog_mp3_jws.dart';
 import '../utils/prayer_calculator.dart';
 import '../widgets/audio_controls_widgets.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/menu_ikon_grid.dart';
 
-/// Label nama trek standar SD card DFPlayer (001-020).
-String labelTrackAudio(int n) {
-  return switch (n) {
-    1 => '001 - Qori Al-Quran',
-    2 => '002 - Tarkhim',
-    3 => '003 - Adzan Makkah',
-    4 => '004 - Iqomah / Adzan 2',
-    5 => '005 - Pengingat Imsak / Sahur',
-    _ => '${n.toString().padLeft(3, '0')} - Track Audio $n',
-  };
-}
+/// Label nama trek DFPlayer sesuai katalog `MP3/MP3 JWS` (default folder 0 = Root/Datar).
+String labelTrackAudio(int n, {int folder = 0}) => labelTrackDiFolder(folder, n);
 
 /// Terjemahan status mesin audio ESP32 menjadi label ramah pengguna.
 String labelStatusAudioEsp(int state) {
@@ -56,6 +48,7 @@ class SubHalamanPemutarManual extends StatefulWidget {
 }
 
 class _SubHalamanPemutarManualState extends State<SubHalamanPemutarManual> {
+  int _selectedFolder = 10;
   int _selectedTrack = 1;
   double? _pendingVol;
 
@@ -83,7 +76,9 @@ class _SubHalamanPemutarManualState extends State<SubHalamanPemutarManual> {
                     '(${viaBusy ? "via BUSY DFPlayer" : "GPIO ${widget.jws.settings.pins.relay}"})',
                 trailing: StatusPill(
                   label: isPlaying
-                      ? (info.audioPaused ? 'JEDA #${info.audioTrack}' : 'AKTIF #${info.audioTrack}')
+                      ? (info.audioPaused
+                          ? 'JEDA ${labelFolderDanTrack(info.audioFolder, info.audioTrack)}'
+                          : labelFolderDanTrack(info.audioFolder, info.audioTrack))
                       : 'STANDBY',
                   color: isPlaying
                       ? (info.audioPaused ? context.statusColors.warning : context.statusColors.success)
@@ -100,10 +95,13 @@ class _SubHalamanPemutarManualState extends State<SubHalamanPemutarManual> {
                       children: [
                         IconButton.outlined(
                           onPressed: widget.jws.canSync
-                              ? () => setState(
+                              ? () {
+                                  final maxTrk = batasTrackFolder(_selectedFolder);
+                                  setState(
                                     () => _selectedTrack =
-                                        _selectedTrack <= 1 ? 99 : _selectedTrack - 1,
-                                  )
+                                        _selectedTrack <= 1 ? maxTrk : _selectedTrack - 1,
+                                  );
+                                }
                               : null,
                           icon: const Icon(Icons.skip_previous_rounded),
                         ),
@@ -113,6 +111,7 @@ class _SubHalamanPemutarManualState extends State<SubHalamanPemutarManual> {
                                   try {
                                     await widget.jws.playAudioTrack(
                                       _selectedTrack,
+                                      folder: _selectedFolder,
                                       loop: info.audioLoop,
                                     );
                                   } catch (e) {
@@ -123,7 +122,11 @@ class _SubHalamanPemutarManualState extends State<SubHalamanPemutarManual> {
                                 }
                               : null,
                           icon: const Icon(Icons.play_arrow_rounded),
-                          label: Text(isPlaying ? 'Putar #$_selectedTrack' : 'Putar'),
+                          label: Text(
+                            isPlaying
+                                ? 'Putar ${infoFolderMp3(_selectedFolder).kodeLabel}#$_selectedTrack'
+                                : 'Putar',
+                          ),
                         ),
                         if (isPlaying)
                           FilledButton.tonalIcon(
@@ -178,10 +181,13 @@ class _SubHalamanPemutarManualState extends State<SubHalamanPemutarManual> {
                         ),
                         IconButton.outlined(
                           onPressed: widget.jws.canSync
-                              ? () => setState(
+                              ? () {
+                                  final maxTrk = batasTrackFolder(_selectedFolder);
+                                  setState(
                                     () => _selectedTrack =
-                                        _selectedTrack >= 99 ? 1 : _selectedTrack + 1,
-                                  )
+                                        _selectedTrack >= maxTrk ? 1 : _selectedTrack + 1,
+                                  );
+                                }
                               : null,
                           icon: const Icon(Icons.skip_next_rounded),
                         ),
@@ -316,21 +322,11 @@ class _SubHalamanPemutarManualState extends State<SubHalamanPemutarManual> {
                           : null,
                     ),
                     const SizedBox(height: 8),
-                    DropdownButtonFormField<int>(
-                      key: ValueKey('manual_trk_$_selectedTrack'),
-                      initialValue: _selectedTrack.clamp(1, 99),
-                      isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'Pilih Track SD Card (1-99)'),
-                      items: List.generate(
-                        99,
-                        (i) => DropdownMenuItem(
-                          value: i + 1,
-                          child: Text(labelTrackAudio(i + 1), overflow: TextOverflow.ellipsis),
-                        ),
-                      ),
-                      onChanged: (v) {
-                        if (v != null) setState(() => _selectedTrack = v);
-                      },
+                    PemilihFolderTrackAudio(
+                      folder: _selectedFolder,
+                      track: _selectedTrack,
+                      onFolderChanged: (v) => setState(() => _selectedFolder = v),
+                      onTrackChanged: (v) => setState(() => _selectedTrack = v),
                     ),
                   ],
                 ),
@@ -403,6 +399,7 @@ class _SubHalamanQoriJumatState extends State<SubHalamanQoriJumat> {
       jfLeadMin: _draft.jfLeadMin,
       jfTrk: _draft.jfTrk,
       jfTrkEnd: _draft.jfTrkEnd,
+      jfFld: _draft.jfFld,
       jfLoop: _draft.jfLoop,
       jfFixAdhan: _draft.jfFixAdhan,
       jfVol: _draft.jfVol,
@@ -574,6 +571,42 @@ class _SubHalamanQoriJumatState extends State<SubHalamanQoriJumat> {
                         ],
                         if (isMode1 || isMode2) ...[
                           const SizedBox(height: 10),
+                          DropdownButtonFormField<int>(
+                            key: ValueKey('jf_fld_${_draft.jfFld}'),
+                            initialValue: _draft.jfFld.clamp(0, 99),
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              labelText: 'Folder SD Qori Jum\'at (contoh: 08 / 07 / 01..06)',
+                              isDense: true,
+                            ),
+                            items: [
+                              for (final f in daftarFolderMp3Jws)
+                                DropdownMenuItem(
+                                  value: f.kode,
+                                  child: Text(f.labelPilihan, overflow: TextOverflow.ellipsis),
+                                ),
+                              if (!daftarFolderMp3Jws.any((f) => f.kode == _draft.jfFld))
+                                DropdownMenuItem(
+                                  value: _draft.jfFld,
+                                  child: Text(
+                                    infoFolderMp3(_draft.jfFld).labelPilihan,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                            ],
+                            onChanged: (nextFld) {
+                              if (nextFld == null) return;
+                              final batas = batasTrackFolder(nextFld);
+                              setState(
+                                () => _draft = _draft.copyWith(
+                                  jfFld: nextFld,
+                                  jfTrk: _draft.jfTrk > batas ? 1 : _draft.jfTrk,
+                                  jfTrkEnd: _draft.jfTrkEnd > batas ? 0 : _draft.jfTrkEnd,
+                                ),
+                              );
+                            },
+                          ),
+                          const SizedBox(height: 10),
                           Wrap(
                             spacing: 10,
                             runSpacing: 10,
@@ -607,21 +640,24 @@ class _SubHalamanQoriJumatState extends State<SubHalamanQoriJumat> {
                                 ),
                               ),
                               SizedBox(
-                                width: 175,
+                                width: 210,
                                 child: DropdownButtonFormField<int>(
-                                  key: ValueKey('jf_trk_${_draft.jfTrk}'),
-                                  initialValue: _draft.jfTrk.clamp(1, 99),
+                                  key: ValueKey('jf_trk_${_draft.jfFld}_${_draft.jfTrk}'),
+                                  initialValue: _draft.jfTrk.clamp(
+                                    1,
+                                    batasTrackFolder(_draft.jfFld, currentTrack: _draft.jfTrk),
+                                  ),
                                   isExpanded: true,
                                   decoration: const InputDecoration(
                                     labelText: 'Track Awal Qori',
                                     isDense: true,
                                   ),
                                   items: List.generate(
-                                    99,
+                                    batasTrackFolder(_draft.jfFld, currentTrack: _draft.jfTrk),
                                     (i) => DropdownMenuItem(
                                       value: i + 1,
                                       child: Text(
-                                        labelTrackAudio(i + 1),
+                                        labelTrackAudio(i + 1, folder: _draft.jfFld),
                                         overflow: TextOverflow.ellipsis,
                                       ),
                                     ),
@@ -634,10 +670,13 @@ class _SubHalamanQoriJumatState extends State<SubHalamanQoriJumat> {
                                 ),
                               ),
                               SizedBox(
-                                width: 175,
+                                width: 210,
                                 child: DropdownButtonFormField<int>(
-                                  key: ValueKey('jf_end_${_draft.jfTrkEnd}'),
-                                  initialValue: _draft.jfTrkEnd <= 99 ? _draft.jfTrkEnd : 0,
+                                  key: ValueKey('jf_end_${_draft.jfFld}_${_draft.jfTrkEnd}'),
+                                  initialValue: _draft.jfTrkEnd <=
+                                          batasTrackFolder(_draft.jfFld, currentTrack: _draft.jfTrkEnd)
+                                      ? _draft.jfTrkEnd
+                                      : 0,
                                   isExpanded: true,
                                   decoration: const InputDecoration(
                                     labelText: 'Track Akhir Playlist',
@@ -648,10 +687,15 @@ class _SubHalamanQoriJumatState extends State<SubHalamanQoriJumat> {
                                       value: 0,
                                       child: Text('Ulang 1 Track Ini Saja'),
                                     ),
-                                    for (var i = 1; i <= 99; i++)
+                                    for (var i = 1;
+                                        i <= batasTrackFolder(_draft.jfFld, currentTrack: _draft.jfTrkEnd);
+                                        i++)
                                       DropdownMenuItem(
                                         value: i,
-                                        child: Text('Sampai Track ${i.toString().padLeft(3, '0')}'),
+                                        child: Text(
+                                          'Sampai ${labelTrackAudio(i, folder: _draft.jfFld)}',
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
                                       ),
                                   ],
                                   onChanged: (v) {
@@ -692,6 +736,7 @@ class _SubHalamanQoriJumatState extends State<SubHalamanQoriJumat> {
                                     try {
                                       await widget.jws.playAudioTrack(
                                         _draft.jfTrk,
+                                        folder: _draft.jfFld,
                                         volume: _draft.jfVol,
                                       );
                                     } catch (_) {}
@@ -760,11 +805,15 @@ class _SubHalamanImsakSahurState extends State<SubHalamanImsakSahur> {
     setState(() => _draft = _draft.copyWith(sahurFlags: next));
   }
 
-  Future<void> _ujiPutar(int track, {int volume = 0}) async {
+  Future<void> _ujiPutar(int track, {int folder = 0, int volume = 0}) async {
     try {
-      await widget.jws.playAudioTrack(track, volume: volume);
+      await widget.jws.playAudioTrack(track, folder: folder, volume: volume);
       if (mounted) {
-        showAppSnackBar(context, 'Memutar ${labelTrackAudio(track)}', isSuccess: true);
+        showAppSnackBar(
+          context,
+          'Memutar ${labelFolderDanTrack(folder, track)}',
+          isSuccess: true,
+        );
       }
     } catch (e) {
       if (mounted) showAppSnackBar(context, 'Gagal memutar track: $e', isError: true);
@@ -791,14 +840,17 @@ class _SubHalamanImsakSahurState extends State<SubHalamanImsakSahur> {
       imsakOffsetMin: _draft.imsakOffsetMin,
       imsakLeadMin: _draft.imsakLeadMin,
       imsakTrk: _draft.imsakTrk,
+      imsakFld: _draft.imsakFld,
       imsakEn: _draft.imsakEn,
       imsakBeep: _draft.imsakBeep,
       sahurEn: _draft.sahurEn,
       sahurTrk: _draft.sahurTrk,
+      sahurFld: _draft.sahurFld,
       imsakDispSec: _draft.imsakDispSec,
       sahurFlags: _draft.sahurFlags,
       imsakPreMin: _draft.imsakPreMin,
       imsakPreTrk: _draft.imsakPreTrk,
+      imsakPreFld: _draft.imsakPreFld,
       sahurVol: _draft.sahurVol,
       imsakVol: _draft.imsakVol,
     );
@@ -873,7 +925,7 @@ class _SubHalamanImsakSahurState extends State<SubHalamanImsakSahur> {
                                   ? _formatJamMenit(jamSahur.$1, jamSahur.$2)
                                   : 'Mati',
                               detail: _draft.sahurEn && _draft.imsakLeadMin > 0
-                                  ? 'Track #${_draft.sahurTrk}'
+                                  ? '${infoFolderMp3(_draft.sahurFld).kodeLabel}#${_draft.sahurTrk}'
                                   : 'Nonaktif',
                               aktif: _draft.sahurEn && _draft.imsakLeadMin > 0,
                               warna: status.info,
@@ -885,7 +937,7 @@ class _SubHalamanImsakSahurState extends State<SubHalamanImsakSahur> {
                                   : 'Mati',
                               detail: _draft.imsakPreMin > 0
                                   ? (_draft.imsakPreTrk > 0
-                                      ? 'Track #${_draft.imsakPreTrk}'
+                                      ? '${infoFolderMp3(_draft.imsakPreFld).kodeLabel}#${_draft.imsakPreTrk}'
                                       : 'Beep 2x')
                                   : 'Nonaktif',
                               aktif: _draft.imsakPreMin > 0,
@@ -895,7 +947,7 @@ class _SubHalamanImsakSahurState extends State<SubHalamanImsakSahur> {
                               judul: 'Masuk Imsak',
                               jam: _formatJamMenit(jamImsak.$1, jamImsak.$2),
                               detail: _draft.imsakEn
-                                  ? 'Track #${_draft.imsakTrk} • ${_draft.imsakDispSec}s'
+                                  ? '${infoFolderMp3(_draft.imsakFld).kodeLabel}#${_draft.imsakTrk} • ${_draft.imsakDispSec}s'
                                   : 'Layar ${_draft.imsakDispSec}s',
                               aktif: _draft.imsakEn || _draft.imsakBeep,
                               warna: AppTheme.primaryAmberDark,
@@ -1118,53 +1170,28 @@ class _SubHalamanImsakSahurState extends State<SubHalamanImsakSahur> {
                           ],
                         ),
                         const SizedBox(height: 12),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            SizedBox(
-                              width: 210,
-                              child: DropdownButtonFormField<int>(
-                                key: ValueKey('sahur_trk_${_draft.sahurTrk}'),
-                                initialValue: _draft.sahurTrk.clamp(1, 99),
-                                isExpanded: true,
-                                decoration: const InputDecoration(
-                                  labelText: 'Track Khusus Sahur',
-                                  isDense: true,
-                                ),
-                                items: List.generate(
-                                  99,
-                                  (i) => DropdownMenuItem(
-                                    value: i + 1,
-                                    child: Text(
-                                      labelTrackAudio(i + 1),
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                ),
-                                onChanged: (v) {
-                                  if (v != null) {
-                                    setState(() => _draft = _draft.copyWith(sahurTrk: v));
-                                  }
-                                },
-                              ),
-                            ),
-                            OutlinedButton.icon(
-                              onPressed: canSync
-                                  ? () => _ujiPutar(_draft.sahurTrk, volume: _draft.sahurVol)
-                                  : null,
-                              icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                              label: const Text('Uji Sahur'),
-                            ),
-                            if (canSync && sedangPutar)
-                              OutlinedButton.icon(
-                                onPressed: _hentikan,
-                                icon: const Icon(Icons.stop_rounded, size: 18),
-                                label: const Text('Stop'),
-                              ),
-                          ],
+                        PemilihFolderTrackAudio(
+                          folder: _draft.sahurFld,
+                          track: _draft.sahurTrk,
+                          trackLabel: 'Track Khusus Sahur',
+                          onFolderChanged: (v) => setState(() => _draft = _draft.copyWith(sahurFld: v)),
+                          onTrackChanged: (v) => setState(() => _draft = _draft.copyWith(sahurTrk: v)),
+                          onTestPlay: canSync
+                              ? () => _ujiPutar(_draft.sahurTrk, folder: _draft.sahurFld, volume: _draft.sahurVol)
+                              : null,
+                          testPlayLabel: 'Uji Sahur',
                         ),
+                        if (canSync && sedangPutar) ...[
+                          const SizedBox(height: 6),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: OutlinedButton.icon(
+                              onPressed: _hentikan,
+                              icon: const Icon(Icons.stop_rounded, size: 18),
+                              label: const Text('Stop Audio'),
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 10),
                         SelectorVolumeAudio(
                           label: 'Volume Audio Sahur',
@@ -1173,7 +1200,7 @@ class _SubHalamanImsakSahurState extends State<SubHalamanImsakSahur> {
                           onChanged: (v) => setState(() => _draft = _draft.copyWith(sahurVol: v)),
                           onLivePreview: canSync ? _pratinjauVol : null,
                           onTestPlay: canSync
-                              ? () => _ujiPutar(_draft.sahurTrk, volume: _draft.sahurVol)
+                              ? () => _ujiPutar(_draft.sahurTrk, folder: _draft.sahurFld, volume: _draft.sahurVol)
                               : null,
                         ),
                         SwitchListTile(
@@ -1228,54 +1255,23 @@ class _SubHalamanImsakSahurState extends State<SubHalamanImsakSahur> {
                         ),
                         if (_draft.imsakPreMin > 0) ...[
                           const SizedBox(height: 10),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              SizedBox(
-                                width: 210,
-                                child: DropdownButtonFormField<int>(
-                                  key: ValueKey('imsak_pre_trk_${_draft.imsakPreTrk}'),
-                                  initialValue: _draft.imsakPreTrk <= 99 ? _draft.imsakPreTrk : 0,
-                                  isExpanded: true,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Audio Pra-Imsak',
-                                    isDense: true,
-                                  ),
-                                  items: [
-                                    const DropdownMenuItem(
-                                      value: 0,
-                                      child: Text('Hanya Beep Buzzer (2x)'),
-                                    ),
-                                    for (var i = 1; i <= 99; i++)
-                                      DropdownMenuItem(
-                                        value: i,
-                                        child: Text(
-                                          labelTrackAudio(i),
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                  ],
-                                  onChanged: (v) {
-                                    if (v != null) {
-                                      setState(() => _draft = _draft.copyWith(imsakPreTrk: v));
-                                    }
-                                  },
-                                ),
-                              ),
-                              if (_draft.imsakPreTrk > 0)
-                                OutlinedButton.icon(
-                                  onPressed: canSync
-                                      ? () => _ujiPutar(
-                                            _draft.imsakPreTrk,
-                                            volume: _draft.imsakVol,
-                                          )
-                                      : null,
-                                  icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                                  label: const Text('Uji'),
-                                ),
-                            ],
+                          PemilihFolderTrackAudio(
+                            folder: _draft.imsakPreFld,
+                            track: _draft.imsakPreTrk,
+                            trackLabel: 'Audio Pra-Imsak',
+                            zeroTrackLabel: 'Hanya Beep Buzzer (2x)',
+                            onFolderChanged: (v) =>
+                                setState(() => _draft = _draft.copyWith(imsakPreFld: v)),
+                            onTrackChanged: (v) =>
+                                setState(() => _draft = _draft.copyWith(imsakPreTrk: v)),
+                            onTestPlay: canSync && _draft.imsakPreTrk > 0
+                                ? () => _ujiPutar(
+                                      _draft.imsakPreTrk,
+                                      folder: _draft.imsakPreFld,
+                                      volume: _draft.imsakVol,
+                                    )
+                                : null,
+                            testPlayLabel: 'Uji Pra-Imsak',
                           ),
                         ],
                         const Divider(height: 24),
@@ -1289,46 +1285,22 @@ class _SubHalamanImsakSahurState extends State<SubHalamanImsakSahur> {
                         ),
                         if (_draft.imsakEn) ...[
                           const SizedBox(height: 6),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              SizedBox(
-                                width: 210,
-                                child: DropdownButtonFormField<int>(
-                                  key: ValueKey('imsak_trk_${_draft.imsakTrk}'),
-                                  initialValue: _draft.imsakTrk.clamp(1, 99),
-                                  isExpanded: true,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Track Tiba Imsak',
-                                    isDense: true,
-                                  ),
-                                  items: List.generate(
-                                    99,
-                                    (i) => DropdownMenuItem(
-                                      value: i + 1,
-                                      child: Text(
-                                        labelTrackAudio(i + 1),
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                  ),
-                                  onChanged: (v) {
-                                    if (v != null) {
-                                      setState(() => _draft = _draft.copyWith(imsakTrk: v));
-                                    }
-                                  },
-                                ),
-                              ),
-                              OutlinedButton.icon(
-                                onPressed: canSync
-                                    ? () => _ujiPutar(_draft.imsakTrk, volume: _draft.imsakVol)
-                                    : null,
-                                icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                                label: const Text('Uji Imsak'),
-                              ),
-                            ],
+                          PemilihFolderTrackAudio(
+                            folder: _draft.imsakFld,
+                            track: _draft.imsakTrk,
+                            trackLabel: 'Track Tiba Imsak',
+                            onFolderChanged: (v) =>
+                                setState(() => _draft = _draft.copyWith(imsakFld: v)),
+                            onTrackChanged: (v) =>
+                                setState(() => _draft = _draft.copyWith(imsakTrk: v)),
+                            onTestPlay: canSync
+                                ? () => _ujiPutar(
+                                      _draft.imsakTrk,
+                                      folder: _draft.imsakFld,
+                                      volume: _draft.imsakVol,
+                                    )
+                                : null,
+                            testPlayLabel: 'Uji Imsak',
                           ),
                         ],
                         const SizedBox(height: 10),
@@ -1339,7 +1311,11 @@ class _SubHalamanImsakSahurState extends State<SubHalamanImsakSahur> {
                           onChanged: (v) => setState(() => _draft = _draft.copyWith(imsakVol: v)),
                           onLivePreview: canSync ? _pratinjauVol : null,
                           onTestPlay: canSync
-                              ? () => _ujiPutar(_draft.imsakTrk, volume: _draft.imsakVol)
+                              ? () => _ujiPutar(
+                                    _draft.imsakTrk,
+                                    folder: _draft.imsakFld,
+                                    volume: _draft.imsakVol,
+                                  )
                               : null,
                         ),
                         SwitchListTile(
@@ -1507,6 +1483,7 @@ class _SubHalamanAudioLimaWaktuState extends State<SubHalamanAudioLimaWaktu> {
                         _BarisFaseAudio(
                           label: 'Murotal',
                           enabled: aktif.qEn,
+                          folder: aktif.qFld,
                           track: aktif.qTrk,
                           leadMin: aktif.qLeadMin,
                           leadOptions: const [0, 5, 10, 15, 20, 30, 45, 60],
@@ -1517,6 +1494,7 @@ class _SubHalamanAudioLimaWaktuState extends State<SubHalamanAudioLimaWaktu> {
                               qLeadMin: (v && p.qLeadMin == 0) ? 15 : p.qLeadMin,
                             ),
                           ),
+                          onFolder: (f) => _updatePrayer(_sholatIdx, (p) => p.copyWith(qFld: f)),
                           onTrack: (t) => _updatePrayer(_sholatIdx, (p) => p.copyWith(qTrk: t)),
                           onLeadChanged: (m) =>
                               _updatePrayer(_sholatIdx, (p) => p.copyWith(qLeadMin: m)),
@@ -1524,6 +1502,7 @@ class _SubHalamanAudioLimaWaktuState extends State<SubHalamanAudioLimaWaktu> {
                         _BarisFaseAudio(
                           label: 'Tarkhim',
                           enabled: aktif.tEn,
+                          folder: aktif.tFld,
                           track: aktif.tTrk,
                           leadMin: aktif.tLeadMin,
                           leadOptions: const [0, 3, 5, 10, 15, 20],
@@ -1534,6 +1513,7 @@ class _SubHalamanAudioLimaWaktuState extends State<SubHalamanAudioLimaWaktu> {
                               tLeadMin: (v && p.tLeadMin == 0) ? 5 : p.tLeadMin,
                             ),
                           ),
+                          onFolder: (f) => _updatePrayer(_sholatIdx, (p) => p.copyWith(tFld: f)),
                           onTrack: (t) => _updatePrayer(_sholatIdx, (p) => p.copyWith(tTrk: t)),
                           onLeadChanged: (m) =>
                               _updatePrayer(_sholatIdx, (p) => p.copyWith(tLeadMin: m)),
@@ -1553,15 +1533,19 @@ class _SubHalamanAudioLimaWaktuState extends State<SubHalamanAudioLimaWaktu> {
                         _BarisFaseAudio(
                           label: 'Adzan',
                           enabled: aktif.aEn,
+                          folder: aktif.aFld,
                           track: aktif.aTrk,
                           onToggle: (v) => _updatePrayer(_sholatIdx, (p) => p.copyWith(aEn: v)),
+                          onFolder: (f) => _updatePrayer(_sholatIdx, (p) => p.copyWith(aFld: f)),
                           onTrack: (t) => _updatePrayer(_sholatIdx, (p) => p.copyWith(aTrk: t)),
                         ),
                         _BarisFaseAudio(
                           label: 'Iqomah',
                           enabled: aktif.iEn,
+                          folder: aktif.iFld,
                           track: aktif.iTrk,
                           onToggle: (v) => _updatePrayer(_sholatIdx, (p) => p.copyWith(iEn: v)),
+                          onFolder: (f) => _updatePrayer(_sholatIdx, (p) => p.copyWith(iFld: f)),
                           onTrack: (t) => _updatePrayer(_sholatIdx, (p) => p.copyWith(iTrk: t)),
                         ),
                         const Divider(height: 20),
@@ -1583,6 +1567,7 @@ class _SubHalamanAudioLimaWaktuState extends State<SubHalamanAudioLimaWaktu> {
                                   try {
                                     await widget.jws.playAudioTrack(
                                       aktif.qEn ? aktif.qTrk : aktif.tTrk,
+                                      folder: aktif.qEn ? aktif.qFld : aktif.tFld,
                                       volume: aktif.qVol,
                                     );
                                   } catch (_) {}
@@ -1609,6 +1594,7 @@ class _SubHalamanAudioLimaWaktuState extends State<SubHalamanAudioLimaWaktu> {
                                   try {
                                     await widget.jws.playAudioTrack(
                                       aktif.aTrk,
+                                      folder: aktif.aFld,
                                       volume: aktif.aVol,
                                     );
                                   } catch (_) {}
@@ -1944,20 +1930,24 @@ class _SubHalamanRelayMalamState extends State<SubHalamanRelayMalam> {
 class _BarisFaseAudio extends StatelessWidget {
   final String label;
   final bool enabled;
+  final int folder;
   final int track;
   final int? leadMin;
   final List<int>? leadOptions;
   final ValueChanged<bool> onToggle;
+  final ValueChanged<int> onFolder;
   final ValueChanged<int> onTrack;
   final ValueChanged<int>? onLeadChanged;
 
   const _BarisFaseAudio({
     required this.label,
     required this.enabled,
+    required this.folder,
     required this.track,
     this.leadMin,
     this.leadOptions,
     required this.onToggle,
+    required this.onFolder,
     required this.onTrack,
     this.onLeadChanged,
   });
@@ -1969,61 +1959,71 @@ class _BarisFaseAudio extends StatelessWidget {
     final curLead = hasLead && opts.contains(leadMin) ? leadMin! : (opts?.first ?? 0);
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
+      padding: const EdgeInsets.symmetric(vertical: 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              SizedBox(
-                width: 68,
-                child: Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
-              ),
-              Switch(value: enabled, onChanged: onToggle),
-              const SizedBox(width: 8),
               Expanded(
-                child: DropdownButton<int>(
-                  isExpanded: true,
-                  value: track.clamp(1, 99),
-                  items: List.generate(
-                    99,
-                    (idx) => DropdownMenuItem(value: idx + 1, child: Text('Track ${idx + 1}')),
-                  ),
-                  onChanged: enabled
-                      ? (v) {
-                          if (v != null) onTrack(v);
-                        }
-                      : null,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    Text(
+                      labelFolderDanTrack(folder, track),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
                 ),
               ),
+              const SizedBox(width: 8),
+              Switch(value: enabled, onChanged: onToggle),
             ],
           ),
-          if (hasLead && enabled)
-            Padding(
-              padding: const EdgeInsets.only(left: 68, bottom: 4),
-              child: DropdownButtonFormField<int>(
-                key: ValueKey('lead_${label}_$curLead'),
-                initialValue: curLead,
-                isExpanded: true,
-                decoration: const InputDecoration(
-                  labelText: 'Mulai Sebelum Adzan',
-                  isDense: true,
-                ),
-                items: opts
-                    .map(
-                      (m) => DropdownMenuItem(
-                        value: m,
-                        child: Text(
-                          m == 0 ? 'Otomatis Nonaktif (0 menit)' : '$m Menit Sebelum Adzan',
-                        ),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (v) {
-                  if (v != null) onLeadChanged!(v);
-                },
-              ),
+          if (enabled) ...[
+            PemilihFolderTrackAudio(
+              folder: folder,
+              track: track,
+              compact: true,
+              folderLabel: 'Folder $label',
+              trackLabel: 'Track $label',
+              onFolderChanged: onFolder,
+              onTrackChanged: onTrack,
             ),
+            if (hasLead)
+              Padding(
+                padding: const EdgeInsets.only(top: 6, bottom: 4),
+                child: DropdownButtonFormField<int>(
+                  key: ValueKey('lead_${label}_$curLead'),
+                  initialValue: curLead,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Mulai Sebelum Adzan',
+                    isDense: true,
+                  ),
+                  items: opts
+                      .map(
+                        (m) => DropdownMenuItem(
+                          value: m,
+                          child: Text(
+                            m == 0 ? 'Otomatis Nonaktif (0 menit)' : '$m Menit Sebelum Adzan',
+                          ),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) onLeadChanged!(v);
+                  },
+                ),
+              ),
+          ],
+          const Divider(height: 12),
         ],
       ),
     );

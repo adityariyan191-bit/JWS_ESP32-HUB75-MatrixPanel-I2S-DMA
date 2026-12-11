@@ -200,8 +200,12 @@ class JwsProtocol {
     required bool fixedAdhan,
     required bool loopPlayback,
     int jfVol = 0,
-  }) =>
-      'YJQ|${mode.clamp(0, 2)}|${trackStart.clamp(1, 99)}|${trackEnd.clamp(0, 99)}|${leadMinutes.clamp(1, 120)}|${fixedHour.clamp(0, 23)}|${fixedMinute.clamp(0, 59)}|${stopHour.clamp(0, 23)}|${stopMinute.clamp(0, 59)}|${fixedAdhan ? 1 : 0}|${loopPlayback ? 1 : 0}|${jfVol.clamp(0, 30)}';
+    int jfFolder = 0,
+  }) {
+    final base =
+        'YJQ|${mode.clamp(0, 2)}|${trackStart.clamp(1, 255)}|${trackEnd.clamp(0, 255)}|${leadMinutes.clamp(1, 120)}|${fixedHour.clamp(0, 23)}|${fixedMinute.clamp(0, 59)}|${stopHour.clamp(0, 23)}|${stopMinute.clamp(0, 59)}|${fixedAdhan ? 1 : 0}|${loopPlayback ? 1 : 0}|${jfVol.clamp(0, 30)}';
+    return jfFolder > 0 ? '$base|${jfFolder.clamp(0, 99)}' : base;
+  }
   static String setNightSchedule({
     required bool enabled,
     required int startHour,
@@ -246,10 +250,12 @@ class JwsProtocol {
   static String setLamaSholat(int min) => 'YSO${min.clamp(1, 60)}';
   static String setLamaJumat(int min) => 'YSM${min.clamp(1, 90)}';
 
-  static String playTrack(int track, {int vol = 0, bool loop = false}) {
-    final t = track.clamp(1, 99);
-    if (vol <= 0 && !loop) return 'YMP$t';
-    return 'YMP|$t|${vol.clamp(0, 30)}|${loop ? 1 : 0}';
+  static String playTrack(int track, {int folder = 0, int vol = 0, bool loop = false}) {
+    final t = track.clamp(1, 255);
+    final f = folder.clamp(0, 99);
+    if (f <= 0 && vol <= 0 && !loop) return 'YMP$t';
+    if (f <= 0) return 'YMP|$t|${vol.clamp(0, 30)}|${loop ? 1 : 0}';
+    return 'YMP|$t|${vol.clamp(0, 30)}|${loop ? 1 : 0}|$f';
   }
   static const String stopTrack = 'YMS';
   static String setVolume(int vol, {bool temporary = false}) =>

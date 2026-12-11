@@ -3,19 +3,19 @@ import 'package:flutter/material.dart';
 import '../models/jws_models.dart';
 import '../state/jws_controller.dart';
 import '../theme/app_theme.dart';
+import '../utils/katalog_mp3_jws.dart';
 import '../widgets/audio_controls_widgets.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/menu_ikon_grid.dart';
-import 'audio_subpages.dart';
 
 /// Daftar preset alarm/jadwal masjid siap-pakai untuk fitur Generate Cepat.
 const List<JwsCustomAlarm> _kPresetAlarmMasjid = [
-  JwsCustomAlarm(name: 'Bangun Tahajud', hour: 3, minute: 0, track: 1, enabled: true, daysMask: 0x7F, durationMin: 0),
-  JwsCustomAlarm(name: 'Murotal Pagi', hour: 6, minute: 0, track: 1, enabled: true, daysMask: 0x7F, durationMin: 0),
-  JwsCustomAlarm(name: 'Pengingat Dhuha', hour: 7, minute: 30, track: 2, enabled: true, daysMask: 0x7F, durationMin: 0),
-  JwsCustomAlarm(name: 'Persiapan Jum\'at', hour: 11, minute: 0, track: 1, enabled: true, daysMask: 0x20, durationMin: 0),
-  JwsCustomAlarm(name: 'Pengajian Ba\'da Maghrib', hour: 18, minute: 30, track: 1, enabled: true, daysMask: 0x7F, durationMin: 0),
-  JwsCustomAlarm(name: 'Sholawat Malam Jum\'at', hour: 19, minute: 30, track: 2, enabled: true, daysMask: 0x10, durationMin: 0),
+  JwsCustomAlarm(name: 'Bangun Tahajud', hour: 3, minute: 0, track: 1, folder: 1, enabled: true, daysMask: 0x7F, durationMin: 0),
+  JwsCustomAlarm(name: 'Murotal Pagi', hour: 6, minute: 0, track: 1, folder: 1, enabled: true, daysMask: 0x7F, durationMin: 0),
+  JwsCustomAlarm(name: 'Pengingat Dhuha', hour: 7, minute: 30, track: 1, folder: 12, enabled: true, daysMask: 0x7F, durationMin: 0),
+  JwsCustomAlarm(name: 'Persiapan Jum\'at', hour: 11, minute: 0, track: 1, folder: 8, enabled: true, daysMask: 0x20, durationMin: 0),
+  JwsCustomAlarm(name: 'Pengajian Ba\'da Maghrib', hour: 18, minute: 30, track: 18, folder: 1, enabled: true, daysMask: 0x7F, durationMin: 0),
+  JwsCustomAlarm(name: 'Sholawat Malam Jum\'at', hour: 19, minute: 30, track: 3, folder: 12, enabled: true, daysMask: 0x10, durationMin: 0),
 ];
 
 /// Halaman Alarm & Jadwal Audio Dinamis (tambah, namai, edit, hapus, generate preset, & putar penuh).
@@ -104,9 +104,9 @@ class _AlarmPageState extends State<AlarmPage> {
             await widget.jws.setAudioVolume(vol, temporary: true);
           } catch (_) {}
         },
-        onTestPlay: (trk, vol) async {
+        onTestPlay: (fld, trk, vol) async {
           try {
-            await widget.jws.playAudioTrack(trk, volume: vol);
+            await widget.jws.playAudioTrack(trk, folder: fld, volume: vol);
           } catch (_) {}
         },
       ),
@@ -262,11 +262,12 @@ class _AlarmPageState extends State<AlarmPage> {
                   else
                     for (int i = 0; i < _alarms.length; i++) ...[
                       _KartuAlarmDinamis(
-                        key: ValueKey('alarm_card_${i}_${_alarms[i].name}_${_alarms[i].track}'),
+                        key: ValueKey('alarm_card_${i}_${_alarms[i].name}_${_alarms[i].folder}_${_alarms[i].track}'),
                         alarm: _alarms[i],
                         canTest: canSync,
                         onToggle: (v) => setState(() => _alarms[i] = _alarms[i].copyWith(enabled: v)),
                         onPickTime: () => _pilihJamKartu(i),
+                        onFolderChanged: (f) => setState(() => _alarms[i] = _alarms[i].copyWith(folder: f)),
                         onTrackChanged: (t) => setState(() => _alarms[i] = _alarms[i].copyWith(track: t)),
                         onEdit: () => _bukaEditorKartu(editIndex: i),
                         onDelete: () => _hapusKartu(i),
@@ -274,12 +275,13 @@ class _AlarmPageState extends State<AlarmPage> {
                           try {
                             await widget.jws.playAudioTrack(
                               _alarms[i].track,
+                              folder: _alarms[i].folder,
                               volume: _alarms[i].volume,
                             );
                             if (context.mounted) {
                               showAppSnackBar(
                                 context,
-                                'Memutar ${_alarms[i].name} (${labelTrackAudio(_alarms[i].track)})',
+                                'Memutar ${_alarms[i].name} (${_alarms[i].trackLabel})',
                                 isSuccess: true,
                               );
                             }
@@ -350,6 +352,7 @@ class _KartuAlarmDinamis extends StatelessWidget {
   final bool canTest;
   final ValueChanged<bool> onToggle;
   final VoidCallback onPickTime;
+  final ValueChanged<int> onFolderChanged;
   final ValueChanged<int> onTrackChanged;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
@@ -361,6 +364,7 @@ class _KartuAlarmDinamis extends StatelessWidget {
     required this.canTest,
     required this.onToggle,
     required this.onPickTime,
+    required this.onFolderChanged,
     required this.onTrackChanged,
     required this.onEdit,
     required this.onDelete,
@@ -372,7 +376,7 @@ class _KartuAlarmDinamis extends StatelessWidget {
     final status = context.statusColors;
     return SectionCard(
       title: alarm.name,
-      subtitle: '${alarm.hariLabel} • ${alarm.durasiLabel}',
+      subtitle: '${alarm.hariLabel} • ${alarm.trackLabel} • ${alarm.durasiLabel}',
       trailing: Switch(value: alarm.enabled, onChanged: onToggle),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -396,60 +400,39 @@ class _KartuAlarmDinamis extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: InkWell(
-                  onTap: onPickTime,
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: status.border),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.access_time_rounded, color: AppTheme.primaryAmberDark),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              alarm.jamLabel,
-                              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+          InkWell(
+            onTap: onPickTime,
+            borderRadius: BorderRadius.circular(12),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: status.border),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: DropdownButtonFormField<int>(
-                  key: ValueKey('al_trk_${alarm.name}_${alarm.track}'),
-                  initialValue: alarm.track.clamp(1, 99),
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Track MP3', isDense: true),
-                  items: List.generate(
-                    99,
-                    (i) => DropdownMenuItem(
-                      value: i + 1,
-                      child: Text(
-                        labelTrackAudio(i + 1),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
+              child: Row(
+                children: [
+                  const Icon(Icons.access_time_rounded, color: AppTheme.primaryAmberDark),
+                  const SizedBox(width: 8),
+                  Text(
+                    alarm.jamLabel,
+                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
                   ),
-                  onChanged: (v) {
-                    if (v != null) onTrackChanged(v);
-                  },
-                ),
+                  const Spacer(),
+                  Text(
+                    'Ubah Jam',
+                    style: TextStyle(fontSize: 12, color: status.info, fontWeight: FontWeight.w600),
+                  ),
+                ],
               ),
-            ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          PemilihFolderTrackAudio(
+            folder: alarm.folder,
+            track: alarm.track,
+            compact: true,
+            onFolderChanged: onFolderChanged,
+            onTrackChanged: onTrackChanged,
           ),
           const SizedBox(height: 10),
           Wrap(
@@ -487,7 +470,7 @@ class _EditorKartuAlarmSheet extends StatefulWidget {
   final bool canTest;
   final int masterVolume;
   final Future<void> Function(int volume) onLivePreviewVol;
-  final Future<void> Function(int track, int volume) onTestPlay;
+  final Future<void> Function(int folder, int track, int volume) onTestPlay;
 
   const _EditorKartuAlarmSheet({
     required this.awal,
@@ -506,6 +489,7 @@ class _EditorKartuAlarmSheetState extends State<_EditorKartuAlarmSheet> {
   late final TextEditingController _namaCtrl;
   late int _hour;
   late int _minute;
+  late int _folder;
   late int _track;
   late bool _enabled;
   late int _daysMask;
@@ -519,6 +503,7 @@ class _EditorKartuAlarmSheetState extends State<_EditorKartuAlarmSheet> {
     _namaCtrl = TextEditingController(text: widget.awal.name);
     _hour = widget.awal.hour;
     _minute = widget.awal.minute;
+    _folder = widget.awal.folder;
     _track = widget.awal.track;
     _enabled = widget.awal.enabled;
     _daysMask = widget.awal.daysMask;
@@ -576,41 +561,23 @@ class _EditorKartuAlarmSheetState extends State<_EditorKartuAlarmSheet> {
             ),
           ),
           const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () async {
-                    final p = await showTimePicker(
-                      context: context,
-                      initialTime: TimeOfDay(hour: _hour, minute: _minute),
-                    );
-                    if (p != null) setState(() { _hour = p.hour; _minute = p.minute; });
-                  },
-                  icon: const Icon(Icons.access_time_rounded),
-                  label: Text('Jam $jamStr'),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: DropdownButtonFormField<int>(
-                  key: ValueKey('ed_trk_$_track'),
-                  initialValue: _track.clamp(1, 99),
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Track MP3', isDense: true),
-                  items: List.generate(
-                    99,
-                    (i) => DropdownMenuItem(
-                      value: i + 1,
-                      child: Text(labelTrackAudio(i + 1), overflow: TextOverflow.ellipsis),
-                    ),
-                  ),
-                  onChanged: (v) {
-                    if (v != null) setState(() => _track = v);
-                  },
-                ),
-              ),
-            ],
+          OutlinedButton.icon(
+            onPressed: () async {
+              final p = await showTimePicker(
+                context: context,
+                initialTime: TimeOfDay(hour: _hour, minute: _minute),
+              );
+              if (p != null) setState(() { _hour = p.hour; _minute = p.minute; });
+            },
+            icon: const Icon(Icons.access_time_rounded),
+            label: Text('Jam $jamStr'),
+          ),
+          const SizedBox(height: 10),
+          PemilihFolderTrackAudio(
+            folder: _folder,
+            track: _track,
+            onFolderChanged: (v) => setState(() => _folder = v),
+            onTrackChanged: (v) => setState(() => _track = v),
           ),
           const SizedBox(height: 10),
           SelectorVolumeAudio(
@@ -619,8 +586,8 @@ class _EditorKartuAlarmSheetState extends State<_EditorKartuAlarmSheet> {
             masterVolume: widget.masterVolume,
             onChanged: (v) => setState(() => _volume = v),
             onLivePreview: widget.canTest ? widget.onLivePreviewVol : null,
-            onTestPlay: widget.canTest ? () => widget.onTestPlay(_track, _volume) : null,
-            testPlayLabel: 'Uji #$_track',
+            onTestPlay: widget.canTest ? () => widget.onTestPlay(_folder, _track, _volume) : null,
+            testPlayLabel: 'Uji ${infoFolderMp3(_folder).kodeLabel}#$_track',
           ),
           const SizedBox(height: 8),
           Text(
@@ -699,6 +666,7 @@ class _EditorKartuAlarmSheetState extends State<_EditorKartuAlarmSheet> {
                   hour: _hour,
                   minute: _minute,
                   track: _track,
+                  folder: _folder,
                   enabled: _enabled,
                   daysMask: _daysMask,
                   durationMin: _putarPenuh ? 0 : _durMin,
@@ -752,7 +720,7 @@ class _GeneratorPresetSheetState extends State<_GeneratorPresetSheet> {
               value: _terpilih.contains(i),
               title: Text(_kPresetAlarmMasjid[i].name),
               subtitle: Text(
-                '${_kPresetAlarmMasjid[i].jamLabel} • ${_kPresetAlarmMasjid[i].hariLabel} • Track #${_kPresetAlarmMasjid[i].track} • ${_kPresetAlarmMasjid[i].durasiLabel}',
+                '${_kPresetAlarmMasjid[i].jamLabel} • ${_kPresetAlarmMasjid[i].hariLabel} • ${_kPresetAlarmMasjid[i].trackLabel} • ${_kPresetAlarmMasjid[i].durasiLabel}',
               ),
               onChanged: (v) {
                 setState(() {
