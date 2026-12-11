@@ -130,6 +130,7 @@ static uint32_t gCadanganWaktuMs = 0;
 // Indikator LED diagnostik aktif-LOW pada GPIO 14 (LOW = menyala, HIGH = padam)
 #define LED_DIAG_PIN 14
 static bool gLedDiagAktif = false;
+bool gSerialMonAktif = false;
 // Status bus I2C utama dari I2C_ClearBus: 0 = idle HIGH, 1/2 = SCL macet LOW, 3 = SDA macet LOW
 static uint8_t gI2cBusErr = 0;
 // 0 = RTC normal, 1 = kalender tereset (<2024), 2 = galat baca I2C, 3 = 0x68 NACK (bus HIGH), 4 = bus SDA/SCL macet LOW
@@ -618,6 +619,7 @@ void setup() {
                              ACTIVE_PIN.RXD2 == 3 || ACTIVE_PIN.TXD2 == 3);
   if (dfPakaiUart0) {
     // Matikan log IDF dan lepaskan UART0 penuh lalu tahan pin 1 HIGH sebelum dipakai 9600 baud DFPlayer
+    gSerialMonAktif = false;
     esp_log_level_set("*", ESP_LOG_NONE);
     Serial.end();
     if (ACTIVE_PIN.TXD2 != -1) {
@@ -626,6 +628,7 @@ void setup() {
     }
   } else {
     Serial.begin(115200);
+    gSerialMonAktif = true;
   }
   if (ACTIVE_PIN.BUZZ != -1) {
     pinMode(ACTIVE_PIN.BUZZ, OUTPUT);
@@ -767,24 +770,28 @@ void setup() {
     audioSetUart(&dfUart);
     delay(350);
     const bool pakaiAck = (ACTIVE_PIN.RXD2 != -1);
-    bool dfPlayerReady = false;
+    bool dfAckOk = false;
     if (pakaiAck) {
       for (int i = 0; i < 2; i++) {
         if (myDFPlayer.begin(dfUart, true, true)) {
-          dfPlayerReady = true;
+          dfAckOk = true;
           break;
         }
         delay(250);
       }
     }
-    if (!dfPlayerReady) {
-      // Mode satu arah TX-only (RXD2 == -1 seperti PCB A pin 1): pakai UART0 native tanpa reset ulang
+    if (!dfAckOk) {
+      // Cadangan satu arah tanpa ACK (bila klon DFPlayer tidak membalas init)
       myDFPlayer.begin(dfUart, false, false);
       delay(250);
-      dfPlayerReady = true;
     }
     audioSetVolume(PrmAudio.vol);
-    (void)dfPlayerReady;
+    if (gSerialMonAktif) {
+      Serial.printf("[JWS] %s PCB=%u RTC=%02d:%02d:%02d(det=%d) DF(RX=%d,TX=%d,ack=%d)\n",
+                    FIRMWARE_VERSION, (unsigned)getActivePcbType(),
+                    now.Hour(), now.Minute(), now.Second(), gRtcTerdeteksi ? 1 : 0,
+                    ACTIVE_PIN.RXD2, ACTIVE_PIN.TXD2, dfAckOk ? 1 : 0);
+    }
   }
 #if CORE_DEBUG_LEVEL > 0
   Serial.printf("RTC Boot: %02d/%02d/%04d %02d:%02d:%02d (det=%d val=%d err=%u)\n",

@@ -142,6 +142,7 @@ extern uint8_t cfg_panel_scan;
 extern uint8_t cfg_panel_driver;
 extern uint8_t cfg_panel_chain;
 extern bool gPanelDmaFallback;
+extern bool gSerialMonAktif;
 extern DFRobotDFPlayerMini myDFPlayer;
 extern float sholatT[];
 extern uint16_t ABU;

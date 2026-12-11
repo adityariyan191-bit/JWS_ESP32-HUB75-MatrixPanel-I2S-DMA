@@ -23,24 +23,16 @@ void setFontDefault5x7() {
   }
 }
 
-// Cache RAM untuk 7 slot pesan EEPROM agar loop render bebas pembacaan EEPROM berulang
+// Cache RAM untuk 7 slot pesan EEPROM (diletakkan di .bss agar nol beban Flash)
 struct SlotTampilanCache {
-  int address;
   char teks[144];
   MessageStyle style;
   uint16_t textWidth;
   bool valid;
 };
 
-static SlotTampilanCache gCachePesan[7] = {
-    {550, "", {}, 0, false},
-    {100, "", {}, 0, false},
-    {250, "", {}, 0, false},
-    {400, "", {}, 0, false},
-    {630, "", {}, 0, false},
-    {710, "", {}, 0, false},
-    {1520, "", {}, 0, false},
-};
+static const uint16_t kAddrCachePesan[7] = {550, 100, 250, 400, 630, 710, 1520};
+static SlotTampilanCache gCachePesan[7];
 
 static uint8_t gDisplayMode = 0;
 static uint32_t gAutoModeSec = 15;
@@ -1364,7 +1356,7 @@ void segarkanCacheTampilan() {
 
 static SlotTampilanCache *ambilCacheSlot(int address, int style_addr) {
   for (int i = 0; i < 7; i++) {
-    if (gCachePesan[i].address != address) continue;
+    if ((int)kAddrCachePesan[i] != address) continue;
     SlotTampilanCache &slot = gCachePesan[i];
     if (!slot.valid) {
       const int maxLen =
@@ -2203,6 +2195,9 @@ static void kirimPlayDfPlayer(uint16_t slot, uint8_t modeSumber, bool loopOne) {
     myDFPlayer.play(trk);
   }
   dfFlushUart();
+  if (gSerialMonAktif) {
+    Serial.printf("[DF] PLAY f=%u t=%u m=%u lp=%d\n", fld, trk, modeSumber, akanLoop ? 1 : 0);
+  }
 }
 
 uint8_t getAudioStatusMode() { return gAudioMode; }
@@ -2308,6 +2303,7 @@ __attribute__((noinline)) void audioHentikan(bool userStop) {
   setRelayOutput(false);
   myDFPlayer.stop();
   dfFlushUart();
+  if (gSerialMonAktif) Serial.printf("[DF] STOP\n");
   gPendingSlot = 0;
   gPendingDurLimitMs = 0;
   gPendingLoop = false;
@@ -2369,6 +2365,8 @@ void updateAudioScheduler() {
     bool finished = false;
     if (ACTIVE_PIN.RXD2 != -1 && myDFPlayer.available()) {
       const uint8_t ev = myDFPlayer.readType();
+      const uint16_t val = myDFPlayer.read();
+      if (gSerialMonAktif) Serial.printf("[DF] EV=%u val=%u\n", ev, val);
       if (ev == DFPlayerPlayFinished) {
         if (gAudioMode == AUDIO_QORI_JUMAT && harie == 5 && PrmAudioExt.jf_mode != 0 &&
             PrmAudioExt.jf_loop == 1) {
